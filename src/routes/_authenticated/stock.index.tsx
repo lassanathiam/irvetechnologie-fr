@@ -235,7 +235,7 @@ function NouveauBon({
   async function enregistrer() {
     setErr(null);
     const ok = lignes.filter((l) => l.article.trim());
-    if (!donneur.trim()) return setErr("Indiquez le donneur d'ordre (NCO, Charge Expert…).");
+    if (!donneur.trim()) return setErr("Indiquez le donneur d'ordre (ENSIO, Charge Expert…).");
     if (!ok.length) return setErr("Ajoutez au moins un article.");
     setBusy(true);
     try {
@@ -298,7 +298,7 @@ function NouveauBon({
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <label className="text-xs text-muted-foreground">Donneur d'ordre</label>
-          <Input list="donneurs-stock" value={donneur} onChange={(e) => setDonneur(e.target.value)} placeholder="NCO, Charge Expert…" />
+          <Input list="donneurs-stock" value={donneur} onChange={(e) => setDonneur(e.target.value)} placeholder="ENSIO, Charge Expert…" />
           <datalist id="donneurs-stock">
             {[...new Set([DONNEUR_ORDRE_DEFAUT, ...donneurs])].map((d) => (
               <option key={d} value={d} />

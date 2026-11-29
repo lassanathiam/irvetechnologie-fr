@@ -97,7 +97,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
     setErreur(null);
     let ok = 0;
-    // Un document importé vient d'un donneur d'ordre : à défaut NCO, sauf choix contraire de l'équipe.
+    // Un document importé vient d'un donneur d'ordre : à défaut ENSIO, sauf choix contraire de l'équipe.
     const donneur = donneurOrdreImport(partenaire);
     for (const [n, l] of choisies.entries()) {
       setBusy(`Création ${n + 1}/${choisies.length}…`);
