@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LocateFixed } from "lucide-react";
 import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
+import { milieuTrace } from "@/lib/ordre-chantiers";
 
 export type MapMarker = {
   id: string;
@@ -56,12 +57,14 @@ export function InterventionsMap({
   height = 420,
   routeCoords,
   routeEstime = false,
+  routeLabel,
   tourneeCoords,
   scrollWheelZoom = false,
   selectionMode = false,
   selectedIds = [],
   onToggleSelect,
   lienCoords,
+  troncons,
   visible = true,
   bases: basesProp,
   onAssign,
@@ -78,6 +81,8 @@ export function InterventionsMap({
   routeCoords?: [number, number][] | null;
   /** true si l'itinéraire est estimé (réseau routier indisponible) : ne pas tracer la ligne droite. */
   routeEstime?: boolean;
+  /** Étiquette affichée directement sur la ligne verte d'arrivée (ex. "Départ → 1 · 35 min · 42 km"). */
+  routeLabel?: string | null;
   /** Tracé routier réel de la tournée complète. */
   tourneeCoords?: [number, number][] | null;
   scrollWheelZoom?: boolean;
@@ -88,6 +93,8 @@ export function InterventionsMap({
   onToggleSelect?: (id: string) => void;
   /** Tracé routier d'un chantier coché au suivant. */
   lienCoords?: [number, number][] | null;
+  /** Tronçons routiers réels entre chantiers avec étiquette de durée posée sur la ligne GPS. */
+  troncons?: { coords: [number, number][]; label?: string | null }[];
   /** Indique si la carte est actuellement visible à l'écran (mobile accordéon). */
   visible?: boolean;
 }) {
@@ -373,6 +380,27 @@ export function InterventionsMap({
     if (!leaflet || !routeLayer.current) return;
     routeLayer.current.clearLayers();
 
+    const poserEtiquette = (coords: [number, number][], label: string | null | undefined, bg: string) => {
+      if (!label) return;
+      const mid = milieuTrace(coords);
+      if (!mid) return;
+      const badge = document.createElement("div");
+      badge.textContent = label;
+      badge.style.cssText = `background:${bg};color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.32);border:1.5px solid #fff;transform:translate(-50%,-50%);display:inline-block;pointer-events:none;`;
+      leaflet
+        .marker(mid, {
+          interactive: false,
+          zIndexOffset: 700,
+          icon: leaflet.divIcon({
+            className: "",
+            html: badge.outerHTML,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          }),
+        })
+        .addTo(routeLayer.current);
+    };
+
     // Tournée complète (réseau routier réel)
     if (tourneeCoords && tourneeCoords.length > 1) {
       leaflet
@@ -388,10 +416,22 @@ export function InterventionsMap({
       leaflet
         .polyline(routeCoords, { color: "#16a34a", weight: 3, opacity: 0.95 })
         .addTo(routeLayer.current);
+      poserEtiquette(routeCoords, routeLabel, "#15803d");
     }
 
-    // Trajet d'un chantier coché au suivant (programmation groupée)
-    if (lienCoords && lienCoords.length > 1) {
+    // Tronçons routiers réels entre chantiers (programmation groupée ou mesure entre deux chantiers)
+    if (troncons && troncons.length > 0) {
+      for (const t of troncons) {
+        if (t.coords.length <= 1) continue;
+        leaflet
+          .polyline(t.coords, { color: "#2563eb", weight: 7, opacity: 0.2 })
+          .addTo(routeLayer.current);
+        leaflet
+          .polyline(t.coords, { color: "#2563eb", weight: 4, opacity: 0.95 })
+          .addTo(routeLayer.current);
+        poserEtiquette(t.coords, t.label, "#1d4ed8");
+      }
+    } else if (lienCoords && lienCoords.length > 1) {
       leaflet
         .polyline(lienCoords, { color: "#2563eb", weight: 7, opacity: 0.2 })
         .addTo(routeLayer.current);
@@ -414,7 +454,7 @@ export function InterventionsMap({
   useEffect(() => {
     drawRoutes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeCoords, routeEstime, tourneeCoords, lienCoords]);
+  }, [routeCoords, routeEstime, routeLabel, tourneeCoords, lienCoords, troncons]);
 
 
   /** Centre la carte sur la position GPS réelle de l'appareil. */

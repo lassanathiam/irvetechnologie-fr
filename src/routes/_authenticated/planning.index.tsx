@@ -91,10 +91,12 @@ import {
 import { ProShell } from "@/components/ProShell";
 import { COULEUR_PROBLEME, InterventionsMap, STATUT_COLORS, type MapMarker } from "@/components/InterventionsMap";
 import {
-  comparerDeuxChantiers,
+  itineraireEnchaine,
   itineraireDepuisBase,
   tourneeReelle,
+  trajetEntreDeuxPoints,
 } from "@/lib/routing.functions";
+import { deplacerChantier, libelleTroncon, mettreEnPremier } from "@/lib/ordre-chantiers";
 
 import { AgendaMois } from "@/components/AgendaMois";
 import { AdresseFields } from "@/components/AdresseFields";
@@ -347,6 +349,9 @@ function PlanningPage() {
   /** Sélection de plusieurs chantiers à programmer ensemble. */
   const [selection, setSelection] = useState<string[]>([]);
   const [modeSelection, setModeSelection] = useState(false);
+  /** Mesure du temps de route réel d'un chantier vers un autre en cliquant sur la carte. */
+  const [modeDistance, setModeDistance] = useState(false);
+  const [cibleDistanceId, setCibleDistanceId] = useState<string | null>(null);
   const [dateGroupee, setDateGroupee] = useState("");
   const [planningComplet, setPlanningComplet] = useState(recherche.vue === "realises");
   const [detailsOuverts, setDetailsOuverts] = useState(false);
@@ -929,8 +934,13 @@ function PlanningPage() {
   }, [rows, toutes, dossierCarte, vueListe]);
 
   const choisirDepuisCarte = (id: string) => {
-    setActive(id);
     if (modeSelection) return;
+    if (modeDistance && active && id !== active) {
+      setCibleDistanceId(id);
+      return;
+    }
+    setActive(id);
+    setCibleDistanceId(null);
     setDossier(id);
     setDossierCarte(id);
     setOuverts((actuels) => ({ ...actuels, [id]: true }));
@@ -1032,35 +1042,45 @@ function PlanningPage() {
 
   const economie = economieCarburant(Math.max(tournee.kmDirect - tournee.kmTotal, 0));
 
-  /** Deux premiers chantiers cochés : comparaison « même journée » / « deux déplacements ». */
+  /** Chantiers cochés dans l'ordre choisi : Départ → 1 → 2 → … → Retour (réseau routier réel). */
   const selRows = selection
-    .map((id) => rows.find((r) => r.id === id))
+    .map((id) => toutes.find((r) => r.id === id))
     .filter((r): r is (typeof rows)[number] => !!r && r.lat != null && r.lng != null);
-  const paireA = selRows[0];
-  const paireB = selRows[1];
-  const comparerFn = useServerFn(comparerDeuxChantiers);
-  const comparaison = useQuery({
-    queryKey: ["comparaison-2", paireA?.id, paireB?.id, depart.id],
-    enabled: Boolean(paireA && paireB),
+  const enchainerFn = useServerFn(itineraireEnchaine);
+  const itineraireGroupe = useQuery({
+    queryKey: ["itineraire-enchaine", selRows.map((r) => r.id).join(","), depart.id],
+    enabled: modeSelection && selRows.length >= 1,
     staleTime: 30 * 60_000,
     queryFn: () =>
-      comparerFn({
+      enchainerFn({
         data: {
-          a: { lat: Number(paireA!.lat), lng: Number(paireA!.lng) },
-          b: { lat: Number(paireB!.lat), lng: Number(paireB!.lng) },
-          base: { lat: departTrajet.lat, lng: departTrajet.lng },
+          stops: selRows.map((r) => ({ id: r.id, lat: Number(r.lat), lng: Number(r.lng) })),
+          base: { lat: depart.lat, lng: depart.lng },
         },
       }),
   });
-  const kmEconomises = comparaison.data
-    ? Math.max(comparaison.data.kmSepares - comparaison.data.kmEnsemble, 0)
+  const kmEconomises = itineraireGroupe.data && !itineraireGroupe.data.indisponible
+    ? Math.max(itineraireGroupe.data.kmSepares - itineraireGroupe.data.kmEnsemble, 0)
     : 0;
   const economieDeux = economieCarburant(kmEconomises);
 
-
   /** Itinéraire routier réel base → chantier sélectionné. */
   const routeFn = useServerFn(itineraireDepuisBase);
-  const activeRow = rows.find((r) => r.id === active && r.lat != null && r.lng != null);
+  const activeRow = toutes.find((r) => r.id === active && r.lat != null && r.lng != null);
+  const cibleDistanceRow = toutes.find((r) => r.id === cibleDistanceId && r.lat != null && r.lng != null);
+  const trajetEntreFn = useServerFn(trajetEntreDeuxPoints);
+  const trajetEntre = useQuery({
+    queryKey: ["trajet-entre", activeRow?.id, cibleDistanceRow?.id],
+    enabled: Boolean(modeDistance && activeRow && cibleDistanceRow && activeRow.id !== cibleDistanceRow.id),
+    staleTime: 30 * 60_000,
+    queryFn: () =>
+      trajetEntreFn({
+        data: {
+          from: { lat: Number(activeRow!.lat), lng: Number(activeRow!.lng) },
+          to: { lat: Number(cibleDistanceRow!.lat), lng: Number(cibleDistanceRow!.lng) },
+        },
+      }),
+  });
   const departTrajet = technicienByNom(activeRow?.technicien) ?? depart;
   const [avecPeage, setAvecPeage] = useState(true);
   const itineraire = useQuery({
@@ -1639,7 +1659,14 @@ function PlanningPage() {
           <button
             type="button"
             onClick={() => {
-              setModeSelection((m) => !m);
+              setModeSelection((m) => {
+                const next = !m;
+                if (next) {
+                  setModeDistance(false);
+                  setCibleDistanceId(null);
+                }
+                return next;
+              });
               setSelection([]);
             }}
             className={`text-mono text-xs px-4 py-2.5 rounded-sm inline-flex items-center gap-2 border ${
@@ -1778,67 +1805,128 @@ function PlanningPage() {
             Programmation groupée
           </p>
           <p className="text-sm text-muted-foreground mt-2">
-            Cochez jusqu'à 6 chantiers, sur la carte (un clic sur le repère) ou dans la liste, puis
-            choisissez la date du premier rendez-vous : les suivants sont placés à la suite (même
-            journée) ou le lendemain si vous prévoyez une nuitée.
+            Cliquez les chantiers sur la carte dans l'ordre souhaité (Chantier 1, Chantier 2…).
+            Vous pouvez changer le chantier de départ à tout moment : l'itinéraire routier réel
+            (jamais à vol d'oiseau) s'affiche directement sur la carte avec le temps sur chaque ligne.
           </p>
 
           {selRows.length > 0 && (
             <ul className="mt-4 grid gap-2">
-              {selRows.map((r, i) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-3 py-2"
-                >
-                  <span className="text-sm font-semibold">
-                    <span className="text-mono text-xs mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-blue-600 text-white">
-                      {i + 1}
-                    </span>
-                    {r.client_nom}
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · {r.cp_ville || r.adresse}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => basculerSelection(r.id)}
-                    className="text-mono text-[11px] text-muted-foreground hover:text-destructive"
+              {selRows.map((r, i) => {
+                const ville = r.cp_ville || r.adresse || r.client_nom;
+                const prev = i > 0 ? selRows[i - 1] : null;
+                const prevVille = prev ? prev.cp_ville || prev.adresse || prev.client_nom : null;
+                const arrivee = i === 0 ? itineraireGroupe.data?.arrivee : null;
+                const troncon = i > 0 ? itineraireGroupe.data?.troncons[i - 1] : null;
+                return (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/50 px-3 py-2.5"
                   >
-                    Retirer
-                  </button>
-                </li>
-              ))}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-sm font-semibold">
+                        <span className="text-mono text-xs mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-blue-600 text-white">
+                          {i + 1}
+                        </span>
+                        <span>{ville}</span>
+                        <span className="font-normal text-muted-foreground"> · {r.client_nom}</span>
+                      </div>
+                      {i === 0 ? (
+                        <p className="text-xs text-emerald-700 dark:text-emerald-400 pl-8">
+                          {itineraireGroupe.isFetching
+                            ? "Calcul de l'arrivée…"
+                            : arrivee && !arrivee.indisponible
+                              ? `Arrivée : Départ ${depart.label} → ${ville} · ${dureeFr(arrivee.minutes)} · ${arrivee.km} km`
+                              : arrivee?.indisponible
+                                ? "Itinéraire routier d'arrivée indisponible"
+                                : null}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-blue-700 dark:text-blue-300 pl-8">
+                          {itineraireGroupe.isFetching
+                            ? "Calcul entre chantiers…"
+                            : troncon && !troncon.indisponible
+                              ? `${prevVille} → ${ville} · ${dureeFr(troncon.minutes)} · ${troncon.km} km`
+                              : troncon?.indisponible
+                                ? "Itinéraire routier entre ces deux chantiers indisponible"
+                                : null}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {i > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelection((prevIds) => mettreEnPremier(prevIds, r.id))}
+                          className="text-mono text-[11px] rounded border border-primary/50 px-2 py-1 text-primary hover:bg-primary/10"
+                        >
+                          Commencer ici
+                        </button>
+                      )}
+                      {i > 0 && (
+                        <button
+                          type="button"
+                          aria-label="Monter"
+                          onClick={() => setSelection((prevIds) => deplacerChantier(prevIds, r.id, -1))}
+                          className="text-mono text-[11px] rounded border border-border px-2 py-1 hover:border-primary"
+                        >
+                          ↑
+                        </button>
+                      )}
+                      {i < selRows.length - 1 && (
+                        <button
+                          type="button"
+                          aria-label="Descendre"
+                          onClick={() => setSelection((prevIds) => deplacerChantier(prevIds, r.id, 1))}
+                          className="text-mono text-[11px] rounded border border-border px-2 py-1 hover:border-primary"
+                        >
+                          ↓
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => basculerSelection(r.id)}
+                        className="text-mono text-[11px] text-muted-foreground hover:text-destructive px-1.5 py-1"
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
-          {paireA && paireB && (
+          {selRows.length >= 2 && (
             <div className="mt-4 rounded-lg border border-blue-500/50 bg-blue-500/5 p-4">
-              {comparaison.isFetching || !comparaison.data ? (
+              {itineraireGroupe.isFetching || !itineraireGroupe.data ? (
                 <p className="text-sm inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" /> Calcul des distances
-                  d'un chantier à l'autre…
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" /> Calcul de l'itinéraire routier réel…
+                </p>
+              ) : itineraireGroupe.data.indisponible ? (
+                <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+                  Le service d'itinéraire routier n'a pas répondu pour un tronçon — aucun calcul à vol d'oiseau n'est affiché.
                 </p>
               ) : (
                 <>
-                  <p className="text-base font-bold">
-                    {paireA.cp_ville || paireA.client_nom} → {paireB.cp_ville || paireB.client_nom} :{" "}
-                    {comparaison.data.entre.km} km · {dureeFr(comparaison.data.entre.minutes)}
+                  <p className="text-sm font-bold">
+                    Parcours complet : Départ ({depart.label}) →{" "}
+                    {selRows.map((r) => r.cp_ville || r.client_nom).join(" → ")} → Retour
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2 mt-3 text-sm">
                     <p>
-                      Les deux le même jour :{" "}
+                      Ensemble le même jour :{" "}
                       <strong>
-                        {comparaison.data.kmEnsemble} km ·{" "}
-                        {dureeFr(comparaison.data.minutesEnsemble)}
+                        {itineraireGroupe.data.kmEnsemble} km ·{" "}
+                        {dureeFr(itineraireGroupe.data.minutesEnsemble)}
                       </strong>{" "}
                       de route
                     </p>
                     <p>
-                      En deux déplacements séparés :{" "}
+                      En déplacements séparés :{" "}
                       <strong>
-                        {comparaison.data.kmSepares} km ·{" "}
-                        {dureeFr(comparaison.data.minutesSepares)}
+                        {itineraireGroupe.data.kmSepares} km ·{" "}
+                        {dureeFr(itineraireGroupe.data.minutesSepares)}
                       </strong>
                     </p>
                   </div>
@@ -1848,7 +1936,7 @@ function PlanningPage() {
                       carburant ({economieDeux.euros} €) et{" "}
                       {dureeFr(
                         Math.max(
-                          comparaison.data.minutesSepares - comparaison.data.minutesEnsemble,
+                          itineraireGroupe.data.minutesSepares - itineraireGroupe.data.minutesEnsemble,
                           0,
                         ),
                       )}{" "}
@@ -1856,15 +1944,10 @@ function PlanningPage() {
                     </p>
                   )}
                   <p className="mt-2 text-sm font-semibold">
-                    {comparaison.data.nuiteeConseillee
+                    {itineraireGroupe.data.nuiteeConseillee
                       ? "Trop de route pour une seule journée : nuitée sur place conseillée."
                       : "Faisable dans la même journée."}
                   </p>
-                  {comparaison.data.estime && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Distances estimées (réseau routier momentanément indisponible).
-                    </p>
-                  )}
                 </>
               )}
             </div>
@@ -2125,14 +2208,76 @@ function PlanningPage() {
               selectedIds={selection}
               onToggleSelect={basculerSelection}
               onAssign={(id, tech) => affecter.mutate({ id, technicien: tech })}
-              lienCoords={comparaison.data?.entre.coords ?? null}
-              routeCoords={trajetChoisi?.coords ?? null}
-              routeEstime={itineraire.data?.estime ?? false}
-              tourneeCoords={tourneeReel.data?.coords ?? null}
+              routeCoords={
+                modeSelection
+                  ? (itineraireGroupe.data?.arrivee.coords ?? null)
+                  : (trajetChoisi?.coords ?? null)
+              }
+              routeEstime={
+                modeSelection
+                  ? (itineraireGroupe.data?.arrivee.indisponible ?? false)
+                  : (itineraire.data?.estime ?? false)
+              }
+              routeLabel={
+                modeSelection
+                  ? itineraireGroupe.data && !itineraireGroupe.data.arrivee.indisponible
+                    ? libelleTroncon("Départ → 1", itineraireGroupe.data.arrivee.minutes, itineraireGroupe.data.arrivee.km)
+                    : null
+                  : trajetChoisi && !itineraire.data?.estime
+                    ? libelleTroncon("Départ", trajetChoisi.minutes, trajetChoisi.km)
+                    : null
+              }
+              troncons={
+                modeSelection
+                  ? (itineraireGroupe.data?.troncons ?? []).map((t, i) => ({
+                      coords: t.coords,
+                      label: t.indisponible ? null : libelleTroncon(`${i + 1} → ${i + 2}`, t.minutes, t.km),
+                    }))
+                  : modeDistance && trajetEntre.data && !trajetEntre.data.indisponible
+                    ? [
+                        {
+                          coords: trajetEntre.data.coords,
+                          label: libelleTroncon("Entre chantiers", trajetEntre.data.minutes, trajetEntre.data.km),
+                        },
+                      ]
+                    : []
+              }
+              tourneeCoords={modeSelection ? null : (tourneeReel.data?.coords ?? null)}
               visible={planningComplet}
             />
 
             <div className="mt-3 min-w-0 rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] font-semibold text-muted-foreground">
+              {!modeSelection && activeRow && (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeDistance((v) => !v);
+                      setCibleDistanceId(null);
+                    }}
+                    className={`rounded-md border px-3 py-1.5 text-xs font-bold transition ${
+                      modeDistance
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-blue-500/60 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
+                    }`}
+                  >
+                    {modeDistance ? "Quitter la mesure entre chantiers" : "Temps vers un autre chantier"}
+                  </button>
+                  {modeDistance && (
+                    <span className="text-xs text-blue-700 dark:text-blue-300">
+                      {cibleDistanceRow
+                        ? trajetEntre.isFetching
+                          ? "Calcul du temps de route réel…"
+                          : trajetEntre.data?.indisponible
+                            ? "Itinéraire routier indisponible (pas de vol d'oiseau)"
+                            : trajetEntre.data
+                              ? `${activeRow.cp_ville || activeRow.client_nom} → ${cibleDistanceRow.cp_ville || cibleDistanceRow.client_nom} : ${dureeFr(trajetEntre.data.minutes)} · ${trajetEntre.data.km} km`
+                              : null
+                        : `Départ : ${activeRow.cp_ville || activeRow.client_nom} — cliquez un autre chantier sur la carte`}
+                    </span>
+                  )}
+                </div>
+              )}
               {itineraire.isFetching ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Loader2 className="h-3 w-3 animate-spin" /> Calcul de l'itinéraire routier…

@@ -322,6 +322,159 @@ export type ComparaisonDeuxChantiers = {
   estime: boolean;
 };
 
+/**
+ * Calcule un tronçon routier réel (OSRM puis repli Valhalla).
+ * Aucun calcul ni tracé à vol d'oiseau : retourne null si le réseau routier ne répond pas.
+ */
+async function tronconRoutierReel(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+): Promise<{ km: number; minutes: number; coords: [number, number][] } | null> {
+  const json = await osrm(
+    `/route/v1/driving/${lonlat(from)};${lonlat(to)}?overview=full&geometries=geojson`,
+  );
+  const route = (
+    json?.["routes"] as { distance: number; duration: number; geometry: unknown }[] | undefined
+  )?.[0];
+  if (route) {
+    return {
+      km: Math.round(route.distance / 100) / 10,
+      minutes: Math.round(route.duration / 60),
+      coords: toCoords(route.geometry),
+    };
+  }
+  const v = await valhalla(from, to, false);
+  if (v) {
+    return {
+      km: Math.round(v.summary.length * 10) / 10,
+      minutes: Math.round(v.summary.time / 60),
+      coords: coordsTrip(v),
+    };
+  }
+  return null;
+}
+
+export type TrajetEntrePoints = {
+  km: number;
+  minutes: number;
+  coords: [number, number][];
+  indisponible: boolean;
+};
+
+/** Itinéraire routier réel entre deux chantiers (jamais à vol d'oiseau). */
+export const trajetEntreDeuxPoints = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        from: z.object({ lat: z.number(), lng: z.number() }),
+        to: z.object({ lat: z.number(), lng: z.number() }),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<TrajetEntrePoints> => {
+    const res = await tronconRoutierReel(data.from, data.to);
+    if (!res) return { km: 0, minutes: 0, coords: [], indisponible: true };
+    return { ...res, indisponible: false };
+  });
+
+export type TronconEnchaine = {
+  fromId: string;
+  toId: string;
+  km: number;
+  minutes: number;
+  coords: [number, number][];
+  indisponible: boolean;
+};
+
+export type ItineraireEnchaine = {
+  /** Départ technicien → chantier 1 (itinéraire d'arrivée). */
+  arrivee: { km: number; minutes: number; coords: [number, number][]; indisponible: boolean };
+  /** Tronçons successifs : chantier 1 → chantier 2, chantier 2 → chantier 3, etc. */
+  troncons: TronconEnchaine[];
+  /** Dernier chantier → retour au départ. */
+  retour: { km: number; minutes: number; indisponible: boolean };
+  kmEnsemble: number;
+  minutesEnsemble: number;
+  kmSepares: number;
+  minutesSepares: number;
+  nuiteeConseillee: boolean;
+  indisponible: boolean;
+};
+
+/**
+ * Itinéraire enchaîné dans l'ordre exact choisi par l'utilisateur :
+ * Départ → Chantier 1 → Chantier 2 → … → Retour départ.
+ * 100 % réseau routier réel (jamais à vol d'oiseau).
+ */
+export const itineraireEnchaine = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        stops: z.array(z.object({ id: z.string(), lat: z.number(), lng: z.number() })).min(1).max(6),
+        base: baseSchema,
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<ItineraireEnchaine> => {
+    const from = data.base ?? BASE;
+    const stops = data.stops;
+    const premier = stops[0]!;
+    const dernier = stops[stops.length - 1]!;
+
+    const [arriveeRes, retourRes, tronconsRes, allersRes] = await Promise.all([
+      tronconRoutierReel(from, premier),
+      tronconRoutierReel(dernier, from),
+      Promise.all(
+        stops.slice(0, -1).map(async (s, i) => {
+          const next = stops[i + 1]!;
+          const r = await tronconRoutierReel(s, next);
+          return {
+            fromId: s.id,
+            toId: next.id,
+            km: r?.km ?? 0,
+            minutes: r?.minutes ?? 0,
+            coords: r?.coords ?? [],
+            indisponible: !r,
+          };
+        }),
+      ),
+      Promise.all(stops.slice(1).map((s) => tronconRoutierReel(from, s))),
+    ]);
+
+    const indisponible = !arriveeRes || !retourRes || tronconsRes.some((t) => t.indisponible);
+    const kmTroncons = tronconsRes.reduce((s, t) => s + t.km, 0);
+    const minTroncons = tronconsRes.reduce((s, t) => s + t.minutes, 0);
+    const kmEnsemble = Math.round(((arriveeRes?.km ?? 0) + kmTroncons + (retourRes?.km ?? 0)) * 10) / 10;
+    const minutesEnsemble = (arriveeRes?.minutes ?? 0) + minTroncons + (retourRes?.minutes ?? 0);
+
+    const kmSepares = Math.round(
+      ((arriveeRes?.km ?? 0) * 2 + allersRes.reduce((s, r) => s + (r?.km ?? 0) * 2, 0)) * 10,
+    ) / 10;
+    const minutesSepares =
+      (arriveeRes?.minutes ?? 0) * 2 + allersRes.reduce((s, r) => s + (r?.minutes ?? 0) * 2, 0);
+
+    return {
+      arrivee: {
+        km: arriveeRes?.km ?? 0,
+        minutes: arriveeRes?.minutes ?? 0,
+        coords: arriveeRes?.coords ?? [],
+        indisponible: !arriveeRes,
+      },
+      troncons: tronconsRes,
+      retour: {
+        km: retourRes?.km ?? 0,
+        minutes: retourRes?.minutes ?? 0,
+        indisponible: !retourRes,
+      },
+      kmEnsemble,
+      minutesEnsemble,
+      kmSepares,
+      minutesSepares,
+      nuiteeConseillee: !indisponible && (minutesEnsemble > 300 || kmTroncons > 180),
+      indisponible,
+    };
+  });
+
 /** Compare « enchaîner deux chantiers le même jour » et « deux déplacements séparés ». */
 export const comparerDeuxChantiers = createServerFn({ method: "POST" })
   .inputValidator((d) =>
