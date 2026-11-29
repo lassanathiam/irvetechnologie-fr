@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { estDansZone, niveauDemande, type ReponsesQuestionnaire } from "./questionnaire-borne";
+import { besoinValide, estDansZone, niveauDemande, resumeDemande, type ReponsesQuestionnaire } from "./questionnaire-borne";
 
 const base: ReponsesQuestionnaire = {
   occupation: "proprietaire",
@@ -23,5 +23,14 @@ describe("questionnaire borne maison", () => {
   });
   it("locataire dans la zone avec projet proche = à qualifier", () => {
     expect(niveauDemande({ ...base, occupation: "locataire" })).toBe("tiede");
+  });
+  it("exige une description réelle du besoin", () => {
+    expect(besoinValide("   ")).toBe(false);
+    expect(besoinValide("Court")).toBe(false);
+    expect(besoinValide("Installer une borne dans mon garage")).toBe(true);
+  });
+  it("enregistre le besoin avec les mots du client dans la demande", () => {
+    const resume = resumeDemande(base, "  Je veux une borne extérieure pour ma voiture électrique.  ");
+    expect(resume).toContain("Besoin décrit par le client :\nJe veux une borne extérieure pour ma voiture électrique.");
   });
 });

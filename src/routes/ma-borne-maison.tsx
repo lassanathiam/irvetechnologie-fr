@@ -8,6 +8,8 @@ import { submitDemande } from "@/lib/demande.functions";
 import { lireOrigineLead } from "@/lib/lead-source";
 import { suivreDemandeEnvoyee } from "@/lib/analytics";
 import {
+  BESOIN_MAX,
+  besoinValide,
   estDansZone,
   resumeDemande,
   LIBELLES,
@@ -17,7 +19,7 @@ import {
 
 const TITRE = "Votre maison est-elle prête pour une borne ? | Borne de l'Ouest";
 const DESC =
-  "Répondez à 3 questions simples et recevez votre devis gratuit pour une borne de recharge posée en 1 journée en Bretagne et Pays de la Loire.";
+  "Décrivez votre besoin en quelques étapes et recevez votre devis gratuit pour une borne de recharge posée en 1 journée en Bretagne et Pays de la Loire.";
 
 export const Route = createFileRoute("/ma-borne-maison")({
   head: () => ({
@@ -65,15 +67,16 @@ type Etat = {
   occupation?: Occupation;
   delai?: Delai;
   cp: string;
+  besoin: string;
 };
 
-const NB_ETAPES = 4;
+const NB_ETAPES = 5;
 
 function Questionnaire() {
   const submitFn = useServerFn(submitDemande);
   const mountedAt = useRef(Date.now());
   const [etape, setEtape] = useState(1);
-  const [r, setR] = useState<Etat>({ cp: "" });
+  const [r, setR] = useState<Etat>({ cp: "", besoin: "" });
   const [envoi, setEnvoi] = useState(false);
   const [envoye, setEnvoye] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -85,7 +88,7 @@ function Questionnaire() {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (envoi || !r.occupation || !r.delai) return;
+    if (envoi || !r.occupation || !r.delai || !besoinValide(r.besoin)) return;
     setErreur(null);
     setEnvoi(true);
     try {
@@ -106,7 +109,7 @@ function Questionnaire() {
           distance_m: null,
           type_bien: "Maison",
           type_installation: null,
-          notes: resumeDemande(reponses),
+          notes: resumeDemande(reponses, r.besoin),
           type_demande: "raccordement",
           profil_client: "particulier",
           nb_bornes: 1,
@@ -153,7 +156,7 @@ function Questionnaire() {
             <>
               <p className="font-medium text-primary">Bretagne · Pays de la Loire</p>
               <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">Votre maison est-elle prête pour une borne ?</h1>
-              <p className="mt-3 text-muted-foreground">3 questions, 20 secondes. Devis gratuit, borne posée en 1 journée.</p>
+              <p className="mt-3 text-muted-foreground">4 questions, moins d&apos;une minute. Devis gratuit, borne posée en 1 journée.</p>
 
               <div className="mt-6 flex items-center gap-3" aria-label={`Étape ${etape} sur ${NB_ETAPES}`}>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
@@ -203,6 +206,7 @@ function Questionnaire() {
                       type="button"
                       disabled={!/^\d{5}$/.test(r.cp)}
                       onClick={() => setEtape(4)}
+                      aria-label="Continuer vers la description du besoin"
                       className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-5 py-3.5 font-medium text-primary-foreground disabled:opacity-50"
                     >
                       Continuer <ArrowRight className="h-4 w-4" />
@@ -210,6 +214,41 @@ function Questionnaire() {
                   </div>
                 )}
                 {etape === 4 && (
+                  <div>
+                    <h2 className="text-xl font-medium">Parlez-nous de votre besoin</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Que souhaitez-vous faire ? Ces précisions nous permettent de préparer un devis adapté.
+                    </p>
+                    <label className="mt-5 block">
+                      <span className="text-sm font-medium">Votre projet, avec vos mots</span>
+                      <textarea
+                        value={r.besoin}
+                        onChange={(e) => setR((p) => ({ ...p, besoin: e.target.value }))}
+                        required
+                        minLength={10}
+                        maxLength={BESOIN_MAX}
+                        rows={5}
+                        autoFocus
+                        aria-label="Description de votre besoin"
+                        placeholder="Exemple : je veux installer une borne dans mon garage pour ma voiture électrique. Le tableau est à environ 10 mètres."
+                        className="mt-2 w-full resize-y rounded-md border border-border bg-background px-4 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </label>
+                    <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                      <span>{besoinValide(r.besoin) ? "Merci, ces précisions sont suffisantes." : "Quelques mots suffisent (10 caractères minimum)."}</span>
+                      <span className="shrink-0">{r.besoin.length}/{BESOIN_MAX}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!besoinValide(r.besoin)}
+                      onClick={() => setEtape(5)}
+                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-5 py-3.5 font-medium text-primary-foreground disabled:opacity-50"
+                    >
+                      Continuer <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                {etape === 5 && (
                   <form onSubmit={onSubmit} aria-label="Vos coordonnées">
                     <h2 className="text-xl font-medium">Dernière étape : où vous envoyer votre devis ?</h2>
                     <p className="mt-1 text-sm text-muted-foreground">Un électricien vous rappelle, sans engagement.</p>

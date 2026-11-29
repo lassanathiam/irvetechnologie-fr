@@ -41,11 +41,21 @@ export const LIBELLES = {
   niveau: { chaud: "Prêt à installer", tiede: "À qualifier au téléphone", froid: "Renseignement / hors zone" },
 } as const;
 
-/** Résumé court enregistré dans les notes de la demande. */
-export function resumeDemande(r: ReponsesQuestionnaire): string {
+export const BESOIN_MIN = 10;
+export const BESOIN_MAX = 1500;
+
+/** Une description courte mais réelle est nécessaire pour qualifier la demande. */
+export function besoinValide(besoin: string): boolean {
+  const longueur = besoin.trim().length;
+  return longueur >= BESOIN_MIN && longueur <= BESOIN_MAX;
+}
+
+/** Résumé enregistré dans les notes de la demande, avec les mots du client. */
+export function resumeDemande(r: ReponsesQuestionnaire, besoin: string): string {
   return [
     `Questionnaire maison · ${LIBELLES.niveau[niveauDemande(r)]}`,
     `${LIBELLES.occupation[r.occupation]} · Projet : ${LIBELLES.delai[r.delai]}`,
     estDansZone(r.code_postal) ? "Dans la zone" : "HORS ZONE (Bretagne / Pays de la Loire)",
+    `Besoin décrit par le client :\n${besoin.trim()}`,
   ].join("\n");
 }
