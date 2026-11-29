@@ -8,6 +8,7 @@ import { analyserDocumentRdv, type RdvExtrait } from "@/lib/import-rdv.functions
 import { createRendezVous } from "@/lib/planning.functions";
 import { Button } from "@/components/ui/button";
 import { lireRdvSansIA } from "@/lib/import-chantier-local";
+import { DONNEUR_ORDRE_DEFAUT, donneurOrdreImport } from "@/lib/donneur-defaut";
 import { texteFichierSansIA } from "@/lib/fichier-chantier-local";
 import { telephoneClient } from "@/lib/telephone-client";
 import { reperesDoublons, type ChantierComparable } from "@/lib/doublons-import";
@@ -27,7 +28,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
   const [busy, setBusy] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
-  const [partenaire, setPartenaire] = useState("");
+  const [partenaire, setPartenaire] = useState(DONNEUR_ORDRE_DEFAUT);
   const [texte, setTexte] = useState("");
   // Chantiers déjà présents (planning ou même import) : jamais reproposés, gardés à part au cas où.
   const [ecartes, setEcartes] = useState<Ligne[]>([]);
@@ -96,6 +97,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
     setErreur(null);
     let ok = 0;
+    // Un document importé vient d'un donneur d'ordre : à défaut NCO, sauf choix contraire de l'équipe.
+    const donneur = donneurOrdreImport(partenaire);
     for (const [n, l] of choisies.entries()) {
       setBusy(`Création ${n + 1}/${choisies.length}…`);
       try {
@@ -118,8 +121,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
             creneau_fin: l.creneau_fin ?? null,
             duree_min: 120,
             notes: notes || null,
-            origine: partenaire ? "sous_traitance" : "direct",
-            partenaire: partenaire || null,
+            origine: "sous_traitance",
+            partenaire: donneur,
             designation: l.designation,
             etiquettes: ["Importé"],
           },

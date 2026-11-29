@@ -18,6 +18,8 @@ import {
   urlPhotoBon,
 } from "@/lib/stock.functions";
 
+import { DONNEUR_ORDRE_DEFAUT } from "@/lib/donneur-defaut";
+
 export const Route = createFileRoute("/_authenticated/stock/")({
   head: () => ({
     meta: [
@@ -184,7 +186,7 @@ function NouveauBon({
   const [lecture, setLecture] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [donneur, setDonneur] = useState("");
+  const [donneur, setDonneur] = useState(DONNEUR_ORDRE_DEFAUT);
   const [numero, setNumero] = useState("");
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState("");
@@ -206,7 +208,7 @@ function NouveauBon({
           : await compressImage(f, 2000, 0.8);
       setDataUrl(url);
       const bon = await lire({ data: { data_url: url } });
-      if (bon.donneur_ordre && !donneur) setDonneur(bon.donneur_ordre);
+      if (bon.donneur_ordre && donneur === DONNEUR_ORDRE_DEFAUT) setDonneur(bon.donneur_ordre);
       if (bon.numero) setNumero(bon.numero);
       if (bon.date_bon) setDate(bon.date_bon);
       setLignes(
@@ -298,7 +300,7 @@ function NouveauBon({
           <label className="text-xs text-muted-foreground">Donneur d'ordre</label>
           <Input list="donneurs-stock" value={donneur} onChange={(e) => setDonneur(e.target.value)} placeholder="NCO, Charge Expert…" />
           <datalist id="donneurs-stock">
-            {donneurs.map((d) => (
+            {[...new Set([DONNEUR_ORDRE_DEFAUT, ...donneurs])].map((d) => (
               <option key={d} value={d} />
             ))}
           </datalist>
