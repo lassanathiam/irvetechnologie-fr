@@ -36,7 +36,7 @@ export function RapportActions({ rapport }: { rapport: Awaited<ReturnType<typeof
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader><DialogTitle>Corriger les cases — {rapport.client_nom}</DialogTitle></DialogHeader>
-        {sectionsRapport(type, checks).map((s, n) => <section key={`${s.key}-${n}`} className="space-y-3">
+        {sectionsRapport(type, (rapport.checklist ?? {}) as Record<string, CheckState>).map((s, n) => <section key={`${s.key}-${n}`} className="space-y-3">
           <h2 className="font-semibold text-primary">{s.title}</h2>
           {s.items.map((i) => { const key = `${s.key}.${i.key}`; return <div key={key} className="space-y-2 border-b border-border pb-3">
             <div className="text-sm">{i.label}</div>

@@ -306,14 +306,20 @@ function RapportsPage() {
     if (!section) return;
     setChecks((c) => {
       const next = { ...c };
-      for (const item of section.items) next[`${sectionKey}.${item.key}`] = state;
+      for (const item of section.items) {
+        if (state === "ok" && item.key === "garantie") continue;
+        next[`${sectionKey}.${item.key}`] = state;
+      }
       return next;
     });
   }
 
   function setAll(state: CheckState) {
     const next: Record<string, CheckState> = {};
-    for (const s of sections) for (const i of s.items) next[`${s.key}.${i.key}`] = state;
+    for (const s of sections) for (const i of s.items) {
+      if (state === "ok" && i.key === "garantie") continue;
+      next[`${s.key}.${i.key}`] = state;
+    }
     setChecks(next);
   }
 

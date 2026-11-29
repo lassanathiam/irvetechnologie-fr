@@ -184,6 +184,6 @@
 - [ ] Créer la campagne Facebook en pause (attend l'accord exact du budget)
 
 ## Rapports de fin de chantier (29/11/2026)
-- [ ] Envoyer le lien depuis les rapports génériques et les PV de chantier.
-- [ ] Modifier les cases d'un rapport enregistré sans perdre signatures ni état de facturation.
-- [ ] Ne plus valider automatiquement les garanties ni les points masqués du mode essentiel ; tester le parcours.
+- [x] Envoyer le lien depuis les rapports génériques et les PV de chantier (donneur d'ordre et TotalEnergies).
+- [x] Modifier les cases d'un rapport enregistré sans perdre signatures ni état de facturation.
+- [x] Ne plus valider automatiquement les garanties ni les points masqués du mode essentiel ; 20 tests réussis, rapport signé d'essai corrigé/relu, lien client et PDF vérifiés, essai supprimé sans aucun email envoyé.

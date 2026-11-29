@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SignaturePad } from "@/components/SignaturePad";
-import { getCriTotal, enregistrerCriTotal, attribuerPhotoCri } from "@/lib/cri-total.functions";
+import { getCriTotal, enregistrerCriTotal, attribuerPhotoCri, envoyerLienCriTotal } from "@/lib/cri-total.functions";
+import { PartagerLienRapport } from "@/components/PartagerLienRapport";
+import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { uploadPhotoChantier, supprimerPhotoChantier } from "@/lib/planning.functions";
 import { QUESTIONS_CRI, PHOTOS_CRI, valeursParDefaut, photosManquantes } from "@/lib/cri-total";
 import { compressImage } from "@/lib/image-compress";
@@ -33,6 +35,7 @@ function CriTotalPage() {
   const qc = useQueryClient();
   const getFn = useServerFn(getCriTotal);
   const saveFn = useServerFn(enregistrerCriTotal);
+  const envoyerLien = useEnvoiConfirme(envoyerLienCriTotal, "Envoyer le lien du PV TotalEnergies avec copie à votre entreprise ?");
   const uploadFn = useServerFn(uploadPhotoChantier);
   const delFn = useServerFn(supprimerPhotoChantier);
   const attribuerFn = useServerFn(attribuerPhotoCri);
@@ -129,6 +132,10 @@ function CriTotalPage() {
           <h1 className="text-2xl font-bold">PV TotalEnergies — Compte-rendu d'intervention</h1>
           <p className="text-muted-foreground">{data.rdv.client_nom} · {data.rdv.adresse} {data.rdv.cp_ville}</p>
         </header>
+
+        <PartagerLienRapport nom={data.rdv.client_nom} telephone={data.rdv.client_telephone} email={data.rdv.client_email ?? ""}
+          obtenirLien={async () => { await save.mutateAsync(); return `https://irvetechnologie.fr/pv-total/${data.rdv.public_token}`; }}
+          envoyerEmail={(destinataire) => envoyerLien({ data: { rdvId, destinataire } })} />
 
         <div className={`rounded-lg border p-3 text-sm font-semibold ${manquantes.length ? "border-destructive bg-destructive/10" : "border-primary bg-primary/10"}`}>
           {manquantes.length ? `${manquantes.length} photo(s) obligatoire(s) manquante(s) — sans elles, Total refuse le PV.` : "Toutes les photos obligatoires sont présentes."}
