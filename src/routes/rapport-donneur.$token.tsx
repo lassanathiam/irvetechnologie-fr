@@ -14,10 +14,10 @@ import { normaliserStructure } from "@/lib/rapport-modeles";
 export const Route = createFileRoute("/rapport-donneur/$token")({
   head: () => ({
     meta: [
-      { title: "Rapport d'intervention signé" },
-      { name: "description", content: "Consultation privée d'un rapport d'intervention signé." },
+      { title: "Rapport d'intervention — Borne de l'Ouest" },
+      { name: "description", content: "Consultation privée d'un rapport d'intervention IRVE avec ses signatures disponibles." },
       { name: "robots", content: "noindex, nofollow" },
-      { property: "og:title", content: "Rapport d'intervention signé" },
+      { property: "og:title", content: "Rapport d'intervention — Borne de l'Ouest" },
       { property: "og:description", content: "Consultation privée d'un rapport d'intervention." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

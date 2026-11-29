@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { allOk, checklistFor, checklistEnregistree, sectionsRapport } from "./rapport-checklist";
 
 describe("Réponses de fin de chantier", () => {
