@@ -39,6 +39,7 @@ import { Route as FactureClientTokenRouteImport } from './routes/facture-client.
 import { Route as InstallationBorneRechargeVilleRouteImport } from './routes/installation-borne-recharge.$ville'
 import { Route as PartenaireTokenRouteImport } from './routes/partenaire.$token'
 import { Route as RapportDonneurTokenRouteImport } from './routes/rapport-donneur.$token'
+import { Route as RapportInterventionTokenRouteImport } from './routes/rapport-intervention.$token'
 import { Route as RdvTokenRouteImport } from './routes/rdv.$token'
 import { Route as SignerPvTokenRouteImport } from './routes/signer-pv.$token'
 import { Route as SignerTokenRouteImport } from './routes/signer.$token'
@@ -232,6 +233,12 @@ const RapportDonneurTokenRoute = RapportDonneurTokenRouteImport.update({
   path: '/rapport-donneur/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RapportInterventionTokenRoute =
+  RapportInterventionTokenRouteImport.update({
+    id: '/rapport-intervention/$token',
+    path: '/rapport-intervention/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const RdvTokenRoute = RdvTokenRouteImport.update({
   id: '/rdv/$token',
   path: '/rdv/$token',
@@ -477,6 +484,7 @@ export interface FileRoutesByFullPath {
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
+  '/rapport-intervention/$token': typeof RapportInterventionTokenRoute
   '/rdv/$token': typeof RdvTokenRoute
   '/signer-pv/$token': typeof SignerPvTokenRoute
   '/signer/$token': typeof SignerTokenRoute
@@ -546,6 +554,7 @@ export interface FileRoutesByTo {
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
+  '/rapport-intervention/$token': typeof RapportInterventionTokenRoute
   '/rdv/$token': typeof RdvTokenRoute
   '/signer-pv/$token': typeof SignerPvTokenRoute
   '/signer/$token': typeof SignerTokenRoute
@@ -617,6 +626,7 @@ export interface FileRoutesById {
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
+  '/rapport-intervention/$token': typeof RapportInterventionTokenRoute
   '/rdv/$token': typeof RdvTokenRoute
   '/signer-pv/$token': typeof SignerPvTokenRoute
   '/signer/$token': typeof SignerTokenRoute
@@ -688,6 +698,7 @@ export interface FileRouteTypes {
     | '/installation-borne-recharge/$ville'
     | '/partenaire/$token'
     | '/rapport-donneur/$token'
+    | '/rapport-intervention/$token'
     | '/rdv/$token'
     | '/signer-pv/$token'
     | '/signer/$token'
@@ -757,6 +768,7 @@ export interface FileRouteTypes {
     | '/installation-borne-recharge/$ville'
     | '/partenaire/$token'
     | '/rapport-donneur/$token'
+    | '/rapport-intervention/$token'
     | '/rdv/$token'
     | '/signer-pv/$token'
     | '/signer/$token'
@@ -827,6 +839,7 @@ export interface FileRouteTypes {
     | '/installation-borne-recharge/$ville'
     | '/partenaire/$token'
     | '/rapport-donneur/$token'
+    | '/rapport-intervention/$token'
     | '/rdv/$token'
     | '/signer-pv/$token'
     | '/signer/$token'
@@ -892,6 +905,7 @@ export interface RootRouteChildren {
   InstallationBorneRechargeVilleRoute: typeof InstallationBorneRechargeVilleRoute
   PartenaireTokenRoute: typeof PartenaireTokenRoute
   RapportDonneurTokenRoute: typeof RapportDonneurTokenRoute
+  RapportInterventionTokenRoute: typeof RapportInterventionTokenRoute
   RdvTokenRoute: typeof RdvTokenRoute
   SignerPvTokenRoute: typeof SignerPvTokenRoute
   SignerTokenRoute: typeof SignerTokenRoute
@@ -1116,6 +1130,13 @@ declare module '@tanstack/react-router' {
       path: '/rapport-donneur/$token'
       fullPath: '/rapport-donneur/$token'
       preLoaderRoute: typeof RapportDonneurTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rapport-intervention/$token': {
+      id: '/rapport-intervention/$token'
+      path: '/rapport-intervention/$token'
+      fullPath: '/rapport-intervention/$token'
+      preLoaderRoute: typeof RapportInterventionTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rdv/$token': {
@@ -1490,6 +1511,7 @@ const rootRouteChildren: RootRouteChildren = {
   InstallationBorneRechargeVilleRoute: InstallationBorneRechargeVilleRoute,
   PartenaireTokenRoute: PartenaireTokenRoute,
   RapportDonneurTokenRoute: RapportDonneurTokenRoute,
+  RapportInterventionTokenRoute: RapportInterventionTokenRoute,
   RdvTokenRoute: RdvTokenRoute,
   SignerPvTokenRoute: SignerPvTokenRoute,
   SignerTokenRoute: SignerTokenRoute,

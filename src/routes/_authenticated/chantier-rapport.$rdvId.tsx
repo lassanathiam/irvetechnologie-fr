@@ -24,6 +24,7 @@ import {
 import { pvPourReseau, normaliserStructure, valeursConformite } from "@/lib/rapport-modeles";
 import { estTotal } from "@/lib/cri-total";
 import { smsLien } from "@/lib/contact-client";
+import { PartagerLienRapport } from "@/components/PartagerLienRapport";
 
 export const Route = createFileRoute("/_authenticated/chantier-rapport/$rdvId")({
   head: () => ({
@@ -264,6 +265,19 @@ function RapportChantierPageInner() {
           {" · téléchargement possible dans tous les cas"}
         </p>
       </div>
+
+      {modele && <div className="flex flex-wrap gap-2 print:hidden">
+        <PartagerLienRapport nom={nomClient || data.rdv.client_nom} telephone={data.rdv.client_telephone} email={emailClient}
+          obtenirLien={async () => {
+            const r = await save.mutateAsync();
+            return `https://irvetechnologie.fr/rapport-donneur/${r.public_token}`;
+          }}
+          envoyerEmail={async (destinataire) => {
+            const r = await save.mutateAsync();
+            return sendClientFn({ data: { id: r.id, destinataire } });
+          }} />
+        {apercu && <Button variant="outline" onClick={() => setApercu(false)}>Modifier les cases</Button>}
+      </div>}
 
       <div className="neo-dashboard-panel space-y-3 rounded-lg border border-border p-3 print:hidden">
         <h2 className="text-sm font-bold">Importer un PV juste pour ce chantier</h2>

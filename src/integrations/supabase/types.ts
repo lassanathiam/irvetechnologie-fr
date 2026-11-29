@@ -1918,11 +1918,14 @@ export type Database = {
           numero: string
           observations: string | null
           photos: Json
+          public_token: string
           rendezvous_id: string | null
           reserves: string | null
           signataire_client: string | null
           signature_client: string | null
+          signature_client_at: string | null
           signature_technicien: string | null
+          signature_technicien_at: string | null
           technicien: string | null
           type: string
           typologie: Json
@@ -1949,11 +1952,14 @@ export type Database = {
           numero: string
           observations?: string | null
           photos?: Json
+          public_token?: string
           rendezvous_id?: string | null
           reserves?: string | null
           signataire_client?: string | null
           signature_client?: string | null
+          signature_client_at?: string | null
           signature_technicien?: string | null
+          signature_technicien_at?: string | null
           technicien?: string | null
           type?: string
           typologie?: Json
@@ -1980,11 +1986,14 @@ export type Database = {
           numero?: string
           observations?: string | null
           photos?: Json
+          public_token?: string
           rendezvous_id?: string | null
           reserves?: string | null
           signataire_client?: string | null
           signature_client?: string | null
+          signature_client_at?: string | null
           signature_technicien?: string | null
+          signature_technicien_at?: string | null
           technicien?: string | null
           type?: string
           typologie?: Json

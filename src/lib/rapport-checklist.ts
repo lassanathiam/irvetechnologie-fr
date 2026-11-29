@@ -283,11 +283,28 @@ export function checklistForMode(type: RapportType, mode: ChecklistMode): Checkl
   return checklistFor(type);
 }
 
-/** Tous les points préréglés sur « conforme » (on ne corrige que les exceptions). */
+/** La présentation des garanties demande toujours une réponse explicite. */
 export function allOk(sections: ChecklistSection[]): Record<string, CheckState> {
   const next: Record<string, CheckState> = {};
-  for (const s of sections) for (const i of s.items) next[`${s.key}.${i.key}`] = "ok";
+  for (const s of sections) for (const i of s.items) {
+    if (i.key !== "garantie") next[`${s.key}.${i.key}`] = "ok";
+  }
   return next;
+}
+
+/** Le document contient seulement les réponses visibles et réellement choisies. */
+export function checklistEnregistree(checks: Record<string, CheckState>): Record<string, CheckState> {
+  return { ...checks };
+}
+
+/** Conserve aussi les réponses historiques du formulaire essentiel. */
+export function sectionsRapport(type: RapportType, checks: Record<string, CheckState>): ChecklistSection[] {
+  const sections = checklistFor(type);
+  const known = new Set(sections.flatMap((s) => s.items.map((i) => `${s.key}.${i.key}`)));
+  const extras = CHECKLIST_ESSENTIEL.map((s) => ({ ...s, key: s.key, title: `${s.title} — contrôle essentiel`,
+    items: s.items.filter((i) => !known.has(`${s.key}.${i.key}`) && checks[`${s.key}.${i.key}`] !== undefined),
+  })).filter((s) => s.items.length);
+  return [...sections, ...extras];
 }
 
 /* ------------------------------------------------------------------ *

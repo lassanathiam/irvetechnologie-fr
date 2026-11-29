@@ -182,3 +182,8 @@
 - [x] Comptage Meta des demandes (pixel, accord publicité, bandeau + confidentialité) — 27/11/2026
 - [ ] Publier le site puis vérifier la réception du pixel Meta (attend la publication)
 - [ ] Créer la campagne Facebook en pause (attend l'accord exact du budget)
+
+## Rapports de fin de chantier (29/11/2026)
+- [ ] Envoyer le lien depuis les rapports génériques et les PV de chantier.
+- [ ] Modifier les cases d'un rapport enregistré sans perdre signatures ni état de facturation.
+- [ ] Ne plus valider automatiquement les garanties ni les points masqués du mode essentiel ; tester le parcours.

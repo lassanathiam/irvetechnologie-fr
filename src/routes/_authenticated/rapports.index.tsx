@@ -19,6 +19,7 @@ import {
   type ChecklistMode,
   mesuresFromTypologie,
   avecCouples,
+  checklistEnregistree,
 } from "@/lib/rapport-checklist";
 import {
   createRapport,
@@ -45,6 +46,10 @@ export const Route = createFileRoute("/_authenticated/rapports/")({
           "Générer un rapport de contrôle ou de conformité d'installation de borne de recharge, avec points de contrôle, mesures et signatures.",
       },
       { name: "robots", content: "noindex" },
+      { property: "og:title", content: "Rapports de contrôle IRVE — Espace pro" },
+      { property: "og:description", content: "Rapports de fin de chantier, contrôles et mesures IRVE." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: RapportsPage,
@@ -196,10 +201,7 @@ function RapportsPage() {
 
   const sources = useQuery({ queryKey: ["rapport-sources"], queryFn: () => fetchSources() });
 
-  // Mode Essentiel : tous les points sont préréglés « conforme ».
-  useEffect(() => {
-    if (mode === "essentiel") setChecks(allOk(checklistForMode(type, "essentiel")));
-  }, [mode, type]);
+  // Les réponses sont choisies par le technicien, jamais déduites du mode.
 
   const reprendre = useMutation({
     mutationFn: async () => {
@@ -348,9 +350,7 @@ function RapportsPage() {
       devis_id: linked.devis_id,
       rendezvous_id: linked.rendezvous_id,
       
-      // En mode « Essentiel », le document imprimé affiche la checklist complète :
-      // on enregistre aussi les points complets sur « Conforme » pour éviter des cases vides.
-      checklist: mode === "essentiel" ? { ...allOk(checklistFor(type)), ...checks } : checks,
+      checklist: checklistEnregistree(checks),
       observations: get("observations") || null,
       reserves: get("reserves") || null,
       signature_technicien: sigTech,

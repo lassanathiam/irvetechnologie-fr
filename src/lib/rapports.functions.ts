@@ -119,6 +119,8 @@ export const createRapport = createServerFn({ method: "POST" })
         reserves: data.reserves ?? null,
         signature_technicien: data.signature_technicien ?? null,
         signature_client: data.signature_client ?? null,
+        signature_technicien_at: data.signature_technicien ? new Date().toISOString() : null,
+        signature_client_at: data.signature_client ? new Date().toISOString() : null,
         signataire_client: data.signataire_client ?? null,
       })
       .select("id, numero")
@@ -133,6 +135,61 @@ export const deleteRapport = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("rapports").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+    return { ok: true as const };
+  });
+
+/** Correction des réponses uniquement : signatures et liens du chantier restent intacts. */
+export const modifierCasesRapport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    id: z.string().uuid(),
+    checklist: z.record(z.string().max(120), checkState),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: saved, error } = await context.supabase.from("rapports")
+      .update({ checklist: data.checklist }).eq("id", data.id).select("id").single();
+    if (error || !saved) throw new Error("Correction du rapport impossible.");
+    return { ok: true as const };
+  });
+
+/** L'accès public est limité au seul rapport identifié par son jeton privé. */
+export const getRapportPublic = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => z.object({ token: z.string().uuid() }).parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rapport, error } = await supabaseAdmin.from("rapports")
+      .select("numero, type, date_intervention, client_nom, client_telephone, client_email, chantier_adresse, chantier_cp_ville, borne_marque, borne_modele, borne_puissance, borne_serie, technicien, mesures, typologie, checklist, observations, reserves, signature_technicien, signature_client, signature_technicien_at, signature_client_at, signataire_client, photos, updated_at")
+      .eq("public_token", data.token).maybeSingle();
+    if (error || !rapport) throw new Error("Rapport introuvable.");
+    const photos = Array.isArray(rapport.photos) ? rapport.photos as { kind: string; path: string }[] : [];
+    const paths = photos.map((p) => p.path);
+    const { data: urls } = paths.length
+      ? await supabaseAdmin.storage.from("rapport-photos").createSignedUrls(paths, 3600)
+      : { data: [] };
+    return { rapport, photoUrls: (urls ?? []).map((p) => ({ path: p.path ?? "", url: p.signedUrl ?? "" })) };
+  });
+
+export const envoyerLienRapport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ id: z.string().uuid(), destinataire: z.string().trim().email().max(255) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: r, error } = await context.supabase.from("rapports")
+      .select("numero, client_nom, chantier_adresse, chantier_cp_ville, public_token, updated_at")
+      .eq("id", data.id).maybeSingle();
+    if (error || !r) throw new Error("Rapport introuvable.");
+    const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+    const { resoudreCopieEnsio } = await import("@/lib/copie-ensio.server");
+    const copieEnsio = await resoudreCopieEnsio(context.supabase, data.destinataire, "");
+    const res = await sendTemplateEmail("rapport-donneur", data.destinataire, {
+      copieEnsio,
+      idempotencyKey: `rapport-${r.numero}-${r.updated_at}-${data.destinataire}-${crypto.randomUUID()}`,
+      templateData: {
+        modele_nom: `Rapport de fin de chantier ${r.numero}`, donneur_ordre: "",
+        client_nom: r.client_nom, adresse: [r.chantier_adresse, r.chantier_cp_ville].filter(Boolean).join(", "),
+        rapport_url: `https://irvetechnologie.fr/rapport-intervention/${r.public_token}`, zip_url: null,
+      },
+    });
+    if (!res.sent) throw new Error("Email non envoyé : adresse bloquée ou service indisponible.");
     return { ok: true as const };
   });
 

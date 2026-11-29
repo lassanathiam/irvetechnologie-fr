@@ -352,7 +352,6 @@ export const envoyerPvAuClient = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!r) throw new Error("Rapport introuvable.");
-    if (!r.signed_at) throw new Error("Le PV doit être signé avant de l'envoyer au client.");
     const [{ data: modele }, { data: rdv }] = await Promise.all([
       context.supabase.from("rapport_modeles").select("nom, donneur_ordre").eq("id", r.modele_id).maybeSingle(),
       r.rendezvous_id
@@ -361,7 +360,7 @@ export const envoyerPvAuClient = createServerFn({ method: "POST" })
     ]);
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const res = await sendTemplateEmail("rapport-donneur", data.destinataire, {
-      idempotencyKey: `pv-client-${r.id}-${data.destinataire}`,
+      idempotencyKey: `pv-client-${r.id}-${data.destinataire}-${crypto.randomUUID()}`,
       templateData: {
         modele_nom: modele?.nom ?? "PV de réception",
         donneur_ordre: modele?.donneur_ordre ?? "",
@@ -385,7 +384,7 @@ export const getRapportDonneurPublic = createServerFn({ method: "GET" })
       .select("id, modele_id, rendezvous_id, valeurs, signature_client, signature_technicien, signataire_nom, technicien, signed_at")
       .eq("public_token", data.token)
       .maybeSingle();
-    if (!r || !r.signed_at) throw new Error("Rapport introuvable.");
+    if (!r) throw new Error("Rapport introuvable.");
     const [{ data: modele }, { data: rdv }] = await Promise.all([
       supabaseAdmin.from("rapport_modeles").select("nom, donneur_ordre, logo_data, structure").eq("id", r.modele_id).maybeSingle(),
       r.rendezvous_id
