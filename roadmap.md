@@ -185,5 +185,6 @@
 
 ## Rapports de fin de chantier (29/11/2026)
 - [x] Envoyer le lien depuis les rapports génériques et les PV de chantier (donneur d'ordre et TotalEnergies).
+- [x] Import planning : anciens dossiers mis à jour et nouveaux ajoutés ; 20 tests réussis, création puis rapprochement et dates rapprochées vérifiés avec un compte temporaire sur ordinateur/téléphone, sans doublons ni modification de vrais chantiers.
 - [x] Modifier les cases d'un rapport enregistré sans perdre signatures ni état de facturation.
 - [x] Ne plus valider automatiquement les garanties ni les points masqués du mode essentiel ; 20 tests réussis, rapport signé d'essai corrigé/relu, lien client et PDF vérifiés, essai supprimé sans aucun email envoyé.

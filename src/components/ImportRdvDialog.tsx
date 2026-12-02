@@ -11,17 +11,20 @@ import { lireRdvSansIA } from "@/lib/import-chantier-local";
 import { DONNEUR_ORDRE_DEFAUT, donneurOrdreImport } from "@/lib/donneur-defaut";
 import { texteFichierSansIA } from "@/lib/fichier-chantier-local";
 import { telephoneClient } from "@/lib/telephone-client";
-import { reperesDoublons, type ChantierComparable } from "@/lib/doublons-import";
+import { estDoublon } from "@/lib/doublons-import";
+import { rapprochementPlanning, referenceDossier, typePlanningImport, type DossierImport } from "@/lib/import-planning";
+import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
 type Ligne = RdvExtrait & { garder: boolean; doublon?: string | null };
 
 export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }: {
   partenaires: string[];
-  existants?: (ChantierComparable & { statut?: string | null })[];
+  existants?: DossierImport[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const creer = useServerFn(createRendezVous);
+  const actualiser = useServerFn(actualiserPlanningImport);
   const analyserIA = useServerFn(analyserDocumentRdv);
   // Choix de l'utilisateur : la lecture IA n'est jamais déclenchée sans qu'il l'ait activée.
   const [avecIA, setAvecIA] = useState(false);
@@ -30,7 +33,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [partenaire, setPartenaire] = useState(DONNEUR_ORDRE_DEFAUT);
   const [texte, setTexte] = useState("");
-  // Chantiers déjà présents (planning ou même import) : jamais reproposés, gardés à part au cas où.
+  // Seules les répétitions du même import sont écartées ; les dossiers existants sont actualisables.
   const [ecartes, setEcartes] = useState<Ligne[]>([]);
 
   const onTexte = async () => {
@@ -72,20 +75,30 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     }
   };
 
-  // Les chantiers déjà créés ne sont pas reproposés : seuls les nouveaux restent dans la liste.
+  // Le rapprochement inclut toutes les dates et les dossiers archivés.
   const lignesRef = useRef<Ligne[]>([]);
   lignesRef.current = lignes;
   const ajouter = (res: RdvExtrait[]) => {
     const avant = lignesRef.current;
     const nouvelles = res.map((r) => ({ ...r, client_telephone: telephoneClient(r.client_telephone), garder: true }) as Ligne);
-    const raisons = reperesDoublons([...avant, ...nouvelles], existants).slice(avant.length);
-    const doublons = nouvelles.flatMap((x, i) => (raisons[i] ? [{ ...x, doublon: raisons[i] }] : []));
-    const suivantes = [...avant, ...nouvelles.filter((_, i) => !raisons[i])];
+    const suivantes = [...avant];
+    const doublons: Ligne[] = [];
+    for (const ligne of nouvelles) {
+      const repetee = suivantes.some((p) => {
+        const a = referenceDossier(p), b = referenceDossier(ligne);
+        return a && b ? a === b : estDoublon(p, ligne);
+      });
+      if (repetee) doublons.push({ ...ligne, doublon: "Répétée dans cet import" });
+      else {
+        const match = rapprochementPlanning(ligne, existants, donneurOrdreImport(partenaire));
+        suivantes.push({ ...ligne, type: typePlanningImport(match.dossier?.type) ?? ligne.type, garder: !match.ambigu });
+      }
+    }
     lignesRef.current = suivantes;
     setLignes(suivantes);
     if (doublons.length) {
       setEcartes((e) => [...e, ...doublons]);
-      toast.info(`${doublons.length} chantier(s) déjà créé(s), non reproposé(s).`);
+      toast.info(`${doublons.length} ligne(s) répétée(s) dans cet import, écartée(s).`);
     }
   };
 
@@ -93,15 +106,27 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
 
   const valider = async () => {
     const choisies = lignes.filter((l) => l.garder);
-    const incompletes = choisies.filter((l) => l.adresse.trim().length < 3);
+    const donneur = donneurOrdreImport(partenaire);
+    if (choisies.some((l) => rapprochementPlanning(l, existants, donneur).ambigu)) return setErreur("Plusieurs dossiers correspondent : précisez le numéro de dossier ou décochez la ligne.");
+    const incompletes = choisies.filter((l) => !rapprochementPlanning(l, existants, donneur).dossier && l.adresse.trim().length < 3);
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
     setErreur(null);
     let ok = 0;
+    let modifies = 0;
+    let nouveaux = 0;
+    const reussies = new Set<Ligne>();
     // Un document importé vient d'un donneur d'ordre : à défaut ENSIO, sauf choix contraire de l'équipe.
-    const donneur = donneurOrdreImport(partenaire);
     for (const [n, l] of choisies.entries()) {
-      setBusy(`Création ${n + 1}/${choisies.length}…`);
+      setBusy(`Enregistrement ${n + 1}/${choisies.length}…`);
       try {
+        const match = rapprochementPlanning(l, existants, donneur);
+        const resultat = await actualiser({ data: { partenaire: donneur, attendu: match.dossier?.id ?? null, ligne: l } });
+        if (resultat.action === "actualise") {
+          modifies++;
+          ok++;
+          reussies.add(l);
+          continue;
+        }
         const date = l.date_debut ? new Date(l.date_debut) : new Date(Date.now() + 86_400_000);
         if (!l.date_debut) date.setHours(9, 0, 0, 0);
         const notes = [l.numero_dossier ? `N° dossier : ${l.numero_dossier}` : null, l.notes, l.date_debut ? null : "Date à confirmer (non indiquée sur la fiche)."]
@@ -128,12 +153,15 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
           },
         });
         ok++;
+        nouveaux++;
+        reussies.add(l);
       } catch (e) {
         toast.error(`${l.client_nom} : ${e instanceof Error ? e.message : "erreur"}`);
       }
     }
     setBusy(null);
-    toast.success(`${ok} rendez-vous créé(s) dans le planning.`);
+    setLignes((l) => l.filter((x) => !reussies.has(x)));
+    if (ok) toast.success(`${modifies} dossier(s) mis à jour · ${nouveaux} nouveau(x) dossier(s).`);
     onDone();
     if (ok === choisies.length) onClose();
   };
@@ -203,12 +231,11 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
 
         {ecartes.length > 0 && (
           <details className="mb-3 rounded-md border border-border bg-muted/40 p-2 text-xs">
-            <summary className="cursor-pointer font-semibold">{ecartes.length} chantier(s) déjà créé(s), non reproposé(s)</summary>
+            <summary className="cursor-pointer font-semibold">{ecartes.length} ligne(s) répétée(s) écartée(s)</summary>
             <ul className="mt-2 space-y-1">
               {ecartes.map((e, i) => (
                 <li key={i} className="flex flex-wrap items-center justify-between gap-2">
                   <span><span className="font-semibold">{e.client_nom}</span>{e.adresse ? ` · ${e.adresse}` : ""} — {e.doublon}</span>
-                  <button type="button" className="text-primary underline" onClick={() => { setEcartes((x) => x.filter((_, j) => j !== i)); setLignes((x) => [...x, { ...e, garder: true }]); }}>Importer quand même</button>
                 </li>
               ))}
             </ul>
@@ -216,17 +243,21 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
         )}
 
         <div className="space-y-3">
-          {lignes.map((l, i) => (
+          {lignes.map((l, i) => {
+            const match = rapprochementPlanning(l, existants, donneurOrdreImport(partenaire));
+            return (
             <div key={i} className={`border rounded-lg p-3 ${l.garder ? "border-border" : "border-border opacity-50"}`}>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-sm font-semibold flex items-center gap-2">
                   <input type="checkbox" checked={l.garder} onChange={(e) => maj(i, { garder: e.target.checked })} />
                   Intervention {i + 1}{l.numero_dossier ? ` · ${l.numero_dossier}` : ""}
-                  {l.doublon && <span className="rounded-sm bg-destructive/15 text-destructive px-1.5 py-0.5 text-[11px] font-bold">Déjà créé · {l.doublon}</span>}
+                  <span className={`text-[11px] font-bold ${match.ambigu ? "text-destructive" : "text-primary"}`}>{match.ambigu ? "Correspondance ambiguë" : match.dossier ? "Dossier existant · mise à jour" : "Nouveau dossier"}</span>
                 </label>
                 <Button type="button" onClick={() => setLignes((x) => x.filter((_, j) => j !== i))} aria-label="Retirer" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
               </div>
+              {match.dossier && <p className="text-xs text-muted-foreground mb-2">Date actuelle : {new Date(match.dossier.date_debut).toLocaleString("fr-FR")} · {match.dossier.statut}</p>}
               <div className="grid sm:grid-cols-3 gap-2">
+                <label className="sm:col-span-3 text-xs">N° dossier / ticket<input aria-label="N° dossier / ticket" className={`${champ} mt-1`} value={l.numero_dossier ?? ""} onChange={(e) => maj(i, { numero_dossier: e.target.value || null })} /></label>
                 <label className="sm:col-span-3 text-sm font-semibold text-primary">Client (BUMP, 50FIVE, AMARA, DKV…)
                   <input aria-label="Client (BUMP, 50FIVE, AMARA, DKV…)" className={`${champ} mt-1`} value={l.reseau_client ?? ""} onChange={(e) => maj(i, { reseau_client: e.target.value || null })} placeholder="Nom figurant sur la planification" />
                 </label>
@@ -247,16 +278,16 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                 <input className={`${champ} sm:col-span-2`} value={l.designation ?? ""} onChange={(e) => maj(i, { designation: e.target.value || null })} placeholder="Matériel / prestation" />
                 <textarea className={`${champ} sm:col-span-3`} rows={2} value={l.notes ?? ""} onChange={(e) => maj(i, { notes: e.target.value || null })} placeholder="Notes" />
               </div>
-              {!l.date_debut && <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Date absente : mise à demain 9 h, à confirmer.</p>}
+              {!l.date_debut && <p className="text-[11px] text-muted-foreground mt-1">{match.dossier ? "Date absente : date actuelle conservée." : "Date absente : mise à demain 9 h, à confirmer."}</p>}
             </div>
-          ))}
+          ); })}
         </div>
 
         {lignes.length > 0 && (
           <div className="flex justify-end mt-4">
             <Button type="button" disabled={!!busy || !lignes.some((l) => l.garder)} onClick={valider}
               className="hero-grad text-primary-foreground text-mono text-xs font-bold rounded-sm px-5 py-2.5 disabled:opacity-50">
-              Créer {lignes.filter((l) => l.garder).length} rendez-vous
+              Enregistrer {lignes.filter((l) => l.garder).length} dossier(s)
             </Button>
           </div>
         )}
