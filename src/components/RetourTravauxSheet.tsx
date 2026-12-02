@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
-import { Camera, Check, Circle, Cable, FileCheck2, Loader2, Trash2, WifiOff, Wrench, X } from "lucide-react";
+import { Camera, Check, Circle, Cable, Download, FileCheck2, Loader2, Trash2, WifiOff, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { compressImage } from "@/lib/image-compress";
 import PhotoLightbox from "@/components/PhotoLightbox";
 import PhotoCommentaire from "@/components/PhotoCommentaire";
 import { photosParEtape } from "@/lib/photos-etapes";
 import { photoPvObligatoire } from "@/lib/photo-pv";
+import { nomFichierPhoto, telechargerPhoto } from "@/lib/telecharger-photo";
 import {
   RETOUR_CATEGORIES_LABELS,
   categoriesRetourObligatoires,
@@ -64,6 +65,7 @@ export default function RetourTravauxSheet({
   const [repartiteur, setRepartiteur] = useState(Boolean(rdv.retour_repartiteur));
   const ensio = /ensio|nco/i.test(rdv.partenaire ?? "");
   const [enCours, setEnCours] = useState<string | null>(null);
+  const [telechargementId, setTelechargementId] = useState<string | null>(null);
   const maintenance = rdv.type === "maintenance";
   const [cablePose, setCablePose] = useState(maintenance && Number(rdv.metrage_reel_m ?? 0) > 0);
   const optionnelles = categoriesRetourOptionnelles(rdv.type, rdv.partenaire, rdv.reseau_client);
@@ -110,11 +112,26 @@ export default function RetourTravauxSheet({
   const [visionneuse, setVisionneuse] = useState<number | null>(null);
   const photosVisionneuse = liste
     .filter((p) => p.url)
-    .map((p) => ({
-      id: p.id,
-       url: p.url ?? "",
-      libelle: RETOUR_CATEGORIES_LABELS[p.categorie] ?? p.categorie,
-    }));
+    .map((p, idx) => {
+      const libelle = RETOUR_CATEGORIES_LABELS[p.categorie] ?? p.categorie;
+      return {
+        id: p.id,
+        url: p.url ?? "",
+        libelle,
+        nomFichier: nomFichierPhoto(rdv.client_nom, libelle, idx + 1),
+      };
+    });
+
+  async function telechargerUnePhoto(id: string, url: string, libelle: string, numero: number) {
+    setTelechargementId(id);
+    try {
+      await telechargerPhoto(url, nomFichierPhoto(rdv.client_nom, libelle, numero));
+    } catch {
+      toast.error("Téléchargement impossible pour le moment.");
+    } finally {
+      setTelechargementId(null);
+    }
+  }
 
   const supplement = Math.max(
     0,
@@ -233,7 +250,7 @@ export default function RetourTravauxSheet({
 
         {items.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
-            {items.map((p) => (
+            {items.map((p, idx) => (
               <div key={p.id} className="relative w-44 max-w-full">
                 {p.url ? (
                   <button
@@ -250,6 +267,31 @@ export default function RetourTravauxSheet({
                   </button>
                 ) : (
                   <div className="h-20 w-20 rounded-md bg-secondary" />
+                )}
+                {p.url && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={telechargementId === p.id}
+                    onClick={() =>
+                      void telechargerUnePhoto(
+                        p.id,
+                        p.url!,
+                        RETOUR_CATEGORIES_LABELS[cat] ?? cat,
+                        idx + 1,
+                      )
+                    }
+                    className="mt-1.5 h-8 w-full gap-1.5 text-xs font-semibold"
+                    aria-label={`Télécharger la photo ${RETOUR_CATEGORIES_LABELS[cat] ?? cat}`}
+                  >
+                    {telechargementId === p.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    Télécharger
+                  </Button>
                 )}
                 <Button
                   type="button"

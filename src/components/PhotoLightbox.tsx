@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, X } from "lucide-react";
+import { toast } from "sonner";
+import { nomFichierPhoto, telechargerPhoto } from "@/lib/telecharger-photo";
 
 export type PhotoLightboxPhoto = {
   id: string;
   url: string;
   libelle?: string;
+  nomFichier?: string;
 };
 
 /**
@@ -24,6 +27,7 @@ export default function PhotoLightbox({
 }) {
   const touchX = useRef<number | null>(null);
   const [chargement, setChargement] = useState(true);
+  const [telechargement, setTelechargement] = useState(false);
   const photo = photos[index];
 
   useEffect(() => {
@@ -42,6 +46,21 @@ export default function PhotoLightbox({
 
   if (!photo) return null;
   const plusieurs = photos.length > 1;
+
+  async function enregistrerPhoto() {
+    if (!photo || telechargement) return;
+    setTelechargement(true);
+    try {
+      await telechargerPhoto(
+        photo.url,
+        photo.nomFichier ?? nomFichierPhoto(undefined, photo.libelle, index + 1),
+      );
+    } catch {
+      toast.error("Téléchargement impossible pour le moment.");
+    } finally {
+      setTelechargement(false);
+    }
+  }
 
   return (
     <div
@@ -64,14 +83,26 @@ export default function PhotoLightbox({
         <span className="text-sm font-bold text-white">
           {plusieurs ? `${index + 1} / ${photos.length}` : ""}
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid h-11 w-11 place-items-center rounded-lg bg-white/10 text-white"
-          aria-label="Fermer la visionneuse"
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void enregistrerPhoto()}
+            disabled={telechargement}
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white disabled:opacity-50"
+            aria-label="Télécharger cette photo"
+          >
+            {telechargement ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Télécharger
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-11 w-11 place-items-center rounded-lg bg-white/10 text-white"
+            aria-label="Fermer la visionneuse"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
