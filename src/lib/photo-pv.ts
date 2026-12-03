@@ -1,19 +1,13 @@
-import { pvPourReseau } from "@/lib/rapport-modeles";
-
-/** Seuls les dossiers ENSIO/NCO dont le réseau demande un PV sont concernés. */
-export function photoPvObligatoire(partenaire?: string | null, reseauClient?: string | null): boolean {
-  return /ensio|nco/i.test(partenaire ?? "") && pvPourReseau(reseauClient)?.kind === "pv";
+/** Le PV reste toujours proposé dans Retour travaux, mais n'est jamais bloquant pour valider un chantier. */
+export function photoPvObligatoire(_partenaire?: string | null, _reseauClient?: string | null): boolean {
+  return false;
 }
 
 export function verifierPhotoPv(
-  partenaire: string | null | undefined,
-  reseauClient: string | null | undefined,
-  photos: readonly { categorie: string }[],
-  pvSigneDansApp = false,
+  _partenaire: string | null | undefined,
+  _reseauClient: string | null | undefined,
+  _photos: readonly { categorie: string }[],
+  _pvSigneDansApp = false,
 ): void {
-  // Un PV rempli et signé dans l'application vaut preuve : pas besoin de le prendre en photo.
-  if (pvSigneDansApp) return;
-  if (photoPvObligatoire(partenaire, reseauClient) && !photos.some((p) => p.categorie === "pv_signe")) {
-    throw new Error("Photo du PV manquante : ouvrez Photos puis « PV à prendre en photo » avant de terminer le chantier.");
-  }
+  // Le PV est facultatif (notamment en maintenance) : ne jamais bloquer la clôture d'un dossier.
 }
