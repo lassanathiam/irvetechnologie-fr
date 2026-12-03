@@ -2624,3 +2624,79 @@ export const receptionnerChantiers = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { nb: rows?.length ?? 0, sansCommande };
   });
+
+/**
+ * Annule la validation d'un chantier terminé par erreur (tant qu'il n'est pas facturé) :
+ * le chantier repasse en « en_cours » pour corriger les photos et revalider.
+ */
+export const annulerValidationChantier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: { id: string }) => z.object({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const { data: rdv, error: readErr } = await context.supabase
+      .from("rendezvous")
+      .select("id, statut, termine_at")
+      .eq("id", data.id)
+      .single();
+    if (readErr || !rdv) throw new Error("Chantier introuvable.");
+    const { data: att } = await context.supabase
+      .from("attachements_travaux")
+      .select("id, facture_id, statut")
+      .eq("rendezvous_id", data.id);
+    if ((att ?? []).some((a) => a.facture_id || a.statut === "facture" || a.statut === "paye")) {
+      throw new Error("Un attachement déjà facturé est lié à ce chantier : utilisez plutôt « Nouveau passage / TS ».");
+    }
+    const { error } = await context.supabase
+      .from("rendezvous")
+      .update({ statut: "en_cours", termine_at: null, retour_complete_at: null, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/**
+ * Crée un nouveau passage / TS pré-rempli depuis un chantier déjà terminé,
+ * sans mélanger les photos ni renvoyer les anciens retours de travaux.
+ */
+export const creerNouveauPassageChantier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: { id: string }) => z.object({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const { data: rdv, error: readErr } = await context.supabase
+      .from("rendezvous")
+      .select("client_nom, client_telephone, client_email, adresse, cp_ville, titre, designation, type, origine, partenaire, partenaire_id, reseau_client, notes, nature_dossier, type_pose")
+      .eq("id", data.id)
+      .single();
+    if (readErr || !rdv) throw new Error("Chantier introuvable.");
+    const demain = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    demain.setHours(8, 0, 0, 0);
+    const baseDesignation = (rdv.designation ?? rdv.titre ?? "Intervention").trim();
+    const designation = /^TS\s*\/\s*2e passage/i.test(baseDesignation) ? baseDesignation : `TS / 2e passage — ${baseDesignation}`;
+    const { data: cree, error } = await context.supabase
+      .from("rendezvous")
+      .insert({
+        user_id: context.userId,
+        client_nom: rdv.client_nom,
+        client_telephone: rdv.client_telephone,
+        client_email: rdv.client_email,
+        adresse: rdv.adresse,
+        cp_ville: rdv.cp_ville,
+        titre: designation,
+        designation,
+        type: rdv.type ?? "installation",
+        origine: rdv.origine ?? "sous_traitance",
+        partenaire: rdv.partenaire,
+        partenaire_id: rdv.partenaire_id,
+        reseau_client: rdv.reseau_client,
+        notes: rdv.notes,
+        nature_dossier: rdv.nature_dossier,
+        type_pose: rdv.type_pose,
+        date_debut: demain.toISOString(),
+        date_a_confirmer: true,
+        statut: "planifie",
+      })
+      .select("id")
+      .single();
+    if (error || !cree) throw new Error(error?.message ?? "Impossible de créer le nouveau passage.");
+    return { id: cree.id };
+  });

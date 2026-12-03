@@ -52,6 +52,8 @@ import {
   affecterTechnicien,
   envoyerPropositionRdv,
   terminerChantier,
+  annulerValidationChantier,
+  creerNouveauPassageChantier,
   deleteRendezVous,
   listChantiersRealises,
   listPhotosChantier,
@@ -590,6 +592,26 @@ function PlanningPage() {
       setError(msg);
       toast.error(msg);
     },
+  });
+  const annulerValidationFn = useServerFn(annulerValidationChantier);
+  const annulerValidation = useMutation({
+    mutationFn: (id: string) => annulerValidationFn({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Validation annulée : le chantier est repassé en cours.");
+      setOngletMission("bloques");
+      refresh();
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Annulation impossible."),
+  });
+  const nouveauPassageFn = useServerFn(creerNouveauPassageChantier);
+  const nouveauPassage = useMutation({
+    mutationFn: (id: string) => nouveauPassageFn({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Nouveau passage / TS créé dans « À venir ».");
+      setOngletMission("jour");
+      refresh();
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Création impossible."),
   });
   const renvoyerFn = useEnvoiConfirme(
     renvoyerRetourTravaux,
@@ -1556,6 +1578,16 @@ function PlanningPage() {
                     <Button variant="outline" className={`mt-3 min-h-12 h-auto w-full whitespace-normal font-bold ${missionTerrain.receptionne_at ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300"}`} disabled={majOptions.isPending} onClick={() => { const recu = Boolean(missionTerrain.receptionne_at); if (recu && !window.confirm(`Retirer la réception du chantier de ${missionTerrain.client_nom} ?`)) return; majOptions.mutate({ id: missionTerrain.id, receptionne: !recu }, { onSuccess: () => toast.success(recu ? "Réception retirée" : "Chantier réceptionné") }); }}>
                       <CheckCircle2 /> {missionTerrain.receptionne_at ? `Réceptionné le ${new Date(missionTerrain.receptionne_at).toLocaleDateString("fr-FR")} — annuler` : "Réceptionner ce chantier (validé par le client)"}
                     </Button>
+                  )}
+                  {(missionTerrain.termine_at || missionTerrain.statut === "termine" || missionTerrain.statut === "realise") && (
+                    <div className="mt-3 grid gap-2">
+                      <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal border-destructive/40 text-sm font-bold text-destructive" disabled={annulerValidation.isPending} onClick={() => { if (window.confirm(`Annuler la validation du chantier de ${missionTerrain.client_nom} ?\n\nLe chantier repassera en cours pour corriger les photos puis revalider.`)) annulerValidation.mutate(missionTerrain.id); }}>
+                        Annuler la validation (repasser en cours)
+                      </Button>
+                      <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal border-primary/50 text-sm font-bold text-primary" disabled={nouveauPassage.isPending} onClick={() => { if (window.confirm(`Créer un nouveau passage / TS pour ${missionTerrain.client_nom} ?\n\nLes anciennes photos restent sur le chantier terminé et seul ce nouveau retour de travaux sera envoyé.`)) nouveauPassage.mutate(missionTerrain.id); }}>
+                        Nouveau passage / TS (sans renvoyer l'ancien retour)
+                      </Button>
+                    </div>
                   )}
                   <button type="button" className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-border py-2 text-sm font-semibold text-muted-foreground" aria-expanded={autresPour === missionTerrain.id} onClick={() => setAutresPour((v) => v === missionTerrain.id ? null : missionTerrain.id)}>
                     {autresPour === missionTerrain.id ? <>Masquer les autres actions <ChevronUp className="h-4 w-4" /></> : <>Un souci ? Autres actions <ChevronDown className="h-4 w-4" /></>}
