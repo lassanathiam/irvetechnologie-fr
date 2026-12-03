@@ -7,9 +7,11 @@ import { toast } from "sonner";
 import { compressImage } from "@/lib/image-compress";
 import PhotoLightbox from "@/components/PhotoLightbox";
 import PhotoCommentaire from "@/components/PhotoCommentaire";
+import PreAttachementRetour from "@/components/PreAttachementRetour";
 import { photosParEtape } from "@/lib/photos-etapes";
 import { photoPvObligatoire } from "@/lib/photo-pv";
 import { nomFichierPhoto, telechargerPhoto } from "@/lib/telecharger-photo";
+import { normaliserArticlesRetour, type MaintenanceType, type PreAttachementArticle } from "@/lib/pre-attachement";
 import {
   RETOUR_CATEGORIES_LABELS,
   categoriesRetourObligatoires,
@@ -36,6 +38,9 @@ export type RetourTravauxRdv = {
   retour_repartiteur?: boolean | null;
   type_pose?: string | null;
   type?: string | null;
+  puissance_borne?: string | null;
+  maintenance_type?: string | null;
+  retour_articles?: unknown;
   partenaire?: string | null;
   reseau_client?: string | null;
 };
@@ -64,6 +69,12 @@ export default function RetourTravauxSheet({
   const [delestage, setDelestage] = useState(Boolean(rdv.retour_delestage));
   const [repartiteur, setRepartiteur] = useState(Boolean(rdv.retour_repartiteur));
   const ensio = /ensio|nco/i.test(rdv.partenaire ?? "");
+  const [maintenanceType, setMaintenanceType] = useState<MaintenanceType | null>(
+    (rdv.maintenance_type as MaintenanceType | null) ?? null,
+  );
+  const [articlesRetour, setArticlesRetour] = useState<PreAttachementArticle[]>(() =>
+    normaliserArticlesRetour(rdv.retour_articles),
+  );
   const [enCours, setEnCours] = useState<string | null>(null);
   const [telechargementId, setTelechargementId] = useState<string | null>(null);
   const maintenance = rdv.type === "maintenance";
@@ -197,6 +208,8 @@ export default function RetourTravauxSheet({
         retour_observations: observations,
         retour_delestage: delestage,
         ...(ensio ? { retour_repartiteur: repartiteur } : {}),
+        maintenance_type: maintenance ? maintenanceType : null,
+        retour_articles: articlesRetour,
       };
       if (!enLigne) {
         // Pas de réseau : l'enregistrement attend sur le téléphone, envoi automatique plus tard.
@@ -532,6 +545,16 @@ export default function RetourTravauxSheet({
               placeholder={maintenance ? (cablePose ? "Précisez le câble tiré ou remplacé, le cheminement et la raison…" : "Diagnostic, intervention réalisée, pièces remplacées…") : "Essais conformes, protections posées, réserves…"}
             />
           </label>
+
+          <PreAttachementRetour
+            maintenance={maintenance}
+            puissanceBorne={rdv.puissance_borne}
+            partenaire={rdv.partenaire}
+            maintenanceType={maintenanceType}
+            onMaintenanceTypeChange={setMaintenanceType}
+            articles={articlesRetour}
+            onArticlesChange={setArticlesRetour}
+          />
         </div>}
 
         <div className="sticky bottom-0 mt-4 grid gap-2 bg-card pt-2">

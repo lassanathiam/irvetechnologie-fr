@@ -142,7 +142,7 @@ export const creerModeleJetable = createServerFn({ method: "POST" })
       .insert({
         nom: data.nom,
         donneur_ordre: data.donneur_ordre,
-        structure: normaliserStructure(data.structure) as unknown as Json,
+        structure: normaliserStructure(data.structure) as unknown as NonNullable<Json>,
         actif: false,
         usage_unique: true,
       })
@@ -161,7 +161,7 @@ export const enregistrerModeleRapport = createServerFn({ method: "POST" })
       donneur_ordre: data.donneur_ordre,
       logo_data: data.logo_data || null,
       email_destinataire: data.email_destinataire || null,
-      structure: normaliserStructure(data.structure) as unknown as Json,
+      structure: normaliserStructure(data.structure) as unknown as NonNullable<Json>,
       actif: data.actif,
     };
     const q = data.id
@@ -262,7 +262,7 @@ export const enregistrerRapportRempli = createServerFn({ method: "POST" })
     const row = {
       modele_id: data.modele_id,
       rendezvous_id: data.rendezvous_id,
-      valeurs: data.valeurs as Json,
+      valeurs: data.valeurs as NonNullable<Json>,
       ...sig,
       signataire_nom: nom,
       technicien: data.technicien ?? null,

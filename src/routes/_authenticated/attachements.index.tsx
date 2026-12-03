@@ -18,6 +18,7 @@ import { receptionnerChantiers } from "@/lib/planning.functions";
 import { toast } from "sonner";
 import { precisionReseauClient } from "@/lib/reseau-client";
 import { supplementsEnsio } from "@/lib/supplements-ensio";
+import { normaliserArticlesRetour } from "@/lib/pre-attachement";
 import { ReseauClientBadge } from "@/components/ReseauClientBadge";
 import { AttachementsPeriode } from "@/components/AttachementsPeriode";
 import { TelechargerAttachements } from "@/components/TelechargerAttachements";
@@ -159,10 +160,24 @@ function AttachementsPage() {
     const forfait = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? "1.2" : "1.1"));
     const cable = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? "2.10" : "2.6"));
     const out: Line[] = [];
-    const f = forfait(r.puissance_borne);
     const lieu = [r.client_nom, precisionReseauClient(r.reseau_client), r.adresse, r.cp_ville].filter(Boolean).join(" — ");
     const jour = new Date(r.date_debut).toLocaleDateString("fr-FR");
-    out.push(newLine({ libelle: f ? f.libelle.split(" — ")[0] : "Installation borne", rendezvous_id: r.id, description: `${jour} · ${lieu} — ${etatChantier(r)}`, prix: String(f ? Number(f.prix_unitaire) : Number(r.montant_ht) || 0) }));
+    const preArticles = normaliserArticlesRetour(r.retour_articles);
+    if (preArticles.length > 0) {
+      for (const a of preArticles) {
+        out.push(newLine({
+          libelle: a.libelle,
+          rendezvous_id: r.id,
+          description: `${jour} · ${lieu} — ${etatChantier(r)}`,
+          quantite: String(a.quantite),
+          prix: String(a.prix_unitaire),
+          tes: Boolean(a.tes),
+        }));
+      }
+    } else {
+      const f = forfait(r.puissance_borne);
+      out.push(newLine({ libelle: f ? f.libelle.split(" — ")[0] : "Installation borne", rendezvous_id: r.id, description: `${jour} · ${lieu} — ${etatChantier(r)}`, prix: String(f ? Number(f.prix_unitaire) : Number(r.montant_ht) || 0) }));
+    }
     // Planning = référence : on retient le plus grand métrage (planning ou réel) au-delà du forfait du chantier.
     const c = cable(r.puissance_borne);
     if (k === "ensio") {

@@ -1918,6 +1918,15 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
       retour_delestage?: boolean;
       retour_repartiteur?: boolean;
       type_pose?: string | null;
+      maintenance_type?: string | null;
+      retour_articles?: {
+        code: string;
+        libelle: string;
+        quantite: number;
+        prix_unitaire: number;
+        unite?: string;
+        tes?: boolean;
+      }[];
     }) =>
       z
         .object({
@@ -1928,6 +1937,23 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
           retour_delestage: z.boolean().default(false),
           retour_repartiteur: z.boolean().optional(),
           type_pose: z.string().trim().max(80).optional().nullable(),
+          maintenance_type: z
+            .enum(["probleme_installation", "mise_en_service", "remise_en_etat", "remplacement_borne"])
+            .optional()
+            .nullable(),
+          retour_articles: z
+            .array(
+              z.object({
+                code: z.string().trim().min(1).max(80),
+                libelle: z.string().trim().min(1).max(300),
+                quantite: z.number().positive().max(10000),
+                prix_unitaire: z.number().min(0).max(100000),
+                unite: z.string().trim().max(40).optional(),
+                tes: z.boolean().optional(),
+              }),
+            )
+            .max(40)
+            .optional(),
         })
         .parse(raw),
   )
@@ -1941,6 +1967,8 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
         retour_observations: data.retour_observations ?? null,
         retour_delestage: data.retour_delestage,
         ...(data.retour_repartiteur === undefined ? {} : { retour_repartiteur: data.retour_repartiteur }),
+        ...(data.maintenance_type === undefined ? {} : { maintenance_type: data.maintenance_type }),
+        ...(data.retour_articles === undefined ? {} : { retour_articles: data.retour_articles }),
         retour_complete_at: new Date().toISOString(),
         ...(data.type_pose ? { type_pose: data.type_pose } : {}),
       })
