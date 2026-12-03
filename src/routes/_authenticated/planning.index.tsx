@@ -1539,6 +1539,7 @@ function PlanningPage() {
                 </EtapeMission>
                 <EtapeMission titre={missionTerrain.type === "maintenance" ? "Maintenance, photos et contrôle" : "Matériel, photos et métrage"} detail={missionTerrain.retour_complete_at ? "Enregistré" : undefined} etat={missionTerrain.retour_complete_at ? "termine" : missionTerrain.demarre_at ? "active" : "attente"} icone={<Camera />}>
                   {missionTerrain.demarre_at && !missionTerrain.termine_at && <Button variant="outline" className="mt-3 h-12 w-full min-w-0 border-blue-300 text-base font-bold" onClick={() => setRetourRdv(missionTerrain as unknown as RetourTravauxRdv)}><Camera /> Photos</Button>}
+                  {(missionTerrain.termine_at || missionTerrain.statut === "termine" || missionTerrain.statut === "realise") && <Button variant="outline" className="mt-3 h-12 w-full min-w-0 border-blue-300 text-base font-bold" onClick={() => setRetourRdv(missionTerrain as unknown as RetourTravauxRdv)}><Camera /> Corriger les photos</Button>}
                 </EtapeMission>
                 <EtapeMission titre="Rapport et signatures" detail="Rapport du donneur d’ordre" etat={missionTerrain.retour_complete_at ? "active" : "attente"} icone={<ClipboardCheck />}>
                   {estTotal((missionTerrain as { reseau_client?: string | null }).reseau_client) && <Button asChild className="mt-3 h-12 w-full min-w-0 text-base font-bold"><Link to="/chantier-cri-total/$rdvId" params={{ rdvId: missionTerrain.id }}><ClipboardCheck /> PV TotalEnergies (photos + débrief)</Link></Button>}
