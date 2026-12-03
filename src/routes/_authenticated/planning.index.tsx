@@ -790,8 +790,9 @@ function PlanningPage() {
     ...chantiersEnRetard.filter((r) => r.id !== missionTerrain?.id),
     ...listeAVenir,
   ];
-  const [ongletMission, setOngletMission] = useState<"jour" | "planifier" | "bloques" | "termines">("jour");
+  const [ongletMission, setOngletMission] = useState<"jour" | "bloques" | "termines">("jour");
   const [rechercheMission, setRechercheMission] = useState("");
+  const [filtreTypeMission, setFiltreTypeMission] = useState<"tous" | "installation" | "maintenance" | "depannage" | "visite">("tous");
   const chantiersBloques = [
     ...chantiersEnPause,
     ...toutes.filter(
@@ -805,13 +806,16 @@ function PlanningPage() {
         estPourMoi(r),
     ),
   ].filter((r, i, arr) => r.id !== missionTerrain?.id && arr.findIndex((x) => x.id === r.id) === i);
+  const listeAVenirAvecRetards = [
+    ...chantiersEnRetard.filter((r) => r.id !== missionTerrain?.id),
+    ...listeAVenir,
+  ].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i);
   const chantiersTermines = toutes
     .filter((r) => estPourMoi(r) && r.statut !== "annule" && (Boolean(r.termine_at) || ["termine", "realise"].includes(r.statut)))
     // Le plus récemment terminé toujours en haut.
     .sort((a, b) => String(b.termine_at ?? b.date_debut).localeCompare(String(a.termine_at ?? a.date_debut)));
   const ongletsMission = [
-    { v: "jour" as const, label: "À venir", liste: listeAVenir },
-    { v: "planifier" as const, label: "À replanifier", liste: chantiersEnRetard.filter((r) => r.id !== missionTerrain?.id) },
+    { v: "jour" as const, label: "À venir", liste: listeAVenirAvecRetards },
     { v: "bloques" as const, label: "En attente", liste: chantiersBloques },
     { v: "termines" as const, label: "Terminés", liste: chantiersTermines },
   ];
@@ -833,10 +837,18 @@ function PlanningPage() {
       .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime());
   })();
   const qMission = rechercheMission.trim().toLowerCase();
+  const correspondTypeMission = (r: (typeof toutes)[number]) => {
+    if (filtreTypeMission === "tous") return true;
+    if (filtreTypeMission === "visite") return r.type === "visite_technique" || r.type === "visite";
+    return r.type === filtreTypeMission;
+  };
   const listeOnglet = (qMission
     ? [...listeMission, ...chantiersBloques, ...chantiersTermines, ...chantiersAutresIntervenants, ...toutes.filter((r) => !estArchiveLogique(r) && r.statut !== "annule")].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i)
     : (ongletsMission.find((o) => o.v === ongletMission)?.liste ?? [])
-  ).filter((r) => !qMission || [r.client_nom, r.cp_ville, r.adresse, r.reseau_client, interventionLibelle(r), departement(r.cp_ville)].some((v) => String(v ?? "").toLowerCase().includes(qMission))).slice(0, ongletMission === "termines" || qMission ? 40 : 200);
+  )
+    .filter(correspondTypeMission)
+    .filter((r) => !qMission || [r.client_nom, r.cp_ville, r.adresse, r.reseau_client, r.titre, r.notes, interventionLibelle(r), departement(r.cp_ville)].some((v) => String(v ?? "").toLowerCase().includes(qMission)))
+    .slice(0, ongletMission === "termines" || qMission ? 40 : 200);
   const triphasesAPreparer = toutes.filter((r) =>
     estPourMoi(r) && !estArchiveLogique(r) && !r.termine_at &&
     !["annule", "termine", "realise"].includes(r.statut) && estChantierTriphase(r),
@@ -1250,10 +1262,94 @@ function PlanningPage() {
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-xl font-bold"><Smartphone className="h-5 w-5 text-primary" /> Mission terrain</h1>
           </div>
-          <Button variant="outline" size="sm" className="h-auto min-h-10 whitespace-normal" onClick={() => planningComplet ? revenirMission() : ouvrirPlanning()} aria-expanded={planningComplet} aria-controls="planning-complet">
-            {planningComplet ? <Smartphone /> : <CalendarClock />}
-            {planningComplet ? "Revenir à Mission terrain" : "Voir tout le planning"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" className="h-auto min-h-10" onClick={() => { setPlanningComplet(true); setOpen(true); }}>
+              <Plus className="h-4 w-4" /> Planifier
+            </Button>
+            <Button variant="outline" size="sm" className="h-auto min-h-10" onClick={() => setImportOpen(true)}>
+              <FileUp className="h-4 w-4" /> Importer
+            </Button>
+            <Button variant="outline" size="sm" className="h-auto min-h-10 whitespace-normal" onClick={() => planningComplet ? revenirMission() : ouvrirPlanning()} aria-expanded={planningComplet} aria-controls="planning-complet">
+              {planningComplet ? <Smartphone /> : <CalendarClock />}
+              {planningComplet ? "Revenir à Mission terrain" : "Voir tout le planning"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="sticky top-0 z-20 mx-auto mb-3 max-w-3xl rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={rechercheMission}
+                onChange={(e) => setRechercheMission(e.target.value)}
+                placeholder="Rechercher un client, une ville, un dossier…"
+                aria-label="Rechercher un chantier"
+                className="h-11 pl-9 pr-9"
+              />
+              {rechercheMission && (
+                <button
+                  type="button"
+                  onClick={() => setRechercheMission("")}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground hover:text-foreground"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            <span className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-2 text-xs font-bold text-primary">
+              {listeOnglet.length} dossier{listeOnglet.length > 1 ? "s" : ""}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Filtrer par type de dossier">
+            {(
+              [
+                ["tous", "Tous types"],
+                ["installation", "Installation"],
+                ["maintenance", "Maintenance"],
+                ["depannage", "Dépannage"],
+                ["visite", "Visite"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setFiltreTypeMission(v)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  filtreTypeMission === v
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-muted-foreground hover:border-primary/50"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div role="tablist" className="mt-2 grid grid-cols-3 gap-2">
+            {ongletsMission.map((o) => {
+              const on = !qMission && ongletMission === o.v;
+              const alerte = o.v === "bloques" && o.liste.length > 0;
+              return (
+                <button
+                  key={o.v}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => { setOngletMission(o.v); setRechercheMission(""); }}
+                  className={`min-h-10 rounded-lg border px-2 py-1.5 text-sm font-bold transition ${
+                    on
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : alerte
+                        ? "border-amber-500/60 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                        : "border-border bg-muted/30"
+                  }`}
+                >
+                  {o.label} ({o.liste.length})
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {(
@@ -1486,17 +1582,10 @@ function PlanningPage() {
           <div className="mx-auto mt-3 max-w-3xl rounded-xl border border-border bg-card p-4">
             <p className="text-xs font-semibold text-muted-foreground">
               {moi ? `Chantiers affectés à ${moi.nom.split(" ")[0]}` : "Tous les chantiers"}
+              {qMission ? ` · Recherche « ${rechercheMission.trim()} »` : ` · ${ongletsMission.find((o) => o.v === ongletMission)?.label ?? ""}`}
             </p>
-            <Input value={rechercheMission} onChange={(e) => setRechercheMission(e.target.value)} placeholder="Client, ville, réseau, type d’intervention…" aria-label="Rechercher un chantier" className="mt-2 h-11" />
-            <div role="tablist" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {ongletsMission.map((o) => {
-                const on = !qMission && ongletMission === o.v;
-                const alerte = (o.v === "planifier" || o.v === "bloques") && o.liste.length > 0;
-                return <button key={o.v} type="button" role="tab" aria-selected={on} onClick={() => { setOngletMission(o.v); setRechercheMission(""); }} className={`min-h-11 rounded-lg border px-2 py-2 text-sm font-bold transition ${on ? "border-primary bg-primary text-primary-foreground" : alerte ? "border-red-500/60 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300" : "border-border bg-muted/30"}`}>{o.label} ({o.liste.length})</button>;
-              })}
-            </div>
             {listeOnglet.length === 0 && <p className="mt-3 text-center text-sm text-muted-foreground">{qMission ? "Aucun chantier trouvé." : "Rien dans cette rubrique."}</p>}
-            {ongletMission === "planifier" && !qMission && chantiersEnRetard.length > 0 && (
+            {ongletMission === "jour" && !qMission && chantiersEnRetard.length > 0 && (
               <p className="mt-2 rounded-lg border border-red-500/60 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
                 {chantiersEnRetard.length} chantier{chantiersEnRetard.length > 1 ? "s" : ""} non réalisé{chantiersEnRetard.length > 1 ? "s" : ""} : la date est passée. Reprenez rendez-vous avec le client.
               </p>
@@ -1700,17 +1789,6 @@ function PlanningPage() {
           </button>
           {fichesOpen && (
             <FichesTechniquesDialog chantiers={(list.data ?? []).filter((r) => !r.archive)} onClose={() => setFichesOpen(false)} onDone={refresh} />
-          )}
-          {importOpen && (
-            <ImportRdvDialog
-              partenaires={(partenaires.data ?? []).map((p) => p.nom)}
-              existants={list.data ?? []}
-              onClose={() => setImportOpen(false)}
-              onDone={() => {
-                setSuggestionDepuis(Date.now() - 10 * 60_000);
-                refresh();
-              }}
-            />
           )}
           <button
             type="button"
@@ -4230,6 +4308,17 @@ function PlanningPage() {
 
       {retourRdv && (
         <RetourTravauxSheet rdv={retourRdv} photosSeulement={Boolean((retourRdv as { termine_at?: string | null; statut?: string }).termine_at || ["termine", "realise"].includes((retourRdv as { statut?: string }).statut ?? ""))} onClose={() => setRetourRdv(null)} />
+      )}
+      {importOpen && (
+        <ImportRdvDialog
+          partenaires={(partenaires.data ?? []).map((p) => p.nom)}
+          existants={list.data ?? []}
+          onClose={() => setImportOpen(false)}
+          onDone={() => {
+            setSuggestionDepuis(Date.now() - 10 * 60_000);
+            refresh();
+          }}
+        />
       )}
     </ProShell>
   );
