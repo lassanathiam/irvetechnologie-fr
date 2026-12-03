@@ -2164,8 +2164,11 @@ export type Database = {
           statut: string
           statut_facturation: string
           technicien: string | null
+          temps_suivi_depuis: string | null
+          temps_travail_secondes: number | null
           termine_at: string | null
           titre: string
+          travail_repris_at: string | null
           tva_pct: number
           type: string
           type_pose: string | null
@@ -2248,8 +2251,11 @@ export type Database = {
           statut?: string
           statut_facturation?: string
           technicien?: string | null
+          temps_suivi_depuis?: string | null
+          temps_travail_secondes?: number | null
           termine_at?: string | null
           titre: string
+          travail_repris_at?: string | null
           tva_pct?: number
           type?: string
           type_pose?: string | null
@@ -2331,8 +2337,11 @@ export type Database = {
           statut?: string
           statut_facturation?: string
           technicien?: string | null
+          temps_suivi_depuis?: string | null
+          temps_travail_secondes?: number | null
           termine_at?: string | null
           titre?: string
+          travail_repris_at?: string | null
           tva_pct?: number
           type?: string
           type_pose?: string | null

@@ -188,3 +188,9 @@
 - [x] Import planning : anciens dossiers mis à jour et nouveaux ajoutés ; 20 tests réussis, création puis rapprochement et dates rapprochées vérifiés avec un compte temporaire sur ordinateur/téléphone, sans doublons ni modification de vrais chantiers.
 - [x] Modifier les cases d'un rapport enregistré sans perdre signatures ni état de facturation.
 - [x] Ne plus valider automatiquement les garanties ni les points masqués du mode essentiel ; 20 tests réussis, rapport signé d'essai corrigé/relu, lien client et PDF vérifiés, essai supprimé sans aucun email envoyé.
+
+## Planning terrain — 3 décembre 2026
+- [x] Clarifier Partiellement réalisés et ranger les anciens chantiers démarrés non terminés.
+- [x] Arrêter le temps à chaque pause et cumuler seulement les périodes travaillées.
+- [x] Remplacer les filtres de type par les opérateurs sans doublons et suggérer les dossiers sans masquer le planning.
+- [x] Vérifier les règles et le parcours connecté sur téléphone.

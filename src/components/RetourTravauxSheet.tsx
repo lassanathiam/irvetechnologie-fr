@@ -568,7 +568,7 @@ export default function RetourTravauxSheet({
                 onChange={(e) => setMettreEnAttente(e.target.checked)}
                 className="h-5 w-5"
               />
-              Mettre ce chantier en attente (problème / passage incomplet)
+              Travaux partiellement réalisés — arrêter le temps
             </label>
             {mettreEnAttente && (
               <input

@@ -1,3 +1,4 @@
+import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
 import { creneauTexte } from "@/lib/creneau";
 import { BandeauDoublons } from "@/components/BandeauDoublons";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
@@ -160,7 +161,7 @@ const STATUTS = [
   { v: "planifie", l: "Planifié" },
   { v: "confirme", l: "Confirmé" },
   { v: "en_cours", l: "Travaux en cours" },
-  { v: "en_pause", l: "En pause" },
+  { v: "en_pause", l: "Partiellement réalisé" },
   { v: "termine", l: "Terminé" },
   { v: "realise", l: "Réalisé" },
   { v: "annule", l: "Annulé" },
@@ -193,7 +194,7 @@ const STATUT_STYLE: Record<
     fond: "bg-violet-50 dark:bg-violet-500/10 border-violet-300/70 dark:border-violet-500/30",
   },
   en_pause: {
-    label: "En pause",
+    label: "Partiellement réalisé",
     badge: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/50",
     barre: "before:bg-amber-500",
     point: "bg-amber-500",
@@ -578,7 +579,7 @@ function PlanningPage() {
       // Mise en pause : on referme le chantier pour laisser place au prochain rendez-vous.
       if (p.pause) { setActive(null); setDossier(null); }
       refresh();
-      toast.success(p.pause ? "Chantier mis en pause. Aucun email envoyé." : "Travaux repris.");
+      toast.success(p.pause ? "Chantier partiellement réalisé. Temps arrêté, aucun email envoyé." : "Travaux repris.");
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Action impossible."),
   });
@@ -814,31 +815,19 @@ function PlanningPage() {
   ];
   const [ongletMission, setOngletMission] = useState<"jour" | "bloques" | "termines">("jour");
   const [rechercheMission, setRechercheMission] = useState("");
-  const [filtreTypeMission, setFiltreTypeMission] = useState<"tous" | "installation" | "maintenance" | "depannage" | "visite">("tous");
-  const chantiersBloques = [
-    ...chantiersEnPause,
-    ...toutes.filter(
-      (r) =>
-        (Boolean((r as { probleme?: boolean | null }).probleme) || Boolean(r.demarre_at)) &&
-        r.statut !== "en_pause" &&
-        !r.termine_at &&
-        !estArchiveLogique(r) &&
-        r.statut !== "annule" &&
-        !["termine", "realise"].includes(r.statut) &&
-        estPourMoi(r),
-    ),
-  ].filter((r, i, arr) => r.id !== missionTerrain?.id && arr.findIndex((x) => x.id === r.id) === i);
+  const [filtreOperateurMission, setFiltreOperateurMission] = useState("tous");
+  const chantiersBloques = toutes.filter((r) => partiellementRealise(r) && !estArchiveLogique(r) && estPourMoi(r));
   const listeAVenirAvecRetards = [
-    ...chantiersEnRetard.filter((r) => r.id !== missionTerrain?.id),
-    ...listeAVenir,
-  ].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i);
+    ...chantiersEnRetard,
+    ...chantiersAVenir,
+  ].filter((r, i, arr) => !partiellementRealise(r) && arr.findIndex((x) => x.id === r.id) === i);
   const chantiersTermines = toutes
     .filter((r) => estPourMoi(r) && r.statut !== "annule" && (Boolean(r.termine_at) || ["termine", "realise"].includes(r.statut)))
     // Le plus récemment terminé toujours en haut.
     .sort((a, b) => String(b.termine_at ?? b.date_debut).localeCompare(String(a.termine_at ?? a.date_debut)));
   const ongletsMission = [
     { v: "jour" as const, label: "À venir", liste: listeAVenirAvecRetards },
-    { v: "bloques" as const, label: "En attente", liste: chantiersBloques },
+    { v: "bloques" as const, label: "Partiellement réalisés", liste: chantiersBloques },
     { v: "termines" as const, label: "Terminés", liste: chantiersTermines },
   ];
   /** Chantiers encore à faire des autres intervenants : jamais cachés par le choix de l'intervenant. */
@@ -858,19 +847,13 @@ function PlanningPage() {
       })
       .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime());
   })();
-  const qMission = rechercheMission.trim().toLowerCase();
-  const correspondTypeMission = (r: (typeof toutes)[number]) => {
-    if (filtreTypeMission === "tous") return true;
-    if (filtreTypeMission === "visite") return r.type === "visite_technique" || r.type === "visite";
-    return r.type === filtreTypeMission;
-  };
-  const listeOnglet = (qMission
-    ? [...listeMission, ...chantiersBloques, ...chantiersTermines, ...chantiersAutresIntervenants, ...toutes.filter((r) => !estArchiveLogique(r) && r.statut !== "annule")].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i)
-    : (ongletsMission.find((o) => o.v === ongletMission)?.liste ?? [])
-  )
-    .filter(correspondTypeMission)
-    .filter((r) => !qMission || [r.client_nom, r.cp_ville, r.adresse, r.reseau_client, r.titre, r.notes, interventionLibelle(r), departement(r.cp_ville)].some((v) => String(v ?? "").toLowerCase().includes(qMission)))
-    .slice(0, ongletMission === "termines" || qMission ? 40 : 200);
+  const qMission = texteTerrain(rechercheMission.trim());
+  const correspondOperateurMission = (r: (typeof toutes)[number]) => filtreOperateurMission === "tous" || operateurTerrain(r.reseau_client) === filtreOperateurMission;
+  const suggestionsMission = qMission ? toutes
+    .filter((r) => r.statut !== "annule" && correspondOperateurMission(r))
+    .filter((r) => [r.client_nom, r.cp_ville, r.adresse, r.reseau_client, operateurTerrain(r.reseau_client), r.titre, r.notes, interventionLibelle(r)].some((v) => texteTerrain(v).includes(qMission)))
+    .sort((a, b) => Number(texteTerrain(b.client_nom).startsWith(qMission)) - Number(texteTerrain(a.client_nom).startsWith(qMission))) : [];
+  const listeOnglet = (ongletsMission.find((o) => o.v === ongletMission)?.liste ?? []).filter(correspondOperateurMission);
   const triphasesAPreparer = toutes.filter((r) =>
     estPourMoi(r) && !estArchiveLogique(r) && !r.termine_at &&
     !["annule", "termine", "realise"].includes(r.statut) && estChantierTriphase(r),
@@ -1305,7 +1288,7 @@ function PlanningPage() {
               <Input
                 value={rechercheMission}
                 onChange={(e) => setRechercheMission(e.target.value)}
-                placeholder="Rechercher un client, une ville, un dossier…"
+                placeholder="Nom, opérateur, ville, dossier…"
                 aria-label="Rechercher un chantier"
                 className="h-11 pl-9 pr-9"
               />
@@ -1321,36 +1304,30 @@ function PlanningPage() {
               )}
             </div>
             <span className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-2 text-xs font-bold text-primary">
-              {listeOnglet.length} dossier{listeOnglet.length > 1 ? "s" : ""}
+              {qMission ? suggestionsMission.length : listeOnglet.length} dossier{(qMission ? suggestionsMission.length : listeOnglet.length) > 1 ? "s" : ""}
             </span>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Filtrer par type de dossier">
-            {(
-              [
-                ["tous", "Tous types"],
-                ["installation", "Installation"],
-                ["maintenance", "Maintenance"],
-                ["depannage", "Dépannage"],
-                ["visite", "Visite"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setFiltreTypeMission(v)}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  filtreTypeMission === v
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:border-primary/50"
-                }`}
-              >
-                {label}
-              </button>
+          {qMission && (
+            <div className="mt-2 max-h-64 overflow-y-auto border-t border-border" aria-label="Suggestions de chantiers">
+              <p className="py-2 text-xs text-muted-foreground">{suggestionsMission.length} résultat{suggestionsMission.length > 1 ? "s" : ""}</p>
+              {suggestionsMission.map((r) => (
+                <Button key={r.id} variant="ghost" className="h-auto min-h-12 w-full justify-start whitespace-normal border-b border-border py-2 text-left" onClick={() => { choisirMission(r.id); setRechercheMission(""); }}>
+                  <span className="min-w-0"><span className="block font-bold">{r.client_nom}</span><span className="block text-xs text-muted-foreground">{operateurTerrain(r.reseau_client)} · {r.cp_ville} · {styleStatut(r.statut).label}</span></span>
+                </Button>
+              ))}
+              {!suggestionsMission.length && <p className="py-2 text-sm text-muted-foreground">Aucun chantier trouvé.</p>}
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Filtrer par opérateur">
+            {["tous", ...OPERATEURS_TERRAIN].map((v) => (
+              <Button key={v} size="sm" variant={filtreOperateurMission === v ? "default" : "outline"} className="h-8 px-2 text-xs" aria-pressed={filtreOperateurMission === v} onClick={() => setFiltreOperateurMission(v)}>
+                {v === "tous" ? "Tous opérateurs" : v}
+              </Button>
             ))}
           </div>
           <div role="tablist" className="mt-2 grid grid-cols-3 gap-2">
             {ongletsMission.map((o) => {
-              const on = !qMission && ongletMission === o.v;
+              const on = ongletMission === o.v;
               const alerte = o.v === "bloques" && o.liste.length > 0;
               return (
                 <button
@@ -1359,7 +1336,7 @@ function PlanningPage() {
                   role="tab"
                   aria-selected={on}
                   onClick={() => { setOngletMission(o.v); setRechercheMission(""); }}
-                  className={`min-h-10 rounded-lg border px-2 py-1.5 text-sm font-bold transition ${
+                  className={`min-h-12 break-words rounded-lg border px-1 py-1.5 text-xs font-bold transition ${
                     on
                       ? "border-primary bg-primary text-primary-foreground"
                       : alerte
@@ -1367,7 +1344,7 @@ function PlanningPage() {
                         : "border-border bg-muted/30"
                   }`}
                 >
-                  {o.label} ({o.liste.length})
+                  {o.label} ({o.liste.filter(correspondOperateurMission).length})
                 </button>
               );
             })}
@@ -1572,8 +1549,8 @@ function PlanningPage() {
                   {missionTerrain.demarre_at && !missionTerrain.termine_at && <Button className="mt-3 min-h-14 h-auto w-full min-w-0 whitespace-normal bg-teal-600 px-3 py-3 text-center text-sm font-bold leading-tight text-slate-50 hover:bg-teal-700 sm:text-base" onClick={() => terminer.mutate({ id: missionTerrain.id, notifier: true })} disabled={terminer.isPending || !missionTerrain.retour_complete_at}><Flag className="shrink-0" /> <span className="min-w-0">Terminer et prévenir le client</span></Button>}
                   {missionTerrain.demarre_at && !missionTerrain.termine_at && (missionTerrain.statut === "en_pause"
                     ? <Button variant="outline" className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal border-amber-500 px-3 py-3 text-center text-sm font-bold leading-tight text-amber-700 dark:text-amber-300" disabled={pauser.isPending} onClick={() => pauser.mutate({ id: missionTerrain.id, pause: false })}><Play className="shrink-0" /> <span className="min-w-0">Reprendre les travaux</span></Button>
-                    : <Button variant="outline" className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal border-amber-500 px-3 py-3 text-center text-sm font-bold leading-tight text-amber-700 dark:text-amber-300" disabled={pauser.isPending} onClick={() => { if (window.confirm(`Mettre en pause le chantier de ${missionTerrain.client_nom} ?\n\nAucun email ne sera envoyé. Photos et métrage sont conservés, et le chantier reviendra en tête de votre mission jusqu'à sa clôture.`)) pauser.mutate({ id: missionTerrain.id, pause: true }); }}><Pause className="shrink-0" /> <span className="min-w-0">Mettre en pause (pas fini)</span></Button>)}
-                  {missionTerrain.statut === "en_pause" && <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">En pause — aucun retour de travaux envoyé.</p>}
+                    : <Button variant="outline" className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal border-amber-500 px-3 py-3 text-center text-sm font-bold leading-tight text-amber-700 dark:text-amber-300" disabled={pauser.isPending} onClick={() => { if (window.confirm(`Arrêter les travaux partiellement réalisés chez ${missionTerrain.client_nom} ?\n\nLe temps de travail s’arrête. Aucun email ne sera envoyé. Photos et métrage sont conservés dans Partiellement réalisés.`)) pauser.mutate({ id: missionTerrain.id, pause: true }); }}><Pause className="shrink-0" /> <span className="min-w-0">Travaux partiellement réalisés — arrêter</span></Button>)}
+                  {missionTerrain.statut === "en_pause" && <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Partiellement réalisé — temps arrêté, aucun retour envoyé.</p>}
                   {(missionTerrain.statut === "termine" || missionTerrain.statut === "realise" || missionTerrain.receptionne_at) && (
                     <Button variant="outline" className={`mt-3 min-h-12 h-auto w-full whitespace-normal font-bold ${missionTerrain.receptionne_at ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300"}`} disabled={majOptions.isPending} onClick={() => { const recu = Boolean(missionTerrain.receptionne_at); if (recu && !window.confirm(`Retirer la réception du chantier de ${missionTerrain.client_nom} ?`)) return; majOptions.mutate({ id: missionTerrain.id, receptionne: !recu }, { onSuccess: () => toast.success(recu ? "Réception retirée" : "Chantier réceptionné") }); }}>
                       <CheckCircle2 /> {missionTerrain.receptionne_at ? `Réceptionné le ${new Date(missionTerrain.receptionne_at).toLocaleDateString("fr-FR")} — annuler` : "Réceptionner ce chantier (validé par le client)"}
@@ -1615,9 +1592,9 @@ function PlanningPage() {
           <div className="mx-auto mt-3 max-w-3xl rounded-xl border border-border bg-card p-4">
             <p className="text-xs font-semibold text-muted-foreground">
               {moi ? `Chantiers affectés à ${moi.nom.split(" ")[0]}` : "Tous les chantiers"}
-              {qMission ? ` · Recherche « ${rechercheMission.trim()} »` : ` · ${ongletsMission.find((o) => o.v === ongletMission)?.label ?? ""}`}
+              {` · ${ongletsMission.find((o) => o.v === ongletMission)?.label ?? ""}`}
             </p>
-            {listeOnglet.length === 0 && <p className="mt-3 text-center text-sm text-muted-foreground">{qMission ? "Aucun chantier trouvé." : "Rien dans cette rubrique."}</p>}
+            {listeOnglet.length === 0 && <p className="mt-3 text-center text-sm text-muted-foreground">{"Rien dans cette rubrique."}</p>}
             {ongletMission === "jour" && !qMission && chantiersEnRetard.length > 0 && (
               <p className="mt-2 rounded-lg border border-red-500/60 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
                 {chantiersEnRetard.length} chantier{chantiersEnRetard.length > 1 ? "s" : ""} non réalisé{chantiersEnRetard.length > 1 ? "s" : ""} : la date est passée. Reprenez rendez-vous avec le client.
@@ -1666,7 +1643,7 @@ function PlanningPage() {
                     )}
                     {estEnPause && (
                       <p className="mt-1 rounded-lg border border-amber-500/60 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-                        Chantier en pause : ouvrez-le pour reprendre les travaux.
+                        Partiellement réalisé — temps arrêté. Reprise uniquement avec « Reprendre les travaux ».
                       </p>
                     )}
                     {telLien(r.client_telephone) && (
@@ -2497,7 +2474,7 @@ function PlanningPage() {
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <div className="flex min-w-max items-center gap-2">
             {[
-              { v: "tous", l: vueListe === "encours" ? "Tous sauf pause" : "Tous", point: "bg-muted-foreground" },
+              { v: "tous", l: vueListe === "encours" ? "Tous sauf partiels" : "Tous", point: "bg-muted-foreground" },
               ...STATUTS.filter((s) => (vueListe === "annules" ? false : s.v !== "annule")).map((s) => ({ v: s.v, l: s.l, point: styleStatut(s.v).point })),
             ].map((f) => {
               const nb =

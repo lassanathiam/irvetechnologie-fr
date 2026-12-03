@@ -1,3 +1,4 @@
+import { minutesTravaillees } from "@/lib/planning-terrain";
 import { createServerFn } from "@tanstack/react-start";
 import { estTotal, CATEGORIES_TOTAL, CATEGORIES_TOTAL_OBLIGATOIRES, CATEGORIES_TOTAL_OPTIONNELLES, LABELS_TOTAL } from "./cri-total";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -740,7 +741,7 @@ export const archiverRendezVous = createServerFn({ method: "POST" })
       const { data: rdv } = await context.supabase
         .from("rendezvous")
         .select(
-          "id, public_token, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, date_debut, demarre_at, termine_at, metrage_m, puissance_borne, phase_installation, type_pose, montant_ht, notif_archive_at",
+          "id, public_token, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, date_debut, temps_travail_secondes, travail_repris_at, temps_suivi_depuis, demarre_at, termine_at, metrage_m, puissance_borne, phase_installation, type_pose, montant_ht, notif_archive_at",
         )
         .eq("id", data.id)
         .single();
@@ -766,10 +767,7 @@ export const archiverRendezVous = createServerFn({ method: "POST" })
           .filter((u): u is string => Boolean(u));
       }
 
-      const debut = rdv.demarre_at ? new Date(rdv.demarre_at) : null;
-      const fin = rdv.termine_at ? new Date(rdv.termine_at) : null;
-      const dureeMin =
-        debut && fin ? Math.max(1, Math.round((fin.getTime() - debut.getTime()) / 60000)) : null;
+      const dureeMin = minutesTravaillees(rdv);
 
       const base = {
         client_nom: rdv.client_nom,
@@ -1239,7 +1237,7 @@ export const terminerChantier = createServerFn({ method: "POST" })
     const { data: rdv, error: readErr } = await context.supabase
       .from("rendezvous")
       .select(
-        "id, public_token, type, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, reseau_client, demarre_at, metrage_inclus_m, metrage_reel_m, retour_observations, retour_delestage, delai_paiement_jours, montant_ht",
+        "id, public_token, type, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, reseau_client, temps_travail_secondes, travail_repris_at, temps_suivi_depuis, demarre_at, metrage_inclus_m, metrage_reel_m, retour_observations, retour_delestage, delai_paiement_jours, montant_ht",
       )
       .eq("id", data.id)
       .single();
@@ -1265,8 +1263,7 @@ export const terminerChantier = createServerFn({ method: "POST" })
     verifierPhotoPv(rdv.partenaire, rdv.reseau_client, photosRows ?? [], pvSigne);
 
     const fin = new Date();
-    const debut = rdv.demarre_at ? new Date(rdv.demarre_at) : null;
-    const dureeMin = debut ? Math.max(1, Math.round((fin.getTime() - debut.getTime()) / 60000)) : null;
+    const dureeMin = minutesTravaillees(rdv, fin.getTime());
 
     // Délai de paiement : celui du chantier, sinon celui convenu avec le partenaire, sinon 30 jours.
     let delai = rdv.delai_paiement_jours == null ? null : Number(rdv.delai_paiement_jours);
@@ -1375,7 +1372,7 @@ export const renvoyerRetourTravaux = createServerFn({ method: "POST" })
     const { data: rdv, error: readErr } = await context.supabase
       .from("rendezvous")
       .select(
-        "id, public_token, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, demarre_at, termine_at, metrage_inclus_m, metrage_reel_m, retour_observations, retour_delestage",
+        "id, public_token, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, temps_travail_secondes, travail_repris_at, temps_suivi_depuis, demarre_at, termine_at, metrage_inclus_m, metrage_reel_m, retour_observations, retour_delestage",
       )
       .eq("id", data.id)
       .single();
@@ -1403,8 +1400,7 @@ export const renvoyerRetourTravaux = createServerFn({ method: "POST" })
           .filter((e): e is string => !!e && !vus.has(e.toLowerCase()) && !!vus.add(e.toLowerCase()));
 
     const fin = rdv.termine_at ? new Date(rdv.termine_at) : new Date();
-    const debut = rdv.demarre_at ? new Date(rdv.demarre_at) : null;
-    const dureeMin = debut ? Math.max(1, Math.round((fin.getTime() - debut.getTime()) / 60000)) : null;
+    const dureeMin = minutesTravaillees(rdv, fin.getTime());
     const zipUrl = (photosRows ?? []).length ? lienDossierPhotos(rdv.public_token) : null;
     const pvUrl = await lienPvSigne(context.supabase, data.id);
     const inclus = Number(rdv.metrage_inclus_m ?? metrageInclusDefaut(rdv.partenaire));
@@ -1977,7 +1973,7 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
           ? {
               statut: "en_pause",
               probleme: true,
-              probleme_note: data.attente_motif?.trim() || data.retour_observations?.trim() || "Chantier en attente",
+              probleme_note: data.attente_motif?.trim() || data.retour_observations?.trim() || "Travaux partiellement réalisés",
             }
           : {}),
         retour_complete_at: new Date().toISOString(),
