@@ -1927,6 +1927,8 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
         unite?: string;
         tes?: boolean;
       }[];
+      mettre_en_attente?: boolean;
+      attente_motif?: string | null;
     }) =>
       z
         .object({
@@ -1954,6 +1956,8 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
             )
             .max(40)
             .optional(),
+          mettre_en_attente: z.boolean().optional(),
+          attente_motif: z.string().trim().max(500).optional().nullable(),
         })
         .parse(raw),
   )
@@ -1969,6 +1973,13 @@ export const enregistrerRetourTravaux = createServerFn({ method: "POST" })
         ...(data.retour_repartiteur === undefined ? {} : { retour_repartiteur: data.retour_repartiteur }),
         ...(data.maintenance_type === undefined ? {} : { maintenance_type: data.maintenance_type }),
         ...(data.retour_articles === undefined ? {} : { retour_articles: data.retour_articles }),
+        ...(data.mettre_en_attente
+          ? {
+              statut: "en_pause",
+              probleme: true,
+              probleme_note: data.attente_motif?.trim() || data.retour_observations?.trim() || "Chantier en attente",
+            }
+          : {}),
         retour_complete_at: new Date().toISOString(),
         ...(data.type_pose ? { type_pose: data.type_pose } : {}),
       })

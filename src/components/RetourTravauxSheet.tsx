@@ -75,6 +75,8 @@ export default function RetourTravauxSheet({
   const [articlesRetour, setArticlesRetour] = useState<PreAttachementArticle[]>(() =>
     normaliserArticlesRetour(rdv.retour_articles),
   );
+  const [mettreEnAttente, setMettreEnAttente] = useState(false);
+  const [attenteMotif, setAttenteMotif] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
   const [telechargementId, setTelechargementId] = useState<string | null>(null);
   const maintenance = rdv.type === "maintenance";
@@ -210,6 +212,8 @@ export default function RetourTravauxSheet({
         ...(ensio ? { retour_repartiteur: repartiteur } : {}),
         maintenance_type: maintenance ? maintenanceType : null,
         retour_articles: articlesRetour,
+        mettre_en_attente: mettreEnAttente,
+        attente_motif: mettreEnAttente ? attenteMotif || observations : null,
       };
       if (!enLigne) {
         // Pas de réseau : l'enregistrement attend sur le téléphone, envoi automatique plus tard.
@@ -555,6 +559,27 @@ export default function RetourTravauxSheet({
             articles={articlesRetour}
             onArticlesChange={setArticlesRetour}
           />
+
+          <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
+              <input
+                type="checkbox"
+                checked={mettreEnAttente}
+                onChange={(e) => setMettreEnAttente(e.target.checked)}
+                className="h-5 w-5"
+              />
+              Mettre ce chantier en attente (problème / passage incomplet)
+            </label>
+            {mettreEnAttente && (
+              <input
+                type="text"
+                value={attenteMotif}
+                onChange={(e) => setAttenteMotif(e.target.value)}
+                placeholder="Motif (ex. matériel non adapté, tore manquant, accès impossible…)"
+                className="mt-2 min-h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+              />
+            )}
+          </div>
         </div>}
 
         <div className="sticky bottom-0 mt-4 grid gap-2 bg-card pt-2">

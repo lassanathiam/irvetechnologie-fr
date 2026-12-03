@@ -794,8 +794,17 @@ function PlanningPage() {
   const [rechercheMission, setRechercheMission] = useState("");
   const chantiersBloques = [
     ...chantiersEnPause,
-    ...toutes.filter((r) => Boolean((r as { probleme?: boolean | null }).probleme) && r.statut !== "en_pause" && !r.termine_at && !estArchiveLogique(r) && r.statut !== "annule" && estPourMoi(r)),
-  ].filter((r) => r.id !== missionTerrain?.id);
+    ...toutes.filter(
+      (r) =>
+        (Boolean((r as { probleme?: boolean | null }).probleme) || Boolean(r.demarre_at)) &&
+        r.statut !== "en_pause" &&
+        !r.termine_at &&
+        !estArchiveLogique(r) &&
+        r.statut !== "annule" &&
+        !["termine", "realise"].includes(r.statut) &&
+        estPourMoi(r),
+    ),
+  ].filter((r, i, arr) => r.id !== missionTerrain?.id && arr.findIndex((x) => x.id === r.id) === i);
   const chantiersTermines = toutes
     .filter((r) => estPourMoi(r) && r.statut !== "annule" && (Boolean(r.termine_at) || ["termine", "realise"].includes(r.statut)))
     // Le plus récemment terminé toujours en haut.
@@ -803,7 +812,7 @@ function PlanningPage() {
   const ongletsMission = [
     { v: "jour" as const, label: "À venir", liste: listeAVenir },
     { v: "planifier" as const, label: "À replanifier", liste: chantiersEnRetard.filter((r) => r.id !== missionTerrain?.id) },
-    { v: "bloques" as const, label: "Pause / Problèmes", liste: chantiersBloques },
+    { v: "bloques" as const, label: "En attente", liste: chantiersBloques },
     { v: "termines" as const, label: "Terminés", liste: chantiersTermines },
   ];
   /** Chantiers encore à faire des autres intervenants : jamais cachés par le choix de l'intervenant. */
