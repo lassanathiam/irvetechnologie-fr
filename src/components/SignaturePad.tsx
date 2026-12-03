@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Eraser } from "lucide-react";
+import { coordonneesCanvas, dimensionsCanvas } from "@/lib/signature-canvas";
 
 type Props = {
   label: string;
@@ -12,49 +13,85 @@ export function SignaturePad({ label, value, onChange }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const hasStroke = useRef(Boolean(value));
+  const ratioRef = useRef(1);
   const [, setEmpty] = useState(!value);
 
+  function configurerContexte(ctx: CanvasRenderingContext2D, ratio: number) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineWidth = Math.max(2, 2 * ratio);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#0f172a";
+  }
+
+  function synchroniserTaille(canvas: HTMLCanvasElement) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const { width, height, ratio } = dimensionsCanvas(rect.width, rect.height, window.devicePixelRatio || 1);
+    ratioRef.current = ratio;
+    if (canvas.width === width && canvas.height === height) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) configurerContexte(ctx, ratio);
+      return;
+    }
+    let sauvegarde: HTMLCanvasElement | null = null;
+    if (hasStroke.current && canvas.width > 0 && canvas.height > 0) {
+      sauvegarde = document.createElement("canvas");
+      sauvegarde.width = canvas.width;
+      sauvegarde.height = canvas.height;
+      sauvegarde.getContext("2d")?.drawImage(canvas, 0, 0);
+    }
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (sauvegarde) ctx.drawImage(sauvegarde, 0, 0, width, height);
+    configurerContexte(ctx, ratio);
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ratio = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * ratio;
-    canvas.height = rect.height * ratio;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    ctx.lineWidth = 2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#0f172a";
+    synchroniserTaille(canvas);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => synchroniserTaille(canvas));
+    observer.observe(canvas);
+    return () => observer.disconnect();
   }, []);
 
   function pos(e: React.PointerEvent<HTMLCanvasElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const canvas = e.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    return coordonneesCanvas(e.clientX, e.clientY, rect, canvas.width, canvas.height);
   }
 
   function start(e: React.PointerEvent<HTMLCanvasElement>) {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!hasStroke.current) synchroniserTaille(canvas);
     e.currentTarget.setPointerCapture(e.pointerId);
-    const ctx = canvasRef.current?.getContext("2d");
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    configurerContexte(ctx, ratioRef.current);
     drawing.current = true;
     const p = pos(e);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + 0.1, p.y + 0.1);
+    ctx.stroke();
+    hasStroke.current = true;
+    setEmpty(false);
   }
 
   function move(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawing.current) return;
+    e.preventDefault();
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
     const p = pos(e);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
-    hasStroke.current = true;
-    setEmpty(false);
   }
 
   /** Export léger (JPEG sur fond blanc, largeur max 900 px) : indispensable en 4G. */
@@ -111,8 +148,10 @@ export function SignaturePad({ label, value, onChange }: Props) {
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
+        onPointerCancel={end}
         onPointerLeave={end}
-        className="w-full h-36 bg-white rounded-sm border border-border touch-none cursor-crosshair"
+        style={{ touchAction: "none" }}
+        className="block w-full h-36 bg-white rounded-sm border border-border touch-none select-none cursor-crosshair"
       />
       <p className="text-[11px] text-muted-foreground mt-1">
         Signez directement avec le doigt ou la souris — ou laissez vide pour signer sur le papier après impression.
