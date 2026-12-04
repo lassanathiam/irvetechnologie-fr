@@ -54,6 +54,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     links: [
       { to: "/espace", label: "Tableau de bord", icon: LayoutDashboard },
       { to: "/planning", label: "Planning", icon: CalendarClock },
+      { to: "/techniciens", label: "Techniciens et missions", icon: Users },
       { to: "/notifications", label: "Notifications", icon: Bell },
     ],
   },

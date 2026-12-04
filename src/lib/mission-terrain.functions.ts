@@ -1,0 +1,188 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { fusionnerSignatures } from './signatures-pv';
+import { verifierPhotoPv } from './photo-pv';
+import { RETOUR_CATEGORIES_LABELS } from './planning.functions';
+import type { Json } from '@/integrations/supabase/types';
+const acces=z.object({token:z.string().uuid(),session:z.string().min(64).max(128)});
+const dossier=acces.extend({id:z.string().uuid()});
+const tournee=acces.extend({tournee_id:z.string().uuid()});
+export const gestionTechniciens = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) throw new Error('Accès réservé aux responsables.');
+  const [ts,rs]=await Promise.all([
+    context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif').order('nom'),
+    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien').eq('archive',false).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
+  ]);
+  if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
+  return {techniciens:ts.data??[],rdvs:rs.data??[]};
+});
+export const inviterTechnicien = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({nom:z.string().trim().min(2).max(160),telephone:z.string().trim().max(40).nullable()}).parse(raw)).handler(async({data,context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) throw new Error('Accès réservé aux responsables.');
+  const {data:tech,error}=await context.supabase.from('mission_techniciens').insert(data).select('id,nom,token').single();
+  if(error) throw new Error('Invitation impossible.');
+  return tech;
+});
+export const revoquerTechnicien=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({id:z.string().uuid(),nouveau_lien:z.boolean().default(false)}).parse(raw)).handler(async({data,context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) throw new Error('Accès réservé aux responsables.');
+  const patch=data.nouveau_lien ? {token:crypto.randomUUID(),pin_hash:null,tentatives:0,bloque_jusque:null,actif:true}:{actif:false};
+  const {error}=await context.supabase.from('mission_techniciens').update(patch).eq('id',data.id);
+  if(error) throw new Error('Modification de l’accès impossible.');
+  return {ok:true};
+});
+export const affecterMission=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({id:z.string().uuid(),technicien_id:z.string().uuid().nullable(),tournee_id:z.string().uuid().nullable().default(null),ordre:z.number().int().min(1).max(10000).default(1)}).parse(raw)).handler(async({data,context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) throw new Error('Accès réservé aux responsables.');
+  const {data:tech}=data.technicien_id ? await context.supabase.from('mission_techniciens').select('id,nom').eq('id',data.technicien_id).eq('actif',true).maybeSingle():{data:null};
+  if(data.technicien_id&&!tech) throw new Error('Technicien inactif ou introuvable.');
+  const {data:rdv,error:read}=await context.supabase.from('rendezvous').select('id,tournee_id,mission_technicien_id,statut,termine_at,updated_at').eq('id',data.id).eq('archive',false).single();
+  if(read||!rdv||rdv.termine_at||['termine','realise','annule'].includes(rdv.statut)) throw new Error('Ce chantier n’est plus affectable.');
+  const tour=data.tournee_id??rdv.tournee_id??crypto.randomUUID();
+  // Inscription explicite : aucun nom/proximité ne donne accès aux positions.
+  if(tech) {
+    const {error}=await context.supabase.from('mission_tournee_membres').upsert({tournee_id:tour,technicien_id:tech.id});
+    if(error) throw new Error('Inscription à la tournée impossible.');
+  }
+  const {data:saved,error}=await context.supabase.from('rendezvous').update({mission_technicien_id:tech?.id??null,...(tech?{technicien:tech.nom,tournee_id:tour,tournee_ordre:data.ordre}:{})}).eq('id',rdv.id).eq('updated_at',rdv.updated_at).select('id').maybeSingle();
+  if(error||!saved) throw new Error('Le chantier a changé. Rechargez les affectations.');
+  if(rdv.mission_technicien_id) {
+    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+    await supabaseAdmin.from('mission_positions').delete().eq('technicien_id',rdv.mission_technicien_id);
+  }
+  return {ok:true,tournee_id:tour};
+});
+export const etatAccesMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>z.object({token:z.string().uuid()}).parse(raw)).handler(async({data})=>{
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const {data:t}=await supabaseAdmin.from('mission_techniciens').select('nom,actif,pin_hash').eq('token',data.token).maybeSingle();
+  if(!t?.actif) throw new Error('Ce lien terrain est indisponible ou révoqué.');
+  return {nom:t.nom,code_defini:Boolean(t.pin_hash)};
+});
+export const ouvrirMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>z.object({token:z.string().uuid(),pin:z.string().regex(/^\d{6}$/, 'Code personnel à six chiffres requis.')}).parse(raw)).handler(async({data})=>{
+  const {supabaseAdmin:db}=await import('@/integrations/supabase/client.server');
+  const {hashCode,codeValide,hashSecret}=await import('./mission-terrain.server');
+  const {data:t}=await db.from('mission_techniciens').select('id,actif,pin_hash,tentatives,bloque_jusque').eq('token',data.token).maybeSingle();
+  if(!t?.actif) throw new Error('Accès terrain indisponible.');
+  if(t.bloque_jusque&&new Date(t.bloque_jusque).getTime()>Date.now()) throw new Error('Trop de tentatives. Réessayez dans quinze minutes.');
+  const essais=t.bloque_jusque?0:t.tentatives;
+  // Réserve une tentative avant le calcul du code ; la concurrence échoue sans contourner la limite.
+  const {data:reserve,error}=await db.from('mission_techniciens').update({tentatives:essais+1,bloque_jusque:essais>=4?new Date(Date.now()+900_000).toISOString():null}).eq('id',t.id).eq('tentatives',t.tentatives).select('id').maybeSingle();
+  if(error||!reserve) throw new Error('Une connexion est en cours. Réessayez.');
+  if(t.pin_hash) {
+    if(!await codeValide(data.pin,t.pin_hash)) throw new Error('Code incorrect.');
+  } else {
+    if(/^(\d)\1{5}$/.test(data.pin)||data.pin==='123456') throw new Error('Choisissez un code moins facile à deviner.');
+    const {data:created}=await db.from('mission_techniciens').update({pin_hash:await hashCode(data.pin)}).eq('id',t.id).is('pin_hash',null).eq('token',data.token).eq('actif',true).select('id').maybeSingle();
+    if(!created) throw new Error('Un code vient d’être défini. Rechargez la page.');
+  }
+  const {data:current}=await db.from('mission_techniciens').select('id').eq('id',t.id).eq('token',data.token).eq('actif',true).maybeSingle();
+  if(!current) throw new Error('Accès révoqué.');
+  await db.from('mission_techniciens').update({tentatives:0,bloque_jusque:null}).eq('id',t.id);
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const session=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  const {error:e}=await db.from('mission_sessions').insert({technicien_id:t.id,secret_hash:await hashSecret(session)});
+  if(e) throw new Error('Ouverture de session impossible.');
+  return {session};
+});
+export const lireMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
+  const {accesMission,MISSION_SELECT}=await import('./mission-terrain.server');
+  const {tech,db}=await accesMission(data);
+  const {data:rs,error}=await db.from('rendezvous').select(MISSION_SELECT).eq('mission_technicien_id',tech.id).eq('archive',false).neq('statut','annule').order('date_debut').order('tournee_ordre').limit(1000);
+  if(error) throw new Error('Lecture des missions impossible.');
+  return {nom:tech.nom,telephone:tech.telephone,missions:rs??[]};
+});
+export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
+  const {accesMission,hashSecret}=await import('./mission-terrain.server');
+  const {tech,db}=await accesMission(data);
+  await db.from('mission_sessions').delete().eq('technicien_id',tech.id).eq('secret_hash',await hashSecret(data.session));
+  await db.from('mission_positions').delete().eq('technicien_id',tech.id);
+  return {ok:true};
+});
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer']),observations:z.string().trim().max(4000).default(''),metrage:z.number().min(0).max(10000).nullable().default(null)}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {tech,db,rdv}=await dossierMission(data,true);
+  const now=new Date().toISOString();
+  if(data.action==='cloturer'&&!rdv.demarre_at) throw new Error('Commencez le chantier avant de le clôturer.');
+  if(data.action==='suspendre'&&!rdv.demarre_at) throw new Error('Ce chantier n’a pas commencé.');
+  if(data.action==='commencer'&&rdv.statut==='en_cours') return {ok:true};
+  if(data.action==='cloturer') {
+    const {data:photos,error}=await db.from('rendezvous_photos').select('categorie,path').eq('rendezvous_id',rdv.id);
+    if(error) throw new Error('Vérification des preuves impossible.');
+    verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
+  }
+  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:data.observations||'Travaux partiellement réalisés',retour_observations:data.observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:data.observations,metrage_reel_m:data.metrage};
+  // Ne jamais modifier facturation, prix, signatures ou historique depuis le portail.
+  const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).is('termine_at',null).select('id').maybeSingle();
+  if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');
+  if(data.action==='cloturer') {
+    await db.from('mission_positions').delete().eq('technicien_id',tech.id);
+    await db.from('notifications').insert({type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+  }
+  return {ok:true};
+});
+export const photosMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {db,rdv}=await dossierMission(data);
+  const {data:rows,error}=await db.from('rendezvous_photos').select('id,path,categorie,legende').eq('rendezvous_id',rdv.id).order('created_at').limit(60);
+  if(error) throw new Error('Photos indisponibles.');
+  const {data:urls}=await db.storage.from('chantier-photos').createSignedUrls((rows??[]).map(p=>p.path),120);
+  return (rows??[]).map((p,i)=>({id:p.id,categorie:p.categorie,legende:p.legende,url:urls?.[i]?.signedUrl??null}));
+});
+export const ajouterPhotoMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({categorie:z.string().refine(c=>Object.hasOwn(RETOUR_CATEGORIES_LABELS,c),'Catégorie inconnue'),legende:z.string().trim().max(160).default(''),data_url:z.string().max(4_500_000)}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {db,rdv}=await dossierMission(data,true);
+  const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(data.data_url);
+  if(!match?.[1]||!match[2]) throw new Error('Photo non prise en charge.');
+  const binary=atob(match[2]);
+  if(binary.length>3_500_000) throw new Error('Photo trop lourde.');
+  const {count}=await db.from('rendezvous_photos').select('id',{head:true,count:'exact'}).eq('rendezvous_id',rdv.id);
+  if((count??0)>=40) throw new Error('Maximum de photos atteint.');
+  const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+  const path=`${rdv.id}/mission-${crypto.randomUUID()}.${match[1]==='image/png'?'png':match[1]==='image/webp'?'webp':'jpg'}`;
+  const {error:up}=await db.storage.from('chantier-photos').upload(path,bytes,{contentType:match[1]});
+  if(up) throw new Error('Envoi de la photo impossible.');
+  const {error}=await db.from('rendezvous_photos').insert({rendezvous_id:rdv.id,path,source:'equipe',categorie:data.categorie,legende:data.legende||null});
+  if(error) {await db.storage.from('chantier-photos').remove([path]);throw new Error('Enregistrement de la photo impossible.');}
+  return {ok:true};
+});
+export const retirerPhotoMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({photo_id:z.string().uuid()}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {db,rdv}=await dossierMission(data,true);
+  const {data:p}=await db.from('rendezvous_photos').select('path').eq('id',data.photo_id).eq('rendezvous_id',rdv.id).maybeSingle();
+  if(!p) throw new Error('Photo inaccessible.');
+  const {error}=await db.from('rendezvous_photos').delete().eq('id',data.photo_id).eq('rendezvous_id',rdv.id);
+  if(error) throw new Error('Suppression impossible.');
+  const {count}=await db.from('rendezvous_photos').select('id',{count:'exact',head:true}).eq('path',p.path);
+  if(!count) await db.storage.from('chantier-photos').remove([p.path]);
+  return {ok:true};
+});
+export const lirePvMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
+  const {pvMission}=await import('./mission-terrain.server');
+  const {modele,rempli,rdv}=await pvMission(data);
+  return {modele,rempli,client:rdv.client_nom,adresse:rdv.adresse,cp_ville:rdv.cp_ville,type:rdv.type,technicien:rdv.technicien,reseau_client:rdv.reseau_client};
+});
+export const enregistrerPvMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({valeurs:z.record(z.string(),z.union([z.string().max(4000),z.boolean(),z.null()])),signature_client:z.string().max(1_500_000).nullable(),signature_technicien:z.string().max(1_500_000).nullable(),signataire_nom:z.string().trim().max(160)}).parse(raw)).handler(async({data})=>{
+  const {pvMission,dossierMission}=await import('./mission-terrain.server');
+  await dossierMission(data,true);
+  const {db,rdv,tech,modele,rempli}=await pvMission(data);
+  if(!modele) throw new Error('Aucun PV disponible pour ce chantier.');
+  for(const signature of [data.signature_client,data.signature_technicien]) if(signature&&!/^data:image\/(png|jpeg|webp);base64,/.test(signature)) throw new Error('Signature invalide.');
+  const row={rendezvous_id:rdv.id,modele_id:modele.id,valeurs:data.valeurs as NonNullable<Json>,...fusionnerSignatures(rempli,data,new Date().toISOString()),signataire_nom:!data.signature_client&&rempli?.signature_client?rempli.signataire_nom:data.signataire_nom,technicien:tech.nom};
+  const result=rempli?await db.from('rapport_remplis').update(row).eq('id',rempli.id).eq('rendezvous_id',rdv.id):await db.from('rapport_remplis').insert(row);
+  if(result.error) throw new Error('Enregistrement du PV impossible.');
+  return {ok:true};
+});
+export const lireColleguesMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>tournee.parse(raw)).handler(async({data})=>{
+  const {positionsCollegues}=await import('./mission-terrain.server');
+  return (await positionsCollegues(data)).collegues;
+});
+export const partagerPositionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>tournee.extend({position:z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180)}).nullable()}).parse(raw)).handler(async({data})=>{
+  const {accesMission,positionsCollegues}=await import('./mission-terrain.server');
+  if(!data.position) {const {tech,db}=await accesMission(data);await db.from('mission_positions').delete().eq('technicien_id',tech.id);return {ok:true};}
+  const {tech,db}=await positionsCollegues(data);
+  const {error}=await db.from('mission_positions').upsert({technicien_id:tech.id,tournee_id:data.tournee_id,...data.position,updated_at:new Date().toISOString()});
+  if(error) throw new Error('Partage de position impossible.');
+  return {ok:true};
+});

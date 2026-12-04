@@ -1497,6 +1497,130 @@ export type Database = {
           },
         ]
       }
+      mission_positions: {
+        Row: {
+          lat: number
+          lng: number
+          technicien_id: string
+          tournee_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          lat: number
+          lng: number
+          technicien_id: string
+          tournee_id: string
+          updated_at?: string
+        }
+        Update: {
+          lat?: number
+          lng?: number
+          technicien_id?: string
+          tournee_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_positions_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: true
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_sessions: {
+        Row: {
+          expires_at: string
+          id: string
+          secret_hash: string
+          technicien_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at?: string
+          id?: string
+          secret_hash: string
+          technicien_id: string
+        }
+        Update: {
+          expires_at?: string
+          id?: string
+          secret_hash?: string
+          technicien_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_sessions_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_techniciens: {
+        Row: {
+          actif: boolean
+          bloque_jusque: string | null
+          created_at: string
+          id: string
+          nom: string
+          pin_hash: string | null
+          telephone: string | null
+          tentatives: number
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          actif?: boolean
+          bloque_jusque?: string | null
+          created_at?: string
+          id?: string
+          nom: string
+          pin_hash?: string | null
+          telephone?: string | null
+          tentatives?: number
+          token?: string
+        }
+        Update: {
+          actif?: boolean
+          bloque_jusque?: string | null
+          created_at?: string
+          id?: string
+          nom?: string
+          pin_hash?: string | null
+          telephone?: string | null
+          tentatives?: number
+          token?: string
+        }
+        Relationships: []
+      }
+      mission_tournee_membres: {
+        Row: {
+          technicien_id: string
+          tournee_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          technicien_id: string
+          tournee_id: string
+        }
+        Update: {
+          technicien_id?: string
+          tournee_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_tournee_membres_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           created_at: string
@@ -2128,6 +2252,7 @@ export type Database = {
           metrage_inclus_m: number
           metrage_m: number | null
           metrage_reel_m: number | null
+          mission_technicien_id: string | null
           montant_ht: number
           montant_propose_at: string | null
           montant_propose_ht: number | null
@@ -2217,6 +2342,7 @@ export type Database = {
           metrage_inclus_m?: number
           metrage_m?: number | null
           metrage_reel_m?: number | null
+          mission_technicien_id?: string | null
           montant_ht?: number
           montant_propose_at?: string | null
           montant_propose_ht?: number | null
@@ -2305,6 +2431,7 @@ export type Database = {
           metrage_inclus_m?: number
           metrage_m?: number | null
           metrage_reel_m?: number | null
+          mission_technicien_id?: string | null
           montant_ht?: number
           montant_propose_at?: string | null
           montant_propose_ht?: number | null
@@ -2360,6 +2487,13 @@ export type Database = {
             columns: ["demande_id"]
             isOneToOne: false
             referencedRelation: "demande_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rendezvous_mission_technicien_id_fkey"
+            columns: ["mission_technicien_id"]
+            isOneToOne: false
+            referencedRelation: "mission_techniciens"
             referencedColumns: ["id"]
           },
           {

@@ -1,0 +1,95 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Camera, CheckCircle2, FileCheck2, LocateFixed, LogOut, Maximize2, Navigation, Pause, Phone, Play, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { BrandLogo } from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap';
+import { MissionPhotos } from '@/components/MissionPhotos';
+import { MissionPv } from '@/components/MissionPv';
+import { etatAccesMission, ouvrirMission, lireMission, quitterMission, actionMission, lireColleguesMission, partagerPositionMission } from '@/lib/mission-terrain.functions';
+import { positionMissionAncienne } from '@/lib/mission-terrain';
+import { trajetEntreDeuxPoints } from '@/lib/routing.functions';
+import { minutesTravaillees } from '@/lib/planning-terrain';
+import { telLien, wazeLien } from '@/lib/contact-client';
+export const Route=createFileRoute('/mission/$token')({head:()=>({meta:[{title:'Mission chantier — Borne de l’Ouest'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'Mission chantier — Borne de l’Ouest'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'}]}),component:MissionPage});
+function MissionPage(){
+ const {token}=Route.useParams(),qc=useQueryClient();
+ const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
+ const [session,setSession]=useState<string|null>(null),[hydrate,setHydrate]=useState(false),[pin,setPin]=useState(''),[confirmation,setConfirmation]=useState(''),[erreur,setErreur]=useState<string|null>(null),[busy,setBusy]=useState(false),[active,setActive]=useState<string|null>(null),[photos,setPhotos]=useState(false),[pv,setPv]=useState(false),[carteGrande,setCarteGrande]=useState(false),[geo,setGeo]=useState(false),[position,setPosition]=useState<{lat:number;lng:number}|null>(null),[observations,setObservations]=useState(''),[metrage,setMetrage]=useState(''),[maintenant,setMaintenant]=useState(Date.now()),[trajetInfo,setTrajetInfo]=useState<{nom:string;km:number;minutes:number;ancien:boolean}|null>(null);
+ const dernierePosition=useRef(0);
+ useEffect(()=>{setSession(localStorage.getItem(`mission-session-${token}`));setHydrate(true);},[token]);
+ const e=useQuery({queryKey:['mission-acces',token],queryFn:()=>etat({data:{token}}),retry:false});
+ const q=useQuery({queryKey:['mission-terrain',token,session],queryFn:()=>{if(!session)throw new Error('Code requis.');return lire({data:{token,session}});},enabled:hydrate&&Boolean(session),refetchInterval:30_000,retry:false});
+ const ouvertes=(q.data?.missions??[]).filter(m=>!m.termine_at&&!['termine','realise','annule'].includes(m.statut));
+ const aujourdHui=new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
+ const mission=ouvertes.find(m=>m.id===active)??ouvertes.find(m=>new Date(m.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui)??ouvertes[0]??null;
+ const tour=mission?.tournee_id??null;
+ const collegues=useQuery({queryKey:['mission-collegues',token,tour],queryFn:()=>{if(!session||!tour)throw new Error('Tournée indisponible.');return colleguesFn({data:{token,session,tournee_id:tour}});},enabled:Boolean(session&&tour&&q.data&&!q.error),refetchInterval:30_000,retry:false});
+ useEffect(()=>{const t=setInterval(()=>setMaintenant(Date.now()),30_000);return()=>clearInterval(t);},[]);
+ useEffect(()=>{setObservations(mission?.retour_observations??'');setMetrage(mission?.metrage_reel_m==null?'':String(mission.metrage_reel_m));},[mission?.id]);
+ useEffect(()=>{
+  if(!geo||!session||!tour)return;
+  if(!navigator.geolocation){setGeo(false);setErreur('Localisation non disponible sur cet appareil.');return;}
+  let arrete=false;
+  const watch=navigator.geolocation.watchPosition(p=>{
+   if(arrete)return;const pos={lat:p.coords.latitude,lng:p.coords.longitude};setPosition(pos);
+   if(Date.now()-dernierePosition.current<20_000)return;dernierePosition.current=Date.now();
+   void partager({data:{token,session,tournee_id:tour,position:pos}}).catch(e=>{setErreur(e instanceof Error?e.message:'Partage indisponible.');setGeo(false);});
+  },()=>{setErreur('Localisation refusée ou indisponible.');setGeo(false);},{enableHighAccuracy:true,maximumAge:15_000,timeout:20_000});
+  return()=>{arrete=true;navigator.geolocation.clearWatch(watch);void partager({data:{token,session,tournee_id:tour,position:null}}).catch(()=>{});};
+ },[geo,session,tour,token,partager]);
+ useEffect(()=>{if(q.error){setGeo(false);setSession(null);localStorage.removeItem(`mission-session-${token}`);}},[q.error,token]);
+ async function connexion(){if(!e.data?.code_defini&&pin!==confirmation){setErreur('Les deux codes sont différents.');return;}setBusy(true);setErreur(null);try{const res=await ouvrir({data:{token,pin}});localStorage.setItem(`mission-session-${token}`,res.session);setSession(res.session);setPin('');setConfirmation('');}catch(e){setErreur(e instanceof Error?e.message:'Connexion impossible.');}finally{setBusy(false);}}
+ async function action(a:'commencer'|'suspendre'|'cloturer'){
+  if(!session||!mission)return;if(a==='cloturer'&&!window.confirm('Confirmer la clôture de ce chantier ?'))return;
+  setBusy(true);setErreur(null);
+  try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a,observations,metrage:metrage.trim()?Number(metrage.replace(',','.')):null}});
+   if(a==='cloturer'){
+    const suivants=ouvertes.filter(m=>m.id!==fini.id&&m.tournee_id===fini.tournee_id&&(m.tournee_ordre??0)>(fini.tournee_ordre??0));
+    const suivant=suivants.sort((a,b)=>(a.tournee_ordre??0)-(b.tournee_ordre??0))[0]??ouvertes.find(m=>m.id!==fini.id&&new Date(m.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui);
+    setActive(suivant?.id??null);toast.success(suivant?`Chantier suivant : ${suivant.client_nom}`:'Chantier clôturé.');
+    const depart=position??(fini.lat!=null&&fini.lng!=null?{lat:Number(fini.lat),lng:Number(fini.lng)}:null);
+    if(suivant&&depart&&suivant.lat!=null&&suivant.lng!=null){const r=await trajet({data:{from:depart,to:{lat:Number(suivant.lat),lng:Number(suivant.lng)}}});if(!r.indisponible)setTrajetInfo({nom:suivant.client_nom,km:r.km,minutes:r.minutes,ancien:false});}
+   }
+   await qc.invalidateQueries({queryKey:['mission-terrain',token]});
+  }catch(e){setErreur(e instanceof Error?e.message:'Action impossible.');}finally{setBusy(false);}
+ }
+ const markers:MapMarker[]=[...ouvertes.filter(m=>m.lat!=null&&m.lng!=null).map(m=>({id:m.id,lat:Number(m.lat),lng:Number(m.lng),label:m.client_nom,sub:[m.adresse,m.cp_ville].filter(Boolean).join(', '),statut:m.statut,date:m.date_debut})),...(collegues.data??[]).map(c=>({id:`tech:${c.technicien_id}`,lat:c.lat,lng:c.lng,label:c.nom,sub:`${positionMissionAncienne(c.updated_at,maintenant)?'Position ancienne · ':''}${new Date(c.updated_at).toLocaleTimeString('fr-FR')}`,statut:'en_cours'}))];
+ async function choisirCarte(id:string){if(!id.startsWith('tech:')){setActive(id);setCarteGrande(false);return;}const c=collegues.data?.find(c=>`tech:${c.technicien_id}`===id);if(!c)return;
+  let from=position;if(!from){try{from=await new Promise<{lat:number;lng:number}>((ok,ko)=>navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),ko,{timeout:15000}));}catch{setErreur('Autorisez la localisation pour calculer le trajet vers votre collègue.');return;}}
+  const r=await trajet({data:{from,to:{lat:c.lat,lng:c.lng}}});if(r.indisponible){setErreur('Calcul routier indisponible.');return;}setTrajetInfo({nom:c.nom,km:r.km,minutes:r.minutes,ancien:positionMissionAncienne(c.updated_at)});
+ }
+ const minutes=mission?minutesTravaillees(mission,maintenant):null;
+ const retard=mission&&!mission.demarre_at&&new Date(mission.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui?Math.floor((maintenant-new Date(mission.date_debut).getTime())/60_000):0;
+ const carte=<InterventionsMap markers={markers} activeId={mission?.id} onSelect={id=>void choisirCarte(id)} height={carteGrande?Math.max(300,window.innerHeight-200):380} positionLive={position} bases={[]} scrollWheelZoom={carteGrande}/>;
+ return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-6xl px-4 py-4 space-y-4">
+ <header className="flex items-center justify-between gap-3 border-b border-border pb-4"><div className="flex items-center gap-3 min-w-0"><BrandLogo className="h-12 w-12"/><div><h1 className="font-bold text-xl">Mission chantier</h1><p className="text-sm text-primary font-semibold">{q.data?.nom??e.data?.nom??'Borne de l’Ouest'}</p></div></div><div className="flex gap-1"><ThemeToggle/>{session&&<Button variant="ghost" size="icon" aria-label="Déconnexion terrain" onClick={async()=>{setGeo(false);try{await quitter({data:{token,session}});}catch{}localStorage.removeItem(`mission-session-${token}`);setSession(null);qc.removeQueries({queryKey:['mission-terrain',token]});qc.removeQueries({queryKey:['mission-collegues',token]});}}><LogOut/></Button>}</div></header>
+ {(erreur||e.error||q.error)&&<p role="alert" className="text-destructive border border-destructive rounded-md p-3">{erreur??e.error?.message??q.error?.message}</p>}
+ {!hydrate||e.isPending?<p>Chargement…</p>:!session&&!e.error?<form className="max-w-md mx-auto space-y-4 py-8" onSubmit={ev=>{ev.preventDefault();void connexion();}}><h2 className="text-lg font-bold">{e.data?.code_defini?'Votre code personnel':'Créer votre code personnel'}</h2><label className="block text-sm">Code à six chiffres<input type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" aria-label="Code personnel" value={pin} onChange={ev=>setPin(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>{!e.data?.code_defini&&<label className="block text-sm">Confirmer le code<input type="password" inputMode="numeric" maxLength={6} aria-label="Confirmer le code" value={confirmation} onChange={ev=>setConfirmation(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>}<Button disabled={busy||pin.length!==6} className="w-full">{busy?'Ouverture…':'Ouvrir mes missions'}</Button></form>:null}
+ {session&&q.isPending&&<p>Chargement de vos missions…</p>}
+ {session&&q.data&&!q.error&&<><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{ouvertes.length} mission(s) à réaliser</p><Button variant="outline" onClick={()=>setCarteGrande(true)}><Maximize2/>Carte en grand</Button></div>
+ <div className="grid lg:grid-cols-2 gap-5"><div className="space-y-4">
+ {mission?<article className="border border-border rounded-lg bg-card p-4 space-y-3"><div className="flex justify-between gap-3"><h2 className="text-2xl font-bold break-words">{mission.client_nom}</h2><span className="text-sm font-bold text-primary shrink-0">Étape {mission.tournee_ordre??1}</span></div><p className="font-semibold">{new Date(mission.date_debut).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</p><p className="text-sm">{mission.designation??mission.nature_dossier??mission.type}</p><p>{mission.adresse}{mission.cp_ville?`, ${mission.cp_ville}`:''}</p>
+ <div className="flex flex-wrap gap-2">{mission.client_telephone&&<Button variant="outline" asChild><a href={telLien(mission.client_telephone)??undefined}><Phone/>Appeler</a></Button>}<Button variant="outline" asChild><a href={wazeLien(mission.adresse,mission.cp_ville,mission.lat==null?null:Number(mission.lat),mission.lng==null?null:Number(mission.lng))} target="_blank" rel="noreferrer"><Navigation/>Itinéraire</a></Button></div>
+ {mission.notes&&<p className="whitespace-pre-line text-sm border-t border-border pt-3">{mission.notes}</p>}
+ <details className="border-t border-border pt-3"><summary className="cursor-pointer font-semibold">Matériel et préparation</summary><p className="text-sm mt-2">{[mission.puissance_borne,mission.phase_installation,mission.type_pose].filter(Boolean).join(' · ')||'À vérifier sur la fiche chantier'}</p>{Array.isArray(mission.materiel_fourni)&&mission.materiel_fourni.map((m,i)=><p key={i} className="text-sm">{typeof m==='string'?m:typeof m==='object'&&m&&'designation'in m?String(m.designation):JSON.stringify(m)}</p>)}</details>
+ {retard>=15&&<p className="text-destructive font-semibold">Rendez-vous prévu depuis {retard} min</p>}
+ {mission.statut==='en_pause'&&<p className="font-semibold text-primary">Partiellement réalisé · temps arrêté</p>}{minutes!=null&&<p className="text-sm">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
+ <div className="flex flex-wrap gap-2">{mission.statut!=='en_cours'?<Button disabled={busy} onClick={()=>void action('commencer')}><Play/>{mission.demarre_at?'Reprendre les travaux':'Commencer le chantier'}</Button>:<Button variant="outline" disabled={busy} onClick={()=>void action('suspendre')}><Pause/>Travaux partiellement réalisés</Button>}<Button variant="outline" onClick={()=>setPhotos(true)}><Camera/>Photos</Button><Button variant="outline" onClick={()=>setPv(true)}><FileCheck2/>PV</Button></div>
+ {mission.demarre_at&&<><label className="block text-sm">Observations<textarea rows={3} value={observations} onChange={e=>setObservations(e.target.value)} className="mt-1 w-full border border-border rounded-md bg-background p-2"/></label><label className="block text-sm">Câble réellement posé (m)<input inputMode="decimal" value={metrage} onChange={e=>setMetrage(e.target.value)} className="mt-1 w-full border border-border rounded-md bg-background p-2"/></label><Button disabled={busy} onClick={()=>void action('cloturer')}><CheckCircle2/>Clôturer le chantier</Button></>}
+ </article>:<p className="py-8 text-muted-foreground">Aucune mission affectée à réaliser.</p>}
+ <section className="space-y-2"><h2 className="font-bold">Mes prochains rendez-vous</h2>{ouvertes.map(m=><Button key={m.id} variant={mission?.id===m.id?'secondary':'outline'} className="w-full h-auto justify-start text-left py-3 whitespace-normal" onClick={()=>setActive(m.id)}><span className="block"><strong>{m.client_nom}</strong><span className="block text-xs mt-1">{new Date(m.date_debut).toLocaleString('fr-FR')} · {m.cp_ville??m.adresse}</span></span></Button>)}</section>
+ </div><div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Ma tournée</h2><Button variant={geo?'default':'outline'} disabled={!tour} onClick={()=>setGeo(v=>!v)}><LocateFixed/>{geo?'Arrêter le partage':'Partager ma position'}</Button></div>{carte}
+ {trajetInfo&&<p className="border-l-4 border-primary pl-3 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}
+ <section className="space-y-2"><h3 className="font-semibold">Collègues de cette tournée</h3>{collegues.error&&<p className="text-sm text-muted-foreground">Positions indisponibles.</p>}{!collegues.data?.length&&<p className="text-sm text-muted-foreground">Aucun collègue ne partage sa position actuellement.</p>}{collegues.data?.map(c=><div key={c.technicien_id} className="border-b border-border py-3 flex flex-wrap justify-between gap-2"><Button variant="ghost" className="h-auto text-left" onClick={()=>void choisirCarte(`tech:${c.technicien_id}`)}><span><strong>{c.nom}</strong><span className="block text-xs">{positionMissionAncienne(c.updated_at,maintenant)?'Position ancienne · ':''}{new Date(c.updated_at).toLocaleTimeString('fr-FR')}</span></span></Button><Button variant="outline" asChild><a href={wazeLien('',null,c.lat,c.lng)} target="_blank" rel="noreferrer"><Navigation/>Rejoindre</a></Button></div>)}</section>
+ <p className="text-xs text-muted-foreground">{geo?'Position partagée pendant l’activité de l’application.':'Partage de position désactivé.'} Le téléphone peut interrompre le suivi lorsque l’application est fermée.</p>
+ </div></div>
+ {carteGrande&&<div role="dialog" aria-modal="true" aria-label="Carte de ma tournée" className="fixed inset-0 z-[1800] bg-background p-3"><header className="flex justify-between items-center gap-2 mb-3"><h2 className="font-bold">Carte de ma tournée</h2><Button variant="ghost" size="icon" aria-label="Fermer la carte" onClick={()=>setCarteGrande(false)}><X/></Button></header>{carte}{trajetInfo&&<p className="py-2 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}</div>}
+ {photos&&mission&&<MissionPhotos token={token} session={session} rdv={mission} onClose={()=>setPhotos(false)}/>}{pv&&mission&&<MissionPv token={token} session={session} id={mission.id} onClose={()=>setPv(false)}/>}
+ </>}
+ </div></main>;
+}

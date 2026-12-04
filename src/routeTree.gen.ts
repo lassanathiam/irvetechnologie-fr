@@ -30,6 +30,7 @@ import { Route as AuthenticatedDoublonsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedProspectsRouteImport } from './routes/_authenticated/prospects'
 import { Route as AuthenticatedSuiviRouteImport } from './routes/_authenticated/suivi'
 import { Route as AuthenticatedTarifsSiteRouteImport } from './routes/_authenticated/tarifs-site'
+import { Route as AuthenticatedTechniciensRouteImport } from './routes/_authenticated/techniciens'
 import { Route as AttachementTokenRouteImport } from './routes/attachement.$token'
 import { Route as AttachementsLotTokensRouteImport } from './routes/attachements-lot.$tokens'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -37,6 +38,7 @@ import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DevisClientTokenRouteImport } from './routes/devis-client.$token'
 import { Route as FactureClientTokenRouteImport } from './routes/facture-client.$token'
 import { Route as InstallationBorneRechargeVilleRouteImport } from './routes/installation-borne-recharge.$ville'
+import { Route as MissionTokenRouteImport } from './routes/mission.$token'
 import { Route as PartenaireTokenRouteImport } from './routes/partenaire.$token'
 import { Route as PvTotalTokenRouteImport } from './routes/pv-total.$token'
 import { Route as RapportDonneurTokenRouteImport } from './routes/rapport-donneur.$token'
@@ -188,6 +190,12 @@ const AuthenticatedTarifsSiteRoute = AuthenticatedTarifsSiteRouteImport.update({
   path: '/tarifs-site',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTechniciensRoute =
+  AuthenticatedTechniciensRouteImport.update({
+    id: '/techniciens',
+    path: '/techniciens',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AttachementTokenRoute = AttachementTokenRouteImport.update({
   id: '/attachement/$token',
   path: '/attachement/$token',
@@ -224,6 +232,11 @@ const InstallationBorneRechargeVilleRoute =
     path: '/installation-borne-recharge/$ville',
     getParentRoute: () => rootRouteImport,
   } as any)
+const MissionTokenRoute = MissionTokenRouteImport.update({
+  id: '/mission/$token',
+  path: '/mission/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PartenaireTokenRoute = PartenaireTokenRouteImport.update({
   id: '/partenaire/$token',
   path: '/partenaire/$token',
@@ -482,12 +495,14 @@ export interface FileRoutesByFullPath {
   '/prospects': typeof AuthenticatedProspectsRoute
   '/suivi': typeof AuthenticatedSuiviRoute
   '/tarifs-site': typeof AuthenticatedTarifsSiteRoute
+  '/techniciens': typeof AuthenticatedTechniciensRoute
   '/attachement/$token': typeof AttachementTokenRoute
   '/attachements-lot/$tokens': typeof AttachementsLotTokensRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/devis-client/$token': typeof DevisClientTokenRoute
   '/facture-client/$token': typeof FactureClientTokenRoute
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
+  '/mission/$token': typeof MissionTokenRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/pv-total/$token': typeof PvTotalTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
@@ -553,12 +568,14 @@ export interface FileRoutesByTo {
   '/prospects': typeof AuthenticatedProspectsRoute
   '/suivi': typeof AuthenticatedSuiviRoute
   '/tarifs-site': typeof AuthenticatedTarifsSiteRoute
+  '/techniciens': typeof AuthenticatedTechniciensRoute
   '/attachement/$token': typeof AttachementTokenRoute
   '/attachements-lot/$tokens': typeof AttachementsLotTokensRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/devis-client/$token': typeof DevisClientTokenRoute
   '/facture-client/$token': typeof FactureClientTokenRoute
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
+  '/mission/$token': typeof MissionTokenRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/pv-total/$token': typeof PvTotalTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
@@ -626,12 +643,14 @@ export interface FileRoutesById {
   '/_authenticated/prospects': typeof AuthenticatedProspectsRoute
   '/_authenticated/suivi': typeof AuthenticatedSuiviRoute
   '/_authenticated/tarifs-site': typeof AuthenticatedTarifsSiteRoute
+  '/_authenticated/techniciens': typeof AuthenticatedTechniciensRoute
   '/attachement/$token': typeof AttachementTokenRoute
   '/attachements-lot/$tokens': typeof AttachementsLotTokensRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/devis-client/$token': typeof DevisClientTokenRoute
   '/facture-client/$token': typeof FactureClientTokenRoute
   '/installation-borne-recharge/$ville': typeof InstallationBorneRechargeVilleRoute
+  '/mission/$token': typeof MissionTokenRoute
   '/partenaire/$token': typeof PartenaireTokenRoute
   '/pv-total/$token': typeof PvTotalTokenRoute
   '/rapport-donneur/$token': typeof RapportDonneurTokenRoute
@@ -699,12 +718,14 @@ export interface FileRouteTypes {
     | '/prospects'
     | '/suivi'
     | '/tarifs-site'
+    | '/techniciens'
     | '/attachement/$token'
     | '/attachements-lot/$tokens'
     | '/blog/$slug'
     | '/devis-client/$token'
     | '/facture-client/$token'
     | '/installation-borne-recharge/$ville'
+    | '/mission/$token'
     | '/partenaire/$token'
     | '/pv-total/$token'
     | '/rapport-donneur/$token'
@@ -770,12 +791,14 @@ export interface FileRouteTypes {
     | '/prospects'
     | '/suivi'
     | '/tarifs-site'
+    | '/techniciens'
     | '/attachement/$token'
     | '/attachements-lot/$tokens'
     | '/blog/$slug'
     | '/devis-client/$token'
     | '/facture-client/$token'
     | '/installation-borne-recharge/$ville'
+    | '/mission/$token'
     | '/partenaire/$token'
     | '/pv-total/$token'
     | '/rapport-donneur/$token'
@@ -842,12 +865,14 @@ export interface FileRouteTypes {
     | '/_authenticated/prospects'
     | '/_authenticated/suivi'
     | '/_authenticated/tarifs-site'
+    | '/_authenticated/techniciens'
     | '/attachement/$token'
     | '/attachements-lot/$tokens'
     | '/blog/$slug'
     | '/devis-client/$token'
     | '/facture-client/$token'
     | '/installation-borne-recharge/$ville'
+    | '/mission/$token'
     | '/partenaire/$token'
     | '/pv-total/$token'
     | '/rapport-donneur/$token'
@@ -915,6 +940,7 @@ export interface RootRouteChildren {
   DevisClientTokenRoute: typeof DevisClientTokenRoute
   FactureClientTokenRoute: typeof FactureClientTokenRoute
   InstallationBorneRechargeVilleRoute: typeof InstallationBorneRechargeVilleRoute
+  MissionTokenRoute: typeof MissionTokenRoute
   PartenaireTokenRoute: typeof PartenaireTokenRoute
   PvTotalTokenRoute: typeof PvTotalTokenRoute
   RapportDonneurTokenRoute: typeof RapportDonneurTokenRoute
@@ -1082,6 +1108,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTarifsSiteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/techniciens': {
+      id: '/_authenticated/techniciens'
+      path: '/techniciens'
+      fullPath: '/techniciens'
+      preLoaderRoute: typeof AuthenticatedTechniciensRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/attachement/$token': {
       id: '/attachement/$token'
       path: '/attachement/$token'
@@ -1129,6 +1162,13 @@ declare module '@tanstack/react-router' {
       path: '/installation-borne-recharge/$ville'
       fullPath: '/installation-borne-recharge/$ville'
       preLoaderRoute: typeof InstallationBorneRechargeVilleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mission/$token': {
+      id: '/mission/$token'
+      path: '/mission/$token'
+      fullPath: '/mission/$token'
+      preLoaderRoute: typeof MissionTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/partenaire/$token': {
@@ -1435,6 +1475,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProspectsRoute: typeof AuthenticatedProspectsRoute
   AuthenticatedSuiviRoute: typeof AuthenticatedSuiviRoute
   AuthenticatedTarifsSiteRoute: typeof AuthenticatedTarifsSiteRoute
+  AuthenticatedTechniciensRoute: typeof AuthenticatedTechniciensRoute
   AuthenticatedAttachementsIdRoute: typeof AuthenticatedAttachementsIdRoute
   AuthenticatedAttachementsBilanRoute: typeof AuthenticatedAttachementsBilanRoute
   AuthenticatedAttachementsBordereauRoute: typeof AuthenticatedAttachementsBordereauRoute
@@ -1471,6 +1512,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProspectsRoute: AuthenticatedProspectsRoute,
   AuthenticatedSuiviRoute: AuthenticatedSuiviRoute,
   AuthenticatedTarifsSiteRoute: AuthenticatedTarifsSiteRoute,
+  AuthenticatedTechniciensRoute: AuthenticatedTechniciensRoute,
   AuthenticatedAttachementsIdRoute: AuthenticatedAttachementsIdRoute,
   AuthenticatedAttachementsBilanRoute: AuthenticatedAttachementsBilanRoute,
   AuthenticatedAttachementsBordereauRoute:
@@ -1529,6 +1571,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevisClientTokenRoute: DevisClientTokenRoute,
   FactureClientTokenRoute: FactureClientTokenRoute,
   InstallationBorneRechargeVilleRoute: InstallationBorneRechargeVilleRoute,
+  MissionTokenRoute: MissionTokenRoute,
   PartenaireTokenRoute: PartenaireTokenRoute,
   PvTotalTokenRoute: PvTotalTokenRoute,
   RapportDonneurTokenRoute: RapportDonneurTokenRoute,
