@@ -208,3 +208,5 @@
 - [x] Carte terrain complète : filtre retiré, 13 adresses localisées ; relecture confirmée 12/12 Lassana et 15/15 Altaj, cartes de gestion vérifiées connecté sans erreur. Portail personnel non vérifié sans code technicien.
 - [x] Prochains jours terrain : samedi/dimanche sans chantier sautés, week-ends travaillés conservés ; 16 tests réussis.
 - [x] Aligner les dossiers des comptes techniciens sur Planning : fiches rendez-vous, détails, fiches jointes, matériel récupéré, articles du bordereau, métrage et problèmes ; 24 tests réussis, sauvegarde/relecture et pause vérifiées avec un accès technicien temporaire, réponses matériel retrouvées dans Planning connecté ; essais supprimés. Facturation et accès aux autres clients inchangés ; publication nécessaire.
+
+- [x] Correction de présentation technicien : en-tête et étapes extraits du Planning et partagés, même thème pro, détails repliés, parcours arrivée → photos → PV → clôture ; aucun changement de données ou de droits.

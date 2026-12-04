@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckCircle2, FileCheck2, LocateFixed, LogOut, Maximize2, Navigation, Pause, Phone, Play, X } from 'lucide-react';
+import { Camera, ClipboardCheck, Flag, MapPin, LocateFixed, LogOut, Maximize2, Navigation, Pause, Phone, Play, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -13,8 +13,9 @@ import { MissionPv } from '@/components/MissionPv';
 import { MissionAdresse } from '@/components/MissionAdresse';
 import { MissionDossier } from '@/components/MissionDossier';
 import { MissionRdvCard } from '@/components/MissionRdvCard';
-import { ReseauClientBadge } from '@/components/ReseauClientBadge';
-import { InterventionBadge } from '@/components/InterventionChantier';
+import { EnteteMission } from '@/components/EnteteMission';
+import { EtapeMission } from '@/components/EtapeMission';
+import { pvPourReseau } from '@/lib/rapport-modeles';
 import { creneauTexte } from '@/lib/creneau';
 import { etatAccesMission, ouvrirMission, lireMission, quitterMission, actionMission, lireColleguesMission, partagerPositionMission } from '@/lib/mission-terrain.functions';
 import { classerMissionsTerrain, joursMissionTerrain, missionsCartographiables, positionMissionAncienne } from '@/lib/mission-terrain';
@@ -30,6 +31,7 @@ function MissionPage(){
  const [session,setSession]=useState<string|null>(null),[hydrate,setHydrate]=useState(false),[pin,setPin]=useState(''),[confirmation,setConfirmation]=useState(''),[erreur,setErreur]=useState<string|null>(null),[busy,setBusy]=useState(false),[active,setActive]=useState<string|null>(null),[onglet,setOnglet]=useState<'proches'|'a_venir'|'retard'|'pause_probleme'|'termines'>('proches'),[photos,setPhotos]=useState(false),[pv,setPv]=useState(false),[carteGrande,setCarteGrande]=useState(false),[geo,setGeo]=useState(false),[position,setPosition]=useState<{lat:number;lng:number}|null>(null),[maintenant,setMaintenant]=useState(Date.now()),[trajetInfo,setTrajetInfo]=useState<{nom:string;km:number;minutes:number;ancien:boolean}|null>(null);
  const dernierePosition=useRef(0);
  const [dossierModifie,setDossierModifie]=useState(false);
+ const [details,setDetails]=useState(false),[autres,setAutres]=useState(false);
  useEffect(()=>{setSession(localStorage.getItem(`mission-session-${token}`));setHydrate(true);},[token]);
  const e=useQuery({queryKey:['mission-acces',token],queryFn:()=>etat({data:{token}}),retry:false});
  const q=useQuery({queryKey:['mission-terrain',token,session],queryFn:()=>{if(!session)throw new Error('Code requis.');return lire({data:{token,session}});},enabled:hydrate&&Boolean(session),refetchInterval:30_000,retry:false});
@@ -87,7 +89,7 @@ function MissionPage(){
  const retard=mission&&!mission.demarre_at&&new Date(mission.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui?Math.floor((maintenant-new Date(mission.date_debut).getTime())/60_000):0;
  const stMission=mission?styleStatut(mission.statut):null;
  const carte=<InterventionsMap markers={markers} activeId={mission?.id} onSelect={id=>void choisirCarte(id)} height={carteGrande?Math.max(300,window.innerHeight-200):380} positionLive={position} bases={base?[{lat:base.lat,lng:base.lng,label:`${q.data?.nom??'Moi'} · ${base.adresse}`}]:[]} routeCoords={arrivee.data&&!arrivee.data.indisponible?arrivee.data.coords:null} routeLabel={arrivee.data&&!arrivee.data.indisponible?`Départ → chantier · ${arrivee.data.km} km · ${arrivee.data.minutes} min`:undefined} scrollWheelZoom={carteGrande}/>;
- return <main className="min-h-screen bg-background text-foreground"><div className="mx-auto max-w-6xl px-4 py-4 space-y-4">
+ return <main className="pro-shell min-h-screen bg-background text-foreground"><div className="mx-auto max-w-6xl px-4 py-4 space-y-4">
  <header className="flex items-center justify-between gap-3 border-b border-border pb-4"><div className="flex items-center gap-3 min-w-0"><BrandLogo className="h-12 w-12"/><div><h1 className="font-bold text-xl">Mission chantier</h1><p className="text-sm text-primary font-semibold">{q.data?.nom??e.data?.nom??'Borne de l’Ouest'}</p></div></div><div className="flex gap-1"><ThemeToggle/>{session&&<Button variant="ghost" size="icon" aria-label="Déconnexion terrain" onClick={async()=>{setGeo(false);try{await quitter({data:{token,session}});}catch{}localStorage.removeItem(`mission-session-${token}`);setSession(null);qc.removeQueries({queryKey:['mission-terrain',token]});qc.removeQueries({queryKey:['mission-collegues',token]});}}><LogOut/></Button>}</div></header>
  {(erreur||e.error||q.error)&&<p role="alert" className="text-destructive border border-destructive rounded-md p-3">{erreur??e.error?.message??q.error?.message}</p>}
  {!hydrate||e.isPending?<p>Chargement…</p>:!session&&!e.error?<form className="max-w-md mx-auto space-y-4 py-8" onSubmit={ev=>{ev.preventDefault();void connexion();}}><h2 className="text-lg font-bold">{e.data?.code_defini?'Votre code personnel':'Créer votre code personnel'}</h2><label className="block text-sm">Code à six chiffres<input type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" aria-label="Code personnel" value={pin} onChange={ev=>setPin(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>{!e.data?.code_defini&&<label className="block text-sm">Confirmer le code<input type="password" inputMode="numeric" maxLength={6} aria-label="Confirmer le code" value={confirmation} onChange={ev=>setConfirmation(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>}<Button disabled={busy||pin.length!==6} className="w-full">{busy?'Ouverture…':'Ouvrir mes missions'}</Button></form>:null}
@@ -95,14 +97,31 @@ function MissionPage(){
  {session&&q.data&&!q.error&&<MissionAdresse token={token} session={session} adresse={base?.adresse??null}/>}
  {session&&q.data&&!q.error&&base&&<><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{groupes.proches.length} chantier(s) · {libelleJours}</p><Button variant="outline" onClick={()=>setCarteGrande(true)}><Maximize2/>Carte en grand</Button></div>
  <div className="grid lg:grid-cols-2 gap-5"><div className="space-y-4">
- {mission&&stMission?<article className={`rounded-xl border border-l-4 p-4 space-y-3 ${stMission.fond} ${stMission.bordureGauche}`}><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-2xl font-bold break-words">{mission.client_nom}</h2><div className="mt-1.5 flex flex-wrap items-center gap-1.5"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${stMission.badge}`}><span className={`size-2 rounded-full ${stMission.point}`}/>{stMission.label}</span><span className="rounded-full border border-border bg-background/80 px-2.5 py-0.5 text-xs font-medium">{libelleTypeChantier(mission.type,mission.nature_dossier)}</span>{estChantierTriphase(mission)&&<span className="rounded-full bg-amber-400/90 px-2 py-0.5 text-xs font-bold text-slate-950">TRI</span>}</div></div><span className="rounded-md bg-background/80 px-2 py-1 text-xs font-bold text-primary shrink-0">Étape {mission.tournee_ordre??1}</span></div><div className="rounded-md bg-dashboard-blue-soft p-3"><p className="text-2xl font-extrabold text-dashboard-blue">{creneauTexte(mission.date_debut,mission.creneau_fin,true)}</p><p className="font-semibold capitalize">{new Date(mission.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'})} · {mission.technicien}</p></div><div className="flex flex-wrap gap-1"><ReseauClientBadge nom={mission.reseau_client}/><InterventionBadge rdv={mission}/></div>{mission.designation&&<p className="text-sm text-muted-foreground">{mission.designation}</p>}<p className="text-sm font-medium">{mission.adresse}{mission.cp_ville?`, ${mission.cp_ville}`:''}</p>
- <div className="flex flex-wrap gap-2">{mission.client_telephone&&<Button variant="outline" asChild><a href={telLien(mission.client_telephone)??undefined}><Phone/>Appeler</a></Button>}<Button variant="outline" asChild><a href={wazeLien(mission.adresse,mission.cp_ville,mission.lat==null?null:Number(mission.lat),mission.lng==null?null:Number(mission.lng))} target="_blank" rel="noreferrer"><Navigation/>Itinéraire</a></Button></div>
- {retard>=15&&<p className="text-destructive font-semibold">Rendez-vous prévu depuis {retard} min</p>}
- {mission.probleme&&<p className="font-semibold text-destructive">Problème signalé{mission.probleme_note?` : ${mission.probleme_note}`:''}</p>}
- {mission.statut==='en_pause'&&<p className="font-semibold text-primary">Partiellement réalisé · temps arrêté</p>}{minutes!=null&&<p className="text-sm">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
- <div className="flex flex-wrap gap-2">{!missionTerminee&&(mission.statut!=='en_cours'?<Button disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>{mission.demarre_at?'Reprendre les travaux':'Commencer le chantier'}</Button>:<Button variant="outline" disabled={busy||dossierModifie} onClick={()=>void action('suspendre')}><Pause/>Travaux partiellement réalisés</Button>)}<Button variant="outline" onClick={()=>setPhotos(true)}><Camera/>Photos</Button><Button variant="outline" onClick={()=>setPv(true)}><FileCheck2/>PV</Button></div>
- <MissionDossier key={mission.id} token={token} session={session} rdv={mission} termine={missionTerminee} onDirtyChange={setDossierModifie}/>
- {!missionTerminee&&mission.demarre_at&&<Button disabled={busy||dossierModifie} onClick={()=>void action('cloturer')}><CheckCircle2/>Clôturer le chantier</Button>}
+ {mission&&stMission?<article className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+ <EnteteMission rdv={{...mission,lat:mission.lat==null?null:Number(mission.lat),lng:mission.lng==null?null:Number(mission.lng)}}/>
+ <div className="space-y-0 p-5 sm:p-6">
+ <Button variant="outline" className="mb-5 h-auto min-h-12 w-full justify-between whitespace-normal bg-muted/40 px-4 text-left font-bold" aria-expanded={details} onClick={()=>setDetails(v=>!v)}><span>Plus de détails<span className="block text-xs font-normal text-muted-foreground">Affectation, client, documents, à facturer, matériel</span></span><span aria-hidden="true">{details?'⌃':'⌄'}</span></Button>
+ <div hidden={!details}><MissionDossier key={mission.id} token={token} session={session} rdv={mission} termine={missionTerminee} onDirtyChange={setDossierModifie}/></div>
+ <EtapeMission titre="Arrivée sur site" detail={mission.demarre_at?`Validée à ${new Date(mission.demarre_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`:`${creneauTexte(mission.date_debut,mission.creneau_fin)} prévu`} etat={mission.demarre_at?'termine':'active'} icone={<MapPin/>}>
+ {!mission.demarre_at&&!missionTerminee&&<Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button>}
+ </EtapeMission>
+ <EtapeMission titre={mission.type==='maintenance'?'Maintenance, photos et contrôle':'Matériel, photos et métrage'} etat={mission.demarre_at?'active':'attente'} icone={<Camera/>}>
+ {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button><Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}
+ </EtapeMission>
+ <EtapeMission titre="Rapport et signatures" detail="Rapport du donneur d’ordre" etat="attente" icone={<ClipboardCheck/>}>
+ {pvPourReseau(mission.reseau_client)?.kind!=='crm'&&<Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPv(true)}><ClipboardCheck/>Ouvrir le PV / rapport</Button>}
+ {(()=>{const attendu=pvPourReseau(mission.reseau_client);return attendu?<p className="mt-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-center text-sm font-semibold">{attendu.kind==='pv'?`PV ${attendu.cle} à faire signer en fin d'intervention`:`Pas de PV : à remplir dans ${attendu.outil}`}</p>:null;})()}
+ </EtapeMission>
+ <EtapeMission titre="Clôture" detail={missionTerminee?'Intervention terminée':'Finaliser le chantier'} etat={missionTerminee?'termine':'attente'} icone={<Flag/>} dernier>
+ {!missionTerminee&&mission.demarre_at&&<><Button className="mt-3 h-auto min-h-14 w-full whitespace-normal bg-operational py-3 font-bold text-operational-foreground" disabled={busy||dossierModifie} onClick={()=>void action('cloturer')}><Flag/>Clôturer le chantier</Button><Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal font-bold" disabled={busy||dossierModifie} onClick={()=>void action(mission.statut==='en_pause'?'commencer':'suspendre')}>{mission.statut==='en_pause'?<Play/>:<Pause/>}{mission.statut==='en_pause'?'Reprendre les travaux':'Travaux partiellement réalisés — arrêter'}</Button></>}
+ {mission.statut==='en_pause'&&<p className="mt-2 text-xs font-semibold text-muted-foreground">Partiellement réalisé — temps arrêté, aucun retour envoyé.</p>}
+ {minutes!=null&&<p className="mt-2 text-xs text-muted-foreground">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
+ <Button variant="outline" className="mt-3 h-auto min-h-9 w-full whitespace-normal text-sm font-semibold text-muted-foreground" aria-expanded={autres} onClick={()=>setAutres(v=>!v)}>{autres?'Masquer les autres actions':'Un souci ? Autres actions'}<span aria-hidden="true">{autres?'⌃':'⌄'}</span></Button>
+ {autres&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal text-destructive" onClick={()=>setDetails(true)}>Signaler un problème sur ce chantier</Button>}
+ {mission.probleme&&<p className="mt-2 rounded-md border border-destructive/40 p-3 text-sm text-destructive">{mission.probleme_note??'Chantier problématique'}</p>}
+ </EtapeMission>
+ {retard>=15&&<p className="mt-3 text-sm text-destructive">Rendez-vous prévu depuis {retard} min</p>}
+ </div>
  </article>:<p className="py-8 text-muted-foreground">Aucun chantier dans cette sélection.</p>}
  <section className="space-y-3">
  <h2 className="font-bold">{{proches:libelleJours,a_venir:'Plus tard',retard:'En retard',pause_probleme:'Partiellement réalisés / Problèmes',termines:'Terminés'}[onglet]} ({listeOnglet.length})</h2>

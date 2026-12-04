@@ -1,3 +1,5 @@
+import { EtapeMission } from "@/components/EtapeMission";
+import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
 import { detecterRetardChantier, prochainChantierTournee, type PositionGps } from "@/lib/suivi-tournee";
 import { creneauTexte } from "@/lib/creneau";
@@ -1393,30 +1395,7 @@ function PlanningPage() {
         {(
           missionTerrain ? (
             <div className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-border bg-card shadow-lg">
-              <div className="bg-slate-900 p-5 text-slate-50 dark:bg-slate-950 sm:p-6">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
-                  <div className="min-w-0">
-                    <span className="inline-flex rounded-md bg-blue-500/20 px-2 py-1 text-xs font-semibold text-blue-200">{styleStatut(missionTerrain.statut).label}</span>
-                    {(missionTerrain as { tournee_ordre?: number | null }).tournee_ordre != null && (
-                      <span className="ml-2 inline-flex rounded-md bg-emerald-500/25 px-2 py-1 text-xs font-bold text-emerald-200">
-                        Tournée · Étape {(missionTerrain as { tournee_ordre?: number | null }).tournee_ordre}
-                      </span>
-                    )}
-                    <InterventionBadge rdv={missionTerrain} />
-                    <div className="mt-2"><TriphaseBadge phase={missionTerrain.phase_installation} /></div>
-                    <div className="mt-2 flex min-w-0 items-center gap-2">{departement(missionTerrain.cp_ville) && <span className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-2xl font-extrabold text-slate-900">{departement(missionTerrain.cp_ville)}</span>}<h3 className="min-w-0 truncate text-xl font-bold">{missionTerrain.client_nom}</h3></div>
-                    <div className="mt-3 flex items-center gap-3 rounded-xl bg-blue-600 px-4 py-3 text-slate-50"><Clock3 className="h-8 w-8 shrink-0" /><div className="min-w-0"><p className="text-2xl font-extrabold leading-tight sm:text-3xl">{creneauTexte(missionTerrain.date_debut, missionTerrain.creneau_fin, true)}</p><p className="text-base font-bold capitalize">{new Date(missionTerrain.date_debut).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}{missionTerrain.technicien ? ` · ${missionTerrain.technicien.split(" ")[0]}` : ""}</p></div></div>
-                    <p className="mt-1 text-sm text-slate-300">{missionTerrain.titre}</p>
-                    <ReseauClientBadge nom={missionTerrain.reseau_client} />
-                    <p className="mt-1 text-sm text-slate-400">{missionTerrain.adresse}{missionTerrain.cp_ville ? `, ${missionTerrain.cp_ville}` : ""}</p>
-                  </div>
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-slate-800"><MapPin className="h-6 w-6 text-slate-300" /></div>
-                </div>
-                <div className="mt-5 grid grid-cols-2 gap-3">
-                  {telLien(missionTerrain.client_telephone) ? <Button asChild className="h-12 bg-emerald-600 text-base font-bold text-slate-50 hover:bg-emerald-700"><a href={telLien(missionTerrain.client_telephone) ?? undefined}><Phone /> Appeler</a></Button> : <Button variant="secondary" className="h-12" disabled><Phone /> Appeler</Button>}
-                  <Button asChild variant="secondary" className="h-12"><a href={wazeLien(missionTerrain.adresse, missionTerrain.cp_ville, missionTerrain.lat, missionTerrain.lng)} target="_blank" rel="noreferrer"><Navigation /> Itinéraire</a></Button>
-                </div>
-              </div>
+              <EnteteMission rdv={missionTerrain} />
 
               <div className="space-y-0 p-5 sm:p-6">
                 <button type="button" className="mb-5 flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-4 text-left font-bold" aria-expanded={plusPour === missionTerrain.id} onClick={() => setPlusPour((v) => v === missionTerrain.id ? null : missionTerrain.id)}>
@@ -4553,35 +4532,6 @@ function MobileSectionTrigger({
   );
 }
 
-function EtapeMission({
-  titre,
-  detail,
-  etat,
-  icone,
-  dernier = false,
-  children,
-}: {
-  titre: string;
-  detail?: string;
-  etat: "termine" | "active" | "attente";
-  icone: React.ReactNode;
-  dernier?: boolean;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className={`relative grid grid-cols-[32px_minmax(0,1fr)] gap-3 ${dernier ? "" : "pb-6"}`}>
-      {!dernier && <span className={`absolute left-[15px] top-8 h-[calc(100%-1rem)] w-0.5 ${etat === "termine" ? "bg-emerald-500" : "bg-border"}`} />}
-      <span className={`relative z-10 grid h-8 w-8 place-items-center rounded-full [&_svg]:h-4 [&_svg]:w-4 ${etat === "termine" ? "bg-emerald-500 text-slate-50" : etat === "active" ? "bg-blue-600 text-slate-50 ring-4 ring-blue-100 dark:ring-blue-950" : "bg-muted text-muted-foreground"}`}>
-        {etat === "termine" ? <CheckCircle2 /> : icone}
-      </span>
-      <div className={`min-w-0 max-w-full overflow-hidden rounded-lg p-3 ${etat === "active" ? "border border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/30" : ""}`}>
-        <h4 className={`break-words font-bold ${etat === "attente" ? "text-muted-foreground" : "text-foreground"}`}>{titre}</h4>
-        <p className="mt-0.5 break-words text-xs text-muted-foreground">{detail}</p>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function Bilan({ label, valeur }: { label: string; valeur: string }) {
   return (

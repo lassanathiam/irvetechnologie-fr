@@ -14,6 +14,25 @@
 .photo-pv { --photo-tone: oklch(0.77 0.12 285); --photo-soft: oklch(0.77 0.12 285 / 0.10); --photo-ink: oklch(0.22 0.02 285); }
 
 @theme inline {
+  --color-mission-header: var(--color-slate-900);
+  --color-mission-header-dark: var(--color-slate-950);
+  --color-mission-on-header: var(--color-slate-50);
+  --color-mission-caption: var(--color-slate-300);
+  --color-mission-address: var(--color-slate-400);
+  --color-mission-icon: var(--color-slate-800);
+  --color-mission-date: var(--color-blue-600);
+  --color-mission-date-tint: var(--color-blue-500);
+  --color-mission-date-label: var(--color-blue-200);
+  --color-mission-department: var(--color-amber-400);
+  --color-mission-call: var(--color-emerald-600);
+  --color-mission-call-hover: var(--color-emerald-700);
+  --color-mission-done: var(--color-emerald-500);
+  --color-mission-done-label: var(--color-emerald-200);
+  --color-mission-step-ring: var(--color-blue-100);
+  --color-mission-step-ring-dark: var(--color-blue-950);
+  --color-mission-step-border: var(--color-blue-200);
+  --color-mission-step-border-dark: var(--color-blue-900);
+  --color-mission-step-background: var(--color-blue-50);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
