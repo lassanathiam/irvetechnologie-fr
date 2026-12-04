@@ -1,5 +1,4 @@
 import { estDoublon, type ChantierComparable } from "./doublons-import";
-import { repriseApresNouvelleDate } from "./reprogrammation-chantier";
 import type { RdvExtrait } from "./import-rdv.functions";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -16,37 +15,55 @@ export function referenceDossier(d: { numero_dossier?: string | null; notes?: st
 export function dossierImportProtege(d: DossierImport) {
   return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
 }
+const termine = (d: DossierImport) => Boolean(d.termine_at) || ["termine", "realise"].includes(d.statut ?? "");
+
+/**
+ * Tous les chantiers existants du donneur d'ordre (sauf annulés) sont rapprochables, même terminés,
+ * archivés ou facturés : l'import ne bloque jamais, il choisit le plus pertinent (modifiable ensuite).
+ * `supplementaireConseille` : type différent → proposer une intervention supplémentaire à facturer.
+ */
 export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string, nouveau = false, dossierChoisi?: string | null) {
-  if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[] };
+  if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[], supplementaireConseille: false };
   const ref = referenceDossier(ligne);
-  const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && !dossierImportProtege(d));
+  const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && d.statut !== "annule");
   const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref) : [];
-  const matches = parRef.length ? parRef : candidats.filter((d) => {
+  const matches = (parRef.length ? parRef : candidats.filter((d) => {
     const autreRef = referenceDossier(d);
-    return ref === autreRef && (!d.type || d.type === ligne.type) && estDoublon(ligne, d);
-  });
-  const choisi = dossierChoisi ? matches.find((d) => d.id === dossierChoisi) : null;
-  return { dossier: choisi ?? (matches.length === 1 ? matches[0] ?? null : null), ambigu: matches.length > 1 && !choisi, correspondances: matches };
+    return (!ref || !autreRef) && estDoublon(ligne, d);
+  })).sort((a, b) => Number(b.type === ligne.type) - Number(a.type === ligne.type)
+    || Number(termine(a)) - Number(termine(b))
+    || new Date(b.date_debut).getTime() - new Date(a.date_debut).getTime()
+    || a.id.localeCompare(b.id));
+  const dossier = (dossierChoisi ? matches.find((d) => d.id === dossierChoisi) : null) ?? matches[0] ?? null;
+  return { dossier, ambigu: false, correspondances: matches, supplementaireConseille: Boolean(dossier?.type && dossier.type !== ligne.type) };
 }
 
-/** Seules les valeurs effectivement présentes sont modifiées ; preuves et facturation restent intactes. */
-export function patchImportPlanning(avant: DossierImport, ligne: RdvExtrait) {
-  if (dossierImportProtege(avant)) throw new Error("Ce chantier est clôturé : créez une nouvelle intervention pour conserver son historique.");
+/**
+ * Chantier existant : seules les dates changent (et les champs vides sont complétés).
+ * Une nouvelle date à partir d'aujourd'hui rouvre le chantier ; facturation, photos, PV et signatures restent intacts.
+ */
+export function patchImportPlanning(avant: DossierImport & Record<string, unknown>, ligne: RdvExtrait, maintenant = Date.now()) {
   const patch: Pick<Database["public"]["Tables"]["rendezvous"]["Update"],
-    "client_nom" | "client_telephone" | "client_email" | "adresse" | "cp_ville" | "reseau_client" | "designation" | "creneau_fin" | "type" | "date_debut" | "date_a_confirmer" | "statut" | "probleme" | "demarre_at" | "termine_at" | "archive" | "notes" | "lat" | "lng" | "distance_km" | "duree_trajet_min"> = {};
-  for (const cle of ["client_nom", "client_telephone", "client_email", "adresse", "cp_ville", "reseau_client", "designation", "creneau_fin"] as const) {
+    "client_telephone" | "client_email" | "adresse" | "cp_ville" | "reseau_client" | "designation" | "creneau_fin" | "date_debut" | "date_a_confirmer" | "statut" | "probleme" | "demarre_at" | "termine_at" | "archive" | "notes"> = {};
+  for (const cle of ["client_telephone", "client_email", "adresse", "cp_ville", "reseau_client", "designation"] as const) {
     const valeur = ligne[cle]?.trim();
-    if (valeur && valeur !== "Client à préciser") patch[cle] = valeur;
+    const actuel = avant[cle];
+    if (valeur && !(typeof actuel === "string" && actuel.trim())) patch[cle] = valeur;
   }
-  if (ligne.type) patch["type"] = ligne.type;
+  if (ligne.creneau_fin?.trim()) patch["creneau_fin"] = ligne.creneau_fin.trim();
   if (ligne.date_debut) {
     const date = new Date(ligne.date_debut);
     if (Number.isNaN(date.getTime())) throw new Error("Date de rendez-vous invalide.");
     patch["date_debut"] = date.toISOString();
     patch["date_a_confirmer"] = false;
-    Object.assign(patch, repriseApresNouvelleDate(avant, date.toISOString()));
+    const debutJour = new Date(maintenant); debutJour.setHours(0, 0, 0, 0);
+    const change = new Date(avant.date_debut).getTime() !== date.getTime();
+    if (change && date.getTime() >= debutJour.getTime() && avant.statut !== "annule") {
+      if (termine(avant) || avant.archive) Object.assign(patch, { statut: "planifie", probleme: false, demarre_at: null, termine_at: null, archive: false });
+      else if (avant.statut === "en_pause" || avant.probleme) Object.assign(patch, { statut: "planifie", probleme: false, demarre_at: null });
+    }
   }
   const notes = [...new Set([avant.notes, ligne.numero_dossier && !referenceDossier(avant) ? `N° dossier : ${ligne.numero_dossier}` : null, ligne.notes].filter((s): s is string => Boolean(s?.trim())))].join("\n");
-  if (notes) patch["notes"] = notes.slice(0, 4000);
+  if (notes && notes !== avant.notes) patch["notes"] = notes.slice(0, 4000);
   return patch;
 }

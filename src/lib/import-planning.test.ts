@@ -2,74 +2,58 @@ import { describe, expect, it } from "bun:test";
 import { patchImportPlanning, rapprochementPlanning } from "./import-planning";
 import type { RdvExtrait } from "./import-rdv.functions";
 
-const ligne: RdvExtrait = { client_nom: "Marie Dupont", adresse: "12 rue du Stade", client_telephone: null, client_email: null, cp_ville: null, reseau_client: null, designation: null, numero_dossier: "CST 02012345", notes: null, date_debut: "2026-12-10T09:00:00Z", creneau_fin: null, type: "installation" };
-const dossier = { id: "existant", client_nom: "Marie Dupont", adresse: "12 rue du Stade", partenaire: "ENSIO", notes: "N° dossier : CST 02012345", date_debut: "2026-11-01T09:00:00Z", statut: "planifie" };
-function erreurPatch(avant: Parameters<typeof patchImportPlanning>[0]) {
-  try { patchImportPlanning(avant, ligne); return null; }
-  catch (e) { return e instanceof Error ? e.message : String(e); }
-}
-describe("Mise à jour du planning importé", () => {
-  it("retrouve le même dossier dépassé malgré une date déplacée", () => {
+const ligne: RdvExtrait = { client_nom: "Marie Dupont", adresse: "12 rue du Stade", client_telephone: "0611223344", client_email: null, cp_ville: null, reseau_client: null, designation: null, numero_dossier: "CST 02012345", notes: null, date_debut: "2026-12-10T09:00:00Z", creneau_fin: null, type: "installation" };
+const dossier = { id: "existant", client_nom: "Marie Dupont", adresse: "12 rue du Stade", partenaire: "ENSIO", notes: "N° dossier : CST 02012345", date_debut: "2026-11-01T09:00:00Z", statut: "planifie", type: "installation" };
+const AVANT_DATE = Date.parse("2026-12-04T12:00:00Z");
+
+describe("Import : chantiers existants", () => {
+  it("retrouve le chantier existant et ne change que sa date", () => {
+    const patch = patchImportPlanning({ ...dossier, client_telephone: "0699999999" }, { ...ligne, client_nom: "Autre nom", adresse: "Autre adresse" }, AVANT_DATE);
     expect(rapprochementPlanning(ligne, [dossier], "ENSIO").dossier?.id).toBe("existant");
-    expect(patchImportPlanning(dossier, ligne)["date_debut"]).toBe("2026-12-10T09:00:00.000Z");
+    expect(patch["date_debut"]).toBe("2026-12-10T09:00:00.000Z");
+    expect(Object.hasOwn(patch, "client_telephone")).toBe(false);
+    expect(Object.hasOwn(patch, "adresse")).toBe(false);
   });
-  it("actualise le même dossier quand la date est rapprochée", () => {
-    expect(patchImportPlanning({ ...dossier, date_debut: "2026-12-20T09:00:00Z" }, ligne)["date_debut"]).toBe("2026-12-10T09:00:00.000Z");
+  it("complète seulement un champ vide du chantier", () => {
+    expect(patchImportPlanning(dossier, ligne, AVANT_DATE)["client_telephone"]).toBe("0611223344");
   });
-  it("ajoute un nouveau dossier au lieu de remplacer un autre numéro du même client", () => {
-    expect(rapprochementPlanning({ ...ligne, numero_dossier: "CST 02099999" }, [dossier], "ENSIO").dossier).toBeNull();
+  it("ne bloque jamais quand plusieurs chantiers correspondent : choisit le plus récent, modifiable", () => {
+    const res = rapprochementPlanning(ligne, [dossier, { ...dossier, id: "recent", date_debut: "2026-11-20T09:00:00Z" }], "ENSIO");
+    expect(res.ambigu).toBe(false);
+    expect(res.dossier?.id).toBe("recent");
+    expect(rapprochementPlanning(ligne, [dossier, { ...dossier, id: "recent" }], "ENSIO", false, "existant").dossier?.id).toBe("existant");
   });
-  it("ne confond pas deux donneurs d’ordre", () => {
-    expect(rapprochementPlanning(ligne, [dossier], "AXIANS").dossier).toBeNull();
+  it("retrouve aussi un chantier terminé et facturé, puis le rouvre à la nouvelle date sans toucher la facturation", () => {
+    const ancien = { ...dossier, statut: "termine", termine_at: "2026-11-01T12:00:00Z", statut_facturation: "facture", archive: true };
+    expect(rapprochementPlanning(ligne, [ancien], "ENSIO").dossier?.id).toBe("existant");
+    const patch = patchImportPlanning(ancien, ligne, AVANT_DATE);
+    expect([patch["statut"], patch["termine_at"], patch["archive"]]).toEqual(["planifie", null, false]);
+    expect(Object.hasOwn(patch, "statut_facturation")).toBe(false);
   });
-  it("ne choisit jamais automatiquement entre deux dossiers correspondants", () => {
-    expect(rapprochementPlanning(ligne, [dossier, { ...dossier, id: "autre" }], "ENSIO").ambigu).toBe(true);
+  it("une date passée met à jour la date sans rouvrir un chantier terminé", () => {
+    const patch = patchImportPlanning({ ...dossier, statut: "termine", termine_at: "2026-11-01T12:00:00Z" }, { ...ligne, date_debut: "2026-11-02T09:00:00Z" }, AVANT_DATE);
+    expect(patch["date_debut"]).toBe("2026-11-02T09:00:00.000Z");
+    expect(Object.hasOwn(patch, "statut")).toBe(false);
   });
-  it("permet de choisir explicitement un dossier parmi les correspondances", () => {
-    const result = rapprochementPlanning(ligne, [dossier, { ...dossier, id: "autre" }], "ENSIO", false, "autre");
-    expect(result.dossier?.id).toBe("autre");
-    expect(result.ambigu).toBe(false);
-    expect(result.correspondances.map((d) => d.id)).toEqual(["existant", "autre"]);
+  it("propose une intervention supplémentaire quand le type diffère", () => {
+    expect(rapprochementPlanning({ ...ligne, numero_dossier: null, type: "maintenance" }, [{ ...dossier, notes: null }], "ENSIO").supplementaireConseille).toBe(true);
+    expect(rapprochementPlanning(ligne, [dossier], "ENSIO").supplementaireConseille).toBe(false);
   });
-  it("refuse un choix extérieur aux correspondances et protège les dossiers terminés", () => {
-    const result = rapprochementPlanning(ligne, [dossier, { ...dossier, id: "termine", statut: "termine" }], "ENSIO", false, "termine");
-    expect(result.dossier?.id).toBe("existant");
-    expect(result.correspondances.some((d) => d.id === "termine")).toBe(false);
-  });
-  it("retrouve un dossier ouvert sans référence des deux côtés", () => {
-    expect(rapprochementPlanning({ ...ligne, numero_dossier: null }, [{ ...dossier, notes: null }], "ENSIO").dossier?.id).toBe("existant");
-  });
-  it("ne rapproche pas une ligne sans numéro avec un dossier numéroté", () => {
-    expect(rapprochementPlanning({ ...ligne, numero_dossier: null }, [dossier], "ENSIO").dossier).toBeNull();
-  });
-  it("ne rapproche pas une nouvelle référence avec un dossier sans numéro", () => {
-    expect(rapprochementPlanning(ligne, [{ ...dossier, notes: null }], "ENSIO").dossier).toBeNull();
-  });
-  it("crée un nouveau SAV pour le client d’une installation sans référence", () => {
-    expect(rapprochementPlanning({ ...ligne, numero_dossier: null, type: "sav" }, [{ ...dossier, notes: null, type: "installation" }], "ENSIO").dossier).toBeNull();
-  });
-  it("ne réécrit pas une installation terminée lors d’une nouvelle maintenance sans numéro", () => {
-    const ancien = { ...dossier, notes: null, statut: "termine", termine_at: "2026-11-01T12:00:00Z", statut_facturation: "a_facturer" };
-    expect(rapprochementPlanning({ ...ligne, numero_dossier: null, type: "maintenance" }, [ancien], "ENSIO").dossier).toBeNull();
-    expect(erreurPatch(ancien)).toBe("Ce chantier est clôturé : créez une nouvelle intervention pour conserver son historique.");
-    expect(ancien.termine_at).toBe("2026-11-01T12:00:00Z");
-  });
-  it("protège aussi un chantier clôturé ayant la même référence", () => {
-    expect(rapprochementPlanning(ligne, [{ ...dossier, statut: "realise" }], "ENSIO").dossier).toBeNull();
-  });
-  it("respecte le choix explicite de créer malgré une correspondance ouverte", () => {
+  it("une intervention supplémentaire choisie crée un nouveau chantier", () => {
     expect(rapprochementPlanning(ligne, [dossier], "ENSIO", true).dossier).toBeNull();
   });
-  it("permet la création explicite malgré plusieurs correspondances", () => {
-    expect(rapprochementPlanning(ligne, [dossier, { ...dossier, id: "autre" }], "ENSIO", true).ambigu).toBe(false);
+  it("ne confond ni deux numéros différents ni deux donneurs d’ordre ni un chantier annulé", () => {
+    expect(rapprochementPlanning({ ...ligne, numero_dossier: "CST 02099999" }, [dossier], "ENSIO").dossier).toBeNull();
+    expect(rapprochementPlanning(ligne, [dossier], "AXIANS").dossier).toBeNull();
+    expect(rapprochementPlanning(ligne, [{ ...dossier, statut: "annule" }], "ENSIO").dossier).toBeNull();
   });
-  it("conserve la date, les coordonnées absentes et les notes de terrain", () => {
-    const patch = patchImportPlanning({ ...dossier, notes: "Accès portail confirmé" }, { ...ligne, date_debut: null });
+  it("retrouve le chantier même si le numéro manque d’un côté", () => {
+    expect(rapprochementPlanning({ ...ligne, numero_dossier: null }, [dossier], "ENSIO").dossier?.id).toBe("existant");
+    expect(rapprochementPlanning(ligne, [{ ...dossier, notes: null }], "ENSIO").dossier?.id).toBe("existant");
+  });
+  it("conserve la date actuelle et les notes de terrain quand la fiche n’a pas de date", () => {
+    const patch = patchImportPlanning({ ...dossier, notes: "Accès portail confirmé" }, { ...ligne, date_debut: null }, AVANT_DATE);
     expect(Object.hasOwn(patch, "date_debut")).toBe(false);
-    expect(Object.hasOwn(patch, "client_telephone")).toBe(false);
     expect(patch["notes"]).toContain("Accès portail confirmé");
-  });
-  it("ne modifie ni facturation ni preuves d’un dossier payé", () => {
-    expect(erreurPatch({ ...dossier, statut: "termine", statut_facturation: "paye", termine_at: "2026-11-01T12:00:00Z" })).toBe("Ce chantier est clôturé : créez une nouvelle intervention pour conserver son historique.");
   });
 });

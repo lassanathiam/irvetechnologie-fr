@@ -15,6 +15,12 @@ import { estDoublon } from "@/lib/doublons-import";
 import { rapprochementPlanning, referenceDossier, type DossierImport } from "@/lib/import-planning";
 import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
+const ETATS: Record<string, string> = { planifie: "planifié", confirme: "confirmé", en_cours: "en cours", en_pause: "en attente", termine: "terminé", realise: "réalisé" };
+function etatChantier(d: DossierImport) {
+  const etat = d.termine_at ? "terminé" : ETATS[d.statut ?? ""] ?? d.statut ?? "planifié";
+  return ["facture", "paye"].includes(d.statut_facturation ?? "") ? `${etat} · facturé` : etat;
+}
+
 type Ligne = RdvExtrait & { garder: boolean; nouveau?: boolean; dossierChoisi?: string | null; doublon?: string | null };
 
 export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }: {
@@ -100,8 +106,9 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
       });
       if (repetee) doublons.push({ ...ligne, doublon: "Répétée dans cet import" });
       else {
+        // Chantier existant : par défaut seule la date change ; type différent → intervention supplémentaire proposée.
         const match = rapprochementPlanning(ligne, existants, donneurOrdreImport(partenaire));
-        suivantes.push({ ...ligne, garder: !match.ambigu });
+        suivantes.push({ ...ligne, garder: true, dossierChoisi: match.dossier?.id ?? null, nouveau: match.supplementaireConseille });
       }
     }
     lignesRef.current = suivantes;
@@ -117,7 +124,6 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
   const valider = async () => {
     const choisies = lignes.filter((l) => l.garder);
     const donneur = donneurOrdreImport(partenaire);
-    if (choisies.some((l) => rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi).ambigu)) return setErreur("Choisissez le dossier à actualiser pour les clients ayant plusieurs chantiers ouverts, ou choisissez une nouvelle intervention.");
     const incompletes = choisies.filter((l) => !rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi).dossier && l.adresse.trim().length < 3);
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
     setErreur(null);
@@ -139,7 +145,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
         }
         const date = l.date_debut ? new Date(l.date_debut) : new Date(Date.now() + 86_400_000);
         if (!l.date_debut) date.setHours(9, 0, 0, 0);
-        const notes = [l.numero_dossier ? `N° dossier : ${l.numero_dossier}` : null, l.notes, l.date_debut ? null : "Date à confirmer (non indiquée sur la fiche)."]
+        const origine = l.nouveau ? rapprochementPlanning(l, existants, donneur, false, l.dossierChoisi).dossier : null;
+        const notes = [origine ? `Intervention supplémentaire à facturer · chantier d'origine du ${new Date(origine.date_debut).toLocaleDateString("fr-FR")}` : null, l.numero_dossier ? `N° dossier : ${l.numero_dossier}` : null, l.notes, l.date_debut ? null : "Date à confirmer (non indiquée sur la fiche)."]
           .filter(Boolean).join("\n");
         await creer({
           data: {
@@ -159,7 +166,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
             origine: "sous_traitance",
             partenaire: donneur,
             designation: l.designation,
-            etiquettes: ["Importé"],
+            etiquettes: origine ? ["Importé", "Intervention supplémentaire"] : ["Importé"],
           },
         });
         ok++;
@@ -171,7 +178,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     }
     setBusy(null);
     setLignes((l) => l.filter((x) => !reussies.has(x)));
-    if (ok) toast.success(`${modifies} dossier(s) mis à jour · ${nouveaux} nouveau(x) dossier(s).`);
+    if (ok) toast.success(`${modifies} chantier(s) existant(s) : date mise à jour · ${nouveaux} nouveau(x) chantier(s).`);
     onDone();
     if (ok === choisies.length) onClose();
   };
@@ -262,29 +269,33 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
 
         <fieldset disabled={!!busy} className="space-y-3 min-w-0">
           {lignes.map((l, i) => {
-            const match = rapprochementPlanning(l, existants, donneurOrdreImport(partenaire), l.nouveau, l.dossierChoisi);
+            const match = rapprochementPlanning(l, existants, donneurOrdreImport(partenaire), false, l.dossierChoisi);
+            const existant = match.dossier;
             return (
             <div key={i} className={`border rounded-lg p-3 ${l.garder ? "border-border" : "border-border opacity-50"}`}>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <label className="text-sm font-semibold flex flex-wrap items-center gap-2 min-w-0">
                   <input type="checkbox" checked={l.garder} onChange={(e) => maj(i, { garder: e.target.checked })} />
                   Intervention {i + 1}{l.numero_dossier ? ` · ${l.numero_dossier}` : ""}
-                  <span className={`text-[11px] font-bold ${match.ambigu ? "text-destructive" : "text-primary"}`}>{match.ambigu ? `${match.correspondances.length} chantiers ouverts pour ce client · à choisir` : match.dossier ? "Dossier existant · mise à jour" : "Nouveau dossier"}</span>
+                  <span className="text-[11px] font-bold text-primary">{!existant ? "Nouveau chantier" : l.nouveau ? "Intervention supplémentaire · nouveau chantier à facturer" : "Chantier existant · nouvelle date"}</span>
                 </label>
                 <Button type="button" onClick={() => setLignes((x) => x.filter((_, j) => j !== i))} aria-label="Retirer" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
               </div>
-              {match.dossier && <p className="text-xs text-muted-foreground mb-2">Date actuelle : {new Date(match.dossier.date_debut).toLocaleString("fr-FR")} · {match.dossier.statut}</p>}
-              {match.correspondances.length > 1 && <label className="block text-sm mb-2">
-                Dossier à actualiser
-                <select aria-label={`Dossier à actualiser pour ${l.client_nom}`} className={`${champ} mt-1`} value={l.dossierChoisi ?? ""} onChange={(e) => maj(i, { dossierChoisi: e.target.value || null, garder: Boolean(e.target.value), nouveau: false })}>
-                  <option value="">Choisir un chantier existant…</option>
-                  {match.correspondances.map((d) => <option key={d.id} value={d.id}>{new Date(d.date_debut).toLocaleString("fr-FR")} · {d.client_nom} · {d.adresse} · {d.type ?? "Intervention"}</option>)}
-                </select>
-              </label>}
-              <label className="flex items-center gap-2 text-sm mb-2">
-                <input type="checkbox" checked={l.nouveau ?? false} disabled={!!busy} onChange={(e) => maj(i, { nouveau: e.target.checked, garder: true, dossierChoisi: null })} />
-                Créer une nouvelle intervention — conserver l’ancien chantier
-              </label>
+              {existant && <div className="mb-3 rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">
+                <p>Chantier existant : <strong>{existant.client_nom}</strong> · {new Date(existant.date_debut).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} · {etatChantier(existant)}</p>
+                {match.correspondances.length > 1 && <label className="mt-2 block text-xs">
+                  {match.correspondances.length} chantiers trouvés pour ce client · chantier concerné
+                  <select aria-label={`Chantier concerné pour ${l.client_nom}`} className={`${champ} mt-1`} value={existant.id} onChange={(e) => maj(i, { dossierChoisi: e.target.value })}>
+                    {match.correspondances.map((d) => <option key={d.id} value={d.id}>{new Date(d.date_debut).toLocaleDateString("fr-FR")} · {d.adresse} · {d.type ?? "Intervention"} · {etatChantier(d)}</option>)}
+                  </select>
+                </label>}
+                <p className="mt-2 font-semibold">Intervention supplémentaire ?</p>
+                <div className="mt-1 grid gap-2 sm:grid-cols-2" role="group" aria-label={`Intervention supplémentaire pour ${l.client_nom}`}>
+                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.nouveau ? "default" : "outline"} aria-pressed={!l.nouveau} onClick={() => maj(i, { nouveau: false, garder: true })}>Non · mettre à jour la date de ce chantier</Button>
+                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={l.nouveau ? "default" : "outline"} aria-pressed={!!l.nouveau} onClick={() => maj(i, { nouveau: true, garder: true })}>Oui · nouveau chantier à refacturer</Button>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">{l.nouveau ? "L'ancien chantier reste intact ; un nouveau chantier est créé." : "Seule la date change ; un chantier terminé est rouvert à cette date. Photos, PV et facturation restent intacts."}</p>
+              </div>}
               <div className="grid sm:grid-cols-3 gap-2">
                 <label className="sm:col-span-3 text-xs">N° dossier / ticket<input aria-label="N° dossier / ticket" className={`${champ} mt-1`} value={l.numero_dossier ?? ""} onChange={(e) => maj(i, { numero_dossier: e.target.value || null })} /></label>
                 <label className="sm:col-span-3 text-sm font-semibold text-primary">Client (BUMP, 50FIVE, AMARA, DKV…)
@@ -307,7 +318,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                 <input className={`${champ} sm:col-span-2`} value={l.designation ?? ""} onChange={(e) => maj(i, { designation: e.target.value || null })} placeholder="Matériel / prestation" />
                 <textarea className={`${champ} sm:col-span-3`} rows={2} value={l.notes ?? ""} onChange={(e) => maj(i, { notes: e.target.value || null })} placeholder="Notes" />
               </div>
-              {!l.date_debut && <p className="text-[11px] text-muted-foreground mt-1">{match.dossier ? "Date absente : date actuelle conservée." : "Date absente : mise à demain 9 h, à confirmer."}</p>}
+              {!l.date_debut && <p className="text-[11px] text-muted-foreground mt-1">{existant && !l.nouveau ? "Date absente : date actuelle conservée." : "Date absente : mise à demain 9 h, à confirmer."}</p>}
             </div>
           ); })}
         </fieldset>

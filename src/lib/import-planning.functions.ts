@@ -26,16 +26,12 @@ export const actualiserPlanningImport = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const match = rapprochementPlanning(data.ligne, existants ?? [], data.partenaire, false, data.dossier_choisi);
     if (data.dossier_choisi && !match.correspondances.some((d) => d.id === data.dossier_choisi)) throw new Error("Le dossier choisi ne correspond plus à cette intervention. Relisez la liste avant de valider.");
-    if (match.ambigu) throw new Error("Plusieurs dossiers de ce client sont ouverts : choisissez celui à actualiser ou créez une nouvelle intervention.");
     if ((match.dossier?.id ?? null) !== data.attendu) throw new Error("Le rapprochement a changé. Relisez le planning avant de valider.");
     if (!match.dossier) return { action: "nouveau" as const };
     const { data: avant, error: lecture } = await context.supabase.from("rendezvous").select("*").eq("id", match.dossier.id).single();
     if (lecture) throw new Error(lecture.message);
     const patch = patchImportPlanning(avant, { ...data.ligne, client_telephone: telephoneClient(data.ligne.client_telephone) });
-    // Une adresse corrigée ne doit pas conserver un ancien point GPS.
-    if ((patch["adresse"] && patch["adresse"] !== avant.adresse) || (patch["cp_ville"] && patch["cp_ville"] !== avant.cp_ville)) {
-      Object.assign(patch, { lat: null, lng: null, distance_km: null, duree_trajet_min: null });
-    }
+    if (!Object.keys(patch).length) return { action: "actualise" as const, id: avant.id };
     const { data: updated, error: ecriture } = await context.supabase.from("rendezvous").update(patch).eq("id", avant.id).eq("updated_at", avant.updated_at).select("id").maybeSingle();
     if (ecriture) throw new Error(ecriture.message);
     if (!updated) throw new Error("Ce dossier vient d’être modifié. Relisez le planning avant de réessayer.");
