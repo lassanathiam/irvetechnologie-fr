@@ -34,18 +34,28 @@ export type MapTechnicien = {
 
 /** Icône SVG d'un technicien avec casque de chantier jaune et gilet haute visibilité. */
 function technicienIconHtml(nom: string) {
-  const court = escapeHtml(nom.trim().split(/\s+/)[0] || nom);
+  const brut = nom.trim();
+  const lower = brut.toLowerCase();
+  const estLassana = lower.includes("lassana");
+  const estAltaj = lower.includes("altaj");
+  const court = escapeHtml(brut.split(/\s+/)[0] || brut);
+  const bord = estLassana ? "#facc15" : estAltaj ? "#38bdf8" : "#fb923c";
+  const fond = estLassana ? "#0f172a" : estAltaj ? "#0c4a6e" : "#1e293b";
+  const casque = estLassana ? "#facc15" : estAltaj ? "#38bdf8" : "#f8fafc";
+  const visiere = estLassana ? "#eab308" : estAltaj ? "#0284c7" : "#cbd5e1";
+  const gilet = estLassana ? "#b3ff00" : estAltaj ? "#22d3ee" : "#fb923c";
+  const prefixe = estLassana || estAltaj ? "★ " : "";
   return `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);pointer-events:auto;">
-    <span style="display:grid;place-items:center;width:36px;height:36px;border-radius:9999px;background:#0f172a;border:2.5px solid #facc15;box-shadow:0 3px 10px rgba(15,23,42,.45);">
+    <span style="display:grid;place-items:center;width:38px;height:38px;border-radius:9999px;background:${fond};border:3px solid ${bord};box-shadow:0 3px 10px rgba(15,23,42,.5);">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M6 10a6 6 0 0 1 12 0v1H6v-1Z" fill="#facc15"/>
-        <rect x="4.5" y="10" width="15" height="2" rx="1" fill="#eab308"/>
+        <path d="M6 10a6 6 0 0 1 12 0v1H6v-1Z" fill="${casque}"/>
+        <rect x="4.5" y="10" width="15" height="2" rx="1" fill="${visiere}"/>
         <circle cx="12" cy="12.5" r="2.6" fill="#fed7aa"/>
-        <path d="M6.5 21v-2.2c0-2.1 2.2-3.6 5.5-3.6s5.5 1.5 5.5 3.6V21h-11Z" fill="#a3e635"/>
+        <path d="M6.5 21v-2.2c0-2.1 2.2-3.6 5.5-3.6s5.5 1.5 5.5 3.6V21h-11Z" fill="${gilet}"/>
         <path d="M9.5 15.4V21M14.5 15.4V21M7 18.5h10" stroke="#ffffff" stroke-width="1.4"/>
       </svg>
     </span>
-    <span style="margin-top:2px;padding:1px 6px;border-radius:999px;background:#0f172a;color:#fff;border:1.5px solid #facc15;font:800 10px/1.2 system-ui;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.35);">${court}</span>
+    <span style="margin-top:2px;padding:1px 7px;border-radius:999px;background:${fond};color:#fff;border:1.5px solid ${bord};font:800 10px/1.2 system-ui;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.35);">${prefixe}${court}</span>
   </div>`;
 }
 
@@ -304,14 +314,17 @@ export function InterventionsMap({
         label: t.base_adresse ? `${t.nom} · Départ : ${t.base_adresse}` : `${t.nom} · Point de départ`,
       }));
 
-    const basesAffichees = basesTech.length > 0
-      ? basesTech
-      : (basesRef.current ?? BASES).map((b) => ({
-          lat: b.lat,
-          lng: b.lng,
-          nom: b.label.split("·")[0]?.trim() || b.label,
-          label: `Départ · ${b.label}`,
-        }));
+    const basesFallback = (basesRef.current ?? BASES).map((b) => ({
+      lat: b.lat,
+      lng: b.lng,
+      nom: b.label.split("·")[0]?.trim() || b.label,
+      label: `Départ · ${b.label}`,
+    }));
+    const nomsEnregistres = new Set(basesTech.map((b) => b.nom.trim().split(/\s+/)[0]?.toLowerCase() ?? ""));
+    const basesAffichees =
+      basesTech.length > 0
+        ? [...basesTech, ...basesFallback.filter((b) => !nomsEnregistres.has(b.nom.trim().split(/\s+/)[0]?.toLowerCase() ?? ""))]
+        : basesFallback;
 
     basesAffichees.forEach((b) => {
       leaflet
