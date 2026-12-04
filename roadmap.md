@@ -200,3 +200,4 @@
 - [x] Clarifier l’import groupé gratuit : plusieurs clients et feuilles, choix lisible entre dossiers ; 40 tests réussis, lot de deux interventions enregistré et relu connecté, autre dossier intact, essais supprimés.
 - [x] Portail Mission chantier : périmètre préparé à valider avant de modifier les accès ; positions des collègues limitées à la même tournée (réponse confirmée).
 - [ ] Réaliser le portail approuvé : invitations nom/téléphone, affectations, accès exclusifs, photos/PV, carte et collègues de la même tournée ; tests de confidentialité et parcours complet.
+- [x] Simplifier l’affectation par département/ville avec fiches colorées, dates, adresses, carte et sélection groupée ; deux chantiers affectés puis relus, Rennes exclu, mobile sans débordement. Invitation ouverte sur irvetechnologie.fr sans compte Lovable avec code personnel ; 10 tests réussis, essais de cette vérification supprimés. Publication de la nouvelle présentation nécessaire.

@@ -13,7 +13,7 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   if(!staff) throw new Error('Accès réservé aux responsables.');
   const [ts,rs]=await Promise.all([
     context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif').order('nom'),
-    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien').eq('archive',false).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
+    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
   ]);
   if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
   return {techniciens:ts.data??[],rdvs:rs.data??[]};
