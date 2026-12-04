@@ -16,8 +16,8 @@ export function referenceDossier(d: { numero_dossier?: string | null; notes?: st
 export function dossierImportProtege(d: DossierImport) {
   return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
 }
-export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string, nouveau = false) {
-  if (nouveau) return { dossier: null, ambigu: false };
+export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string, nouveau = false, dossierChoisi?: string | null) {
+  if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[] };
   const ref = referenceDossier(ligne);
   const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && !dossierImportProtege(d));
   const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref) : [];
@@ -25,7 +25,8 @@ export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImpor
     const autreRef = referenceDossier(d);
     return ref === autreRef && (!d.type || d.type === ligne.type) && estDoublon(ligne, d);
   });
-  return { dossier: matches.length === 1 ? matches[0] ?? null : null, ambigu: matches.length > 1 };
+  const choisi = dossierChoisi ? matches.find((d) => d.id === dossierChoisi) : null;
+  return { dossier: choisi ?? (matches.length === 1 ? matches[0] ?? null : null), ambigu: matches.length > 1 && !choisi, correspondances: matches };
 }
 
 /** Seules les valeurs effectivement présentes sont modifiées ; preuves et facturation restent intactes. */

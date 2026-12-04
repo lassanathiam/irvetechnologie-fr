@@ -15,7 +15,7 @@ import { estDoublon } from "@/lib/doublons-import";
 import { rapprochementPlanning, referenceDossier, type DossierImport } from "@/lib/import-planning";
 import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
-type Ligne = RdvExtrait & { garder: boolean; nouveau?: boolean; doublon?: string | null };
+type Ligne = RdvExtrait & { garder: boolean; nouveau?: boolean; dossierChoisi?: string | null; doublon?: string | null };
 
 export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }: {
   partenaires: string[];
@@ -52,10 +52,15 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     }
   };
 
-  const onFile = async (f: File) => {
+  const onFiles = async (files: File[]) => {
+    if (!files.length) return;
     setErreur(null);
-    setBusy(`Lecture de « ${f.name} »…`);
+    const extraites: RdvExtrait[] = [];
+    const echecs: string[] = [];
     try {
+      for (const [i, f] of files.entries()) {
+        setBusy(`Lecture ${i + 1}/${files.length} · ${f.name}…`);
+        try {
       let res: RdvExtrait[];
       const nom = f.name.toLowerCase();
       if (avecIA && (f.type.startsWith("image/") || f.type === "application/pdf" || nom.endsWith(".pdf"))) {
@@ -64,12 +69,17 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
         res = await analyserIA({ data: { data_url: data_url.replace(/^data:image\/jpg;/, "data:image/jpeg;"), filename: f.name } });
       } else {
         const texteLu = await texteFichierSansIA(f);
-        if (!texteLu.trim()) throw new Error("Aucun texte lisible : activez la lecture IA, collez le texte ou ajoutez une intervention à compléter.");
+        if (!texteLu.trim()) throw new Error("Aucun texte lisible. Collez le texte ou ajoutez une intervention à compléter ; la lecture IA reste facultative.");
         res = avecIA ? await analyserIA({ data: { texte: texteLu.slice(0, 190_000) } }) : lireRdvSansIA(texteLu.slice(0, 190_000));
       }
-      ajouter(res);
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "Analyse impossible.");
+          extraites.push(...res);
+        } catch (e) {
+          echecs.push(`${f.name} : ${e instanceof Error ? e.message : "Lecture impossible."}`);
+        }
+      }
+      ajouter(extraites);
+      if (extraites.length) toast.success(`${extraites.length} intervention(s) lue(s) dans ${files.length} fichier(s).`);
+      if (echecs.length) setErreur(echecs.join("\n"));
     } finally {
       setBusy(null);
     }
@@ -107,8 +117,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
   const valider = async () => {
     const choisies = lignes.filter((l) => l.garder);
     const donneur = donneurOrdreImport(partenaire);
-    if (choisies.some((l) => rapprochementPlanning(l, existants, donneur, l.nouveau).ambigu)) return setErreur("Plusieurs dossiers correspondent : précisez le numéro de dossier, choisissez une nouvelle intervention ou décochez la ligne.");
-    const incompletes = choisies.filter((l) => !rapprochementPlanning(l, existants, donneur, l.nouveau).dossier && l.adresse.trim().length < 3);
+    if (choisies.some((l) => rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi).ambigu)) return setErreur("Choisissez le dossier à actualiser pour les clients ayant plusieurs chantiers ouverts, ou choisissez une nouvelle intervention.");
+    const incompletes = choisies.filter((l) => !rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi).dossier && l.adresse.trim().length < 3);
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
     setErreur(null);
     let ok = 0;
@@ -119,8 +129,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     for (const [n, l] of choisies.entries()) {
       setBusy(`Enregistrement ${n + 1}/${choisies.length}…`);
       try {
-        const match = rapprochementPlanning(l, existants, donneur, l.nouveau);
-        const resultat = await actualiser({ data: { partenaire: donneur, attendu: match.dossier?.id ?? null, nouveau: l.nouveau ?? false, ligne: l } });
+        const match = rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi);
+        const resultat = await actualiser({ data: { partenaire: donneur, attendu: match.dossier?.id ?? null, nouveau: l.nouveau ?? false, dossier_choisi: l.dossierChoisi ?? null, ligne: l } });
         if (resultat.action === "actualise") {
           modifies++;
           ok++;
@@ -175,17 +185,17 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
           <div>
             <h2 className="text-lg font-bold">Importer des rendez-vous</h2>
             <div className="mt-2 inline-flex rounded-md border border-border p-0.5 text-xs" role="group" aria-label="Mode de lecture">
-              <button type="button" onClick={() => setAvecIA(false)} className={`px-3 py-1.5 rounded ${!avecIA ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground"}`}>Lecture normale · gratuite</button>
-              <button type="button" onClick={() => setAvecIA(true)} className={`px-3 py-1.5 rounded ${avecIA ? "bg-primary text-primary-foreground font-bold" : "text-muted-foreground"}`}>Lecture IA · utilise des crédits</button>
+              <Button type="button" size="sm" variant={!avecIA ? "default" : "ghost"} disabled={!!busy} aria-pressed={!avecIA} onClick={() => setAvecIA(false)}>Lecture normale · gratuite</Button>
+              <Button type="button" size="sm" variant={avecIA ? "default" : "ghost"} disabled={!!busy} aria-pressed={avecIA} onClick={() => setAvecIA(true)}>Lecture IA · utilise des crédits</Button>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">{avecIA ? "L'IA lit toutes les interventions, heures et adresses des photos et PDF de planification." : "Aucun crédit utilisé. Pour une photo de planning avec plusieurs rendez-vous, préférez la lecture IA."}</p>
+            <p className="text-[11px] text-muted-foreground mt-1">{avecIA ? "Lecture IA choisie · utilise des crédits." : "Lecture gratuite · aucun crédit IA utilisé."}</p>
           </div>
           <Button type="button" onClick={onClose} aria-label="Fermer" className="p-1 hover:text-primary"><X className="h-5 w-5" /></Button>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3 mb-4">
           <label className="border-2 border-dashed border-border rounded-lg p-4 flex items-center justify-center gap-2 cursor-pointer hover:border-primary text-sm">
-            <FileUp className="h-5 w-5 text-primary" /> Choisir un fichier (plusieurs possibles)
+            <FileUp className="h-5 w-5 text-primary" /> Choisir les fichiers du planning
             <input
               type="file"
               multiple
@@ -195,7 +205,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
               onChange={async (e) => {
                 const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
-                for (const f of files) await onFile(f);
+                await onFiles(files);
               }}
             />
           </label>
@@ -227,7 +237,11 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
 
 
         {busy && <p className="text-sm text-primary flex items-center gap-2 mb-3"><Loader2 className="h-4 w-4 animate-spin" /> {busy}</p>}
-        {erreur && <p className="text-sm text-destructive mb-3">{erreur}</p>}
+        {erreur && <p role="alert" className="text-sm text-destructive mb-3 whitespace-pre-line">{erreur}</p>}
+        {lignes.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <strong className="text-sm">{lignes.length} intervention(s) · {lignes.filter((l) => l.garder).length} sélectionnée(s)</strong>
+          <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={() => setLignes((rows) => rows.map((l) => ({ ...l, garder: !rows.every((r) => r.garder) })))}>{lignes.every((l) => l.garder) ? "Tout désélectionner" : "Tout sélectionner"}</Button>
+        </div>}
 
         {ecartes.length > 0 && (
           <details className="mb-3 rounded-md border border-border bg-muted/40 p-2 text-xs">
@@ -246,22 +260,29 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
           </details>
         )}
 
-        <div className="space-y-3">
+        <fieldset disabled={!!busy} className="space-y-3 min-w-0">
           {lignes.map((l, i) => {
-            const match = rapprochementPlanning(l, existants, donneurOrdreImport(partenaire), l.nouveau);
+            const match = rapprochementPlanning(l, existants, donneurOrdreImport(partenaire), l.nouveau, l.dossierChoisi);
             return (
             <div key={i} className={`border rounded-lg p-3 ${l.garder ? "border-border" : "border-border opacity-50"}`}>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-semibold flex items-center gap-2">
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <label className="text-sm font-semibold flex flex-wrap items-center gap-2 min-w-0">
                   <input type="checkbox" checked={l.garder} onChange={(e) => maj(i, { garder: e.target.checked })} />
                   Intervention {i + 1}{l.numero_dossier ? ` · ${l.numero_dossier}` : ""}
-                  <span className={`text-[11px] font-bold ${match.ambigu ? "text-destructive" : "text-primary"}`}>{match.ambigu ? "Correspondance ambiguë" : match.dossier ? "Dossier existant · mise à jour" : "Nouveau dossier"}</span>
+                  <span className={`text-[11px] font-bold ${match.ambigu ? "text-destructive" : "text-primary"}`}>{match.ambigu ? `${match.correspondances.length} chantiers ouverts pour ce client · à choisir` : match.dossier ? "Dossier existant · mise à jour" : "Nouveau dossier"}</span>
                 </label>
                 <Button type="button" onClick={() => setLignes((x) => x.filter((_, j) => j !== i))} aria-label="Retirer" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
               </div>
               {match.dossier && <p className="text-xs text-muted-foreground mb-2">Date actuelle : {new Date(match.dossier.date_debut).toLocaleString("fr-FR")} · {match.dossier.statut}</p>}
+              {match.correspondances.length > 1 && <label className="block text-sm mb-2">
+                Dossier à actualiser
+                <select aria-label={`Dossier à actualiser pour ${l.client_nom}`} className={`${champ} mt-1`} value={l.dossierChoisi ?? ""} onChange={(e) => maj(i, { dossierChoisi: e.target.value || null, garder: Boolean(e.target.value), nouveau: false })}>
+                  <option value="">Choisir un chantier existant…</option>
+                  {match.correspondances.map((d) => <option key={d.id} value={d.id}>{new Date(d.date_debut).toLocaleString("fr-FR")} · {d.client_nom} · {d.adresse} · {d.type ?? "Intervention"}</option>)}
+                </select>
+              </label>}
               <label className="flex items-center gap-2 text-sm mb-2">
-                <input type="checkbox" checked={l.nouveau ?? false} disabled={!!busy} onChange={(e) => maj(i, { nouveau: e.target.checked, garder: true })} />
+                <input type="checkbox" checked={l.nouveau ?? false} disabled={!!busy} onChange={(e) => maj(i, { nouveau: e.target.checked, garder: true, dossierChoisi: null })} />
                 Créer une nouvelle intervention — conserver l’ancien chantier
               </label>
               <div className="grid sm:grid-cols-3 gap-2">
@@ -289,7 +310,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
               {!l.date_debut && <p className="text-[11px] text-muted-foreground mt-1">{match.dossier ? "Date absente : date actuelle conservée." : "Date absente : mise à demain 9 h, à confirmer."}</p>}
             </div>
           ); })}
-        </div>
+        </fieldset>
 
         {lignes.length > 0 && (
           <div className="flex justify-end mt-4">

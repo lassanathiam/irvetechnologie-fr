@@ -195,3 +195,7 @@
 - [x] Arrêter le temps à chaque pause et cumuler seulement les périodes travaillées.
 - [x] Remplacer les filtres de type par les opérateurs sans doublons et suggérer les dossiers sans masquer le planning.
 - [x] Vérifier les règles et le parcours connecté sur téléphone.
+
+## Import et portail terrain — 4 décembre 2026
+- [x] Clarifier l’import groupé gratuit : plusieurs clients et feuilles, choix lisible entre dossiers ; 40 tests réussis, lot de deux interventions enregistré et relu connecté, autre dossier intact, essais supprimés.
+- [x] Portail Mission chantier : périmètre préparé à valider avant de modifier les accès ; positions des collègues limitées à la même tournée (réponse confirmée).

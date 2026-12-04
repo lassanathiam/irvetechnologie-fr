@@ -149,27 +149,47 @@ export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait
   const texte = nettoyerTexteLu(brut);
   if (!texte.trim()) return [];
   const lignes = texte.trim().split(/\r?\n/);
-  const enteteIndex = lignes.findIndex((l) => {
+  const estEntete = (l: string) => {
     const cells = l.split(/\t|;/).map((c) => colonnes[norm(c)]);
     return cells.includes("client") && cells.includes("adresse");
-  });
+  };
+  const enteteIndex = lignes.findIndex(estEntete);
   if (enteteIndex >= 0) {
     const entete = lignes[enteteIndex];
     if (!entete) return [];
-    const sep = entete.includes("\t") ? "\t" : ";";
-    const headers = entete.split(sep).map((c) => colonnes[norm(c)]);
-    return lignes.slice(enteteIndex + 1).filter((l) => l.trim()).map((l) => {
+    let sep = entete.includes("\t") ? "\t" : ";";
+    let headers = entete.split(sep).map((c) => colonnes[norm(c)]);
+    return lignes.slice(enteteIndex + 1).filter((l) => l.trim()).flatMap((l) => {
+      // Chaque feuille Excel peut répéter ou réordonner ses colonnes.
+      if (estEntete(l)) {
+        sep = l.includes("\t") ? "\t" : ";";
+        headers = l.split(sep).map((c) => colonnes[norm(c)]);
+        return [];
+      }
       const values = l.split(sep);
+      if (values.length < 2) return [];
       const row: Record<string, string> = {};
       headers.forEach((h, i) => { if (h) row[h] = values[i]?.trim() ?? ""; });
       const source = Object.entries(row).map(([k, v]) => `${k}: ${v}`).join("\n");
       const r = intervention(source, maintenant);
-      return { ...r, client_nom: row.client || "Client à préciser", adresse: row.adresse || "", cp_ville: row.cpville || [row.cp, row.ville].filter(Boolean).join(" ") || null,
+      if (!row.client && !row.adresse) return [];
+      return [{ ...r, client_nom: row.client || "Client à préciser", adresse: row.adresse || "", cp_ville: row.cpville || [row.cp, row.ville].filter(Boolean).join(" ") || null,
         date_debut: dateLocaleImport(`${row.date ?? ""} ${row.heure ?? ""}`, maintenant), reseau_client: row.reseau || r.reseau_client,
-        numero_dossier: row.dossier || null, designation: row.designation || null, notes: row.notes?.trim() || r.notes };
+        numero_dossier: row.dossier || null, designation: row.designation || null, notes: row.notes?.trim() || r.notes }];
     });
   }
   const parClient = texte.trim().split(/\n(?=\s*(?:client(?:_nom)?|nom du client|bénéficiaire)\s*[:=])/i);
+  if (parClient.length > 1) {
+    const premier = parClient[0] ?? "";
+    const preambule = !/^(?:client(?:_nom)?|nom du client|bénéficiaire)\s*[:=]/i.test(premier) && !/\b(?:adresse|rue|avenue|route|chemin)\b/i.test(premier);
+    const commun = preambule ? premier : "";
+    const dossiers = preambule ? parClient.slice(1) : parClient;
+    // Les titres du planning ne sont pas des dossiers ; sa date commune reste utilisable.
+    return dossiers.map((b) => {
+      const rdv = intervention(b, maintenant);
+      return { ...rdv, date_debut: rdv.date_debut ?? dateLocaleImport(`${commun}\n${b}`, maintenant) };
+    });
+  }
   const blocs = parClient.length > 1 ? parClient : texte.trim().split(/\n\s*\n+/);
   const independants = blocs.length > 1 && blocs.every((b) => /\b(?:rue|avenue|route|chemin|adresse)\b/i.test(b));
   if (independants) return blocs.map((b) => intervention(b, maintenant));

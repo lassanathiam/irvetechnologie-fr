@@ -2,6 +2,21 @@ import { describe, expect, it as test } from "bun:test";
 import { dateLocaleImport, lireFicheSansIA, lireRdvSansIA } from "./import-chantier-local";
 
 describe("imports de chantier sans IA", () => {
+  test("un planning avec un titre et deux clients donne deux interventions gratuites", () => {
+    const rows = lireRdvSansIA("Planning ENSIO — 10/12/2026\nClient : Mme Dupont\nAdresse : 12 rue des Lilas\n09h00\nClient : M. Martin\nAdresse : 3 rue du Stade\n14h30", new Date(2026, 11, 4));
+    expect(rows.length).toBe(2);
+    expect(rows[0]?.client_nom).toBe("Mme Dupont");
+    expect(rows[1]?.adresse).toBe("3 rue du Stade");
+    expect(rows[0]?.date_debut).toBe("2026-12-10T09:00");
+    expect(rows[1]?.date_debut).toBe("2026-12-10T14:30");
+  });
+  test("plusieurs feuilles de planning sont toutes lues sans importer leurs titres", () => {
+    const rows = lireRdvSansIA("Client\tAdresse\tDate\tHeure\nDupont\t12 rue A\t10/12/2026\t09:00\n\nAdresse\tHeure\tClient\tDate\n3 rue B\t14:00\tMartin\t11/12/2026");
+    expect(rows.length).toBe(2);
+    expect(rows[1]?.client_nom).toBe("Martin");
+    expect(rows[1]?.adresse).toBe("3 rue B");
+    expect(rows[1]?.date_debut).toBe("2026-12-11T14:00");
+  });
   test("texte copié : coordonnées et créneau sans inventer les champs absents", () => {
     const rows = lireRdvSansIA("Client : Mme Dupont\nAdresse : 12 rue des Lilas\n44100 Nantes\n27/10/2026 entre 14h et 16h\nTéléphone : 06 12 34 56 78\nRéseau : BUMP", new Date(2026, 9, 24));
     expect(rows[0]?.client_nom).toEqual("Mme Dupont");

@@ -25,6 +25,17 @@ describe("Mise à jour du planning importé", () => {
   it("ne choisit jamais automatiquement entre deux dossiers correspondants", () => {
     expect(rapprochementPlanning(ligne, [dossier, { ...dossier, id: "autre" }], "ENSIO").ambigu).toBe(true);
   });
+  it("permet de choisir explicitement un dossier parmi les correspondances", () => {
+    const result = rapprochementPlanning(ligne, [dossier, { ...dossier, id: "autre" }], "ENSIO", false, "autre");
+    expect(result.dossier?.id).toBe("autre");
+    expect(result.ambigu).toBe(false);
+    expect(result.correspondances.map((d) => d.id)).toEqual(["existant", "autre"]);
+  });
+  it("refuse un choix extérieur aux correspondances et protège les dossiers terminés", () => {
+    const result = rapprochementPlanning(ligne, [dossier, { ...dossier, id: "termine", statut: "termine" }], "ENSIO", false, "termine");
+    expect(result.dossier?.id).toBe("existant");
+    expect(result.correspondances.some((d) => d.id === "termine")).toBe(false);
+  });
   it("retrouve un dossier ouvert sans référence des deux côtés", () => {
     expect(rapprochementPlanning({ ...ligne, numero_dossier: null }, [{ ...dossier, notes: null }], "ENSIO").dossier?.id).toBe("existant");
   });

@@ -11,6 +11,7 @@ export const actualiserPlanningImport = createServerFn({ method: "POST" })
     partenaire: z.string().trim().min(1).max(160),
     attendu: z.string().uuid().nullable(),
     nouveau: z.boolean().default(false),
+    dossier_choisi: z.string().uuid().nullable().default(null),
     ligne: z.object({
       client_nom: z.string().trim().min(1).max(160), adresse: z.string().trim().max(300),
       client_telephone: texte(40), client_email: texte(255), cp_ville: texte(160),
@@ -23,8 +24,9 @@ export const actualiserPlanningImport = createServerFn({ method: "POST" })
     if (data.nouveau) return { action: "nouveau" as const };
     const { data: existants, error } = await context.supabase.from("rendezvous").select("*").limit(5000);
     if (error) throw new Error(error.message);
-    const match = rapprochementPlanning(data.ligne, existants ?? [], data.partenaire);
-    if (match.ambigu) throw new Error("Plusieurs dossiers correspondent : précisez le numéro de dossier avant de valider.");
+    const match = rapprochementPlanning(data.ligne, existants ?? [], data.partenaire, false, data.dossier_choisi);
+    if (data.dossier_choisi && !match.correspondances.some((d) => d.id === data.dossier_choisi)) throw new Error("Le dossier choisi ne correspond plus à cette intervention. Relisez la liste avant de valider.");
+    if (match.ambigu) throw new Error("Plusieurs dossiers de ce client sont ouverts : choisissez celui à actualiser ou créez une nouvelle intervention.");
     if ((match.dossier?.id ?? null) !== data.attendu) throw new Error("Le rapprochement a changé. Relisez le planning avant de valider.");
     if (!match.dossier) return { action: "nouveau" as const };
     const { data: avant, error: lecture } = await context.supabase.from("rendezvous").select("*").eq("id", match.dossier.id).single();
