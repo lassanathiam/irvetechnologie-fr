@@ -6,26 +6,31 @@ import type { Database } from "@/integrations/supabase/types";
 export type DossierImport = ChantierComparable & {
   id: string; notes?: string | null; partenaire?: string | null;
   statut?: string | null; date_debut: string; type?: string;
-  termine_at?: string | null; probleme?: boolean | null; statut_facturation?: string | null;
+  termine_at?: string | null; probleme?: boolean | null; statut_facturation?: string | null; archive?: boolean | null;
 };
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 export const typePlanningImport = (value?: string) => (["installation", "maintenance", "sav", "visite", "controle"] as const).find((t) => t === value);
 export function referenceDossier(d: { numero_dossier?: string | null; notes?: string | null }) {
   return norm(d.numero_dossier || d.notes?.match(/(?:n[°o]?\s*)?(?:dossier|ticket|affaire)\s*[:#-]?\s*([^\n]+)/i)?.[1]);
 }
-export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string) {
+export function dossierImportProtege(d: DossierImport) {
+  return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
+}
+export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string, nouveau = false) {
+  if (nouveau) return { dossier: null, ambigu: false };
   const ref = referenceDossier(ligne);
-  const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire));
+  const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && !dossierImportProtege(d));
   const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref) : [];
   const matches = parRef.length ? parRef : candidats.filter((d) => {
     const autreRef = referenceDossier(d);
-    return !(ref && autreRef && ref !== autreRef) && estDoublon(ligne, d);
+    return ref === autreRef && (!d.type || d.type === ligne.type) && estDoublon(ligne, d);
   });
   return { dossier: matches.length === 1 ? matches[0] ?? null : null, ambigu: matches.length > 1 };
 }
 
 /** Seules les valeurs effectivement présentes sont modifiées ; preuves et facturation restent intactes. */
 export function patchImportPlanning(avant: DossierImport, ligne: RdvExtrait) {
+  if (dossierImportProtege(avant)) throw new Error("Ce chantier est clôturé : créez une nouvelle intervention pour conserver son historique.");
   const patch: Pick<Database["public"]["Tables"]["rendezvous"]["Update"],
     "client_nom" | "client_telephone" | "client_email" | "adresse" | "cp_ville" | "reseau_client" | "designation" | "creneau_fin" | "type" | "date_debut" | "date_a_confirmer" | "statut" | "probleme" | "demarre_at" | "termine_at" | "archive" | "notes" | "lat" | "lng" | "distance_km" | "duree_trajet_min"> = {};
   for (const cle of ["client_nom", "client_telephone", "client_email", "adresse", "cp_ville", "reseau_client", "designation", "creneau_fin"] as const) {
