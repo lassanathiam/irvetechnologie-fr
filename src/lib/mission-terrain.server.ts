@@ -50,7 +50,7 @@ export async function pvMission(data: {token:string;session:string;id:string}) {
 export async function positionsCollegues(data:{token:string;session:string;tournee_id:string}) {
   const {tech,db}=await accesMission(data);
   const {data:membre}=await db.from('mission_tournee_membres').select('technicien_id').eq('tournee_id',data.tournee_id).eq('technicien_id',tech.id).maybeSingle();
-  const {data:mission}=await db.from('rendezvous').select('id').eq('tournee_id',data.tournee_id).eq('mission_technicien_id',tech.id).eq('archive',false).not('statut','in','(termine,realise,annule)').limit(1);
+  const {data:mission}=await db.from('rendezvous').select('id').eq('tournee_id',data.tournee_id).eq('mission_technicien_id',tech.id).eq('archive',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').limit(1);
   if(!membre || !mission?.length) throw new Error('Vous ne participez pas à cette tournée active.');
   const {data:membres}=await db.from('mission_tournee_membres').select('technicien_id').eq('tournee_id',data.tournee_id);
   const ids=(membres??[]).map(m=>m.technicien_id).filter(id=>id!==tech.id);
