@@ -1263,111 +1263,19 @@ function PlanningPage() {
       )}
       <BandeauDoublons type="chantier" className="mx-auto mb-3 w-full max-w-full" />
       <section id="mission-terrain" className="mx-auto mb-6 w-full min-w-0 max-w-full scroll-mt-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="flex items-center gap-2 text-xl font-bold"><Smartphone className="h-5 w-5 text-primary" /> Mission terrain</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" className="h-auto min-h-10" onClick={() => { setPlanningComplet(true); setOpen(true); }}>
-              <Plus className="h-4 w-4" /> Planifier
-            </Button>
-            <Button variant="outline" size="sm" className="h-auto min-h-10" onClick={() => setImportOpen(true)}>
-              <FileUp className="h-4 w-4" /> Importer
-            </Button>
-            <Button variant="outline" size="sm" className="h-auto min-h-10 whitespace-normal" onClick={() => planningComplet ? revenirMission() : ouvrirPlanning()} aria-expanded={planningComplet} aria-controls="planning-complet">
-              {planningComplet ? <Smartphone /> : <CalendarClock />}
-              {planningComplet ? "Revenir à Mission terrain" : "Voir tout le planning"}
-            </Button>
-          </div>
-        </div>
-
-        <div className="sticky top-0 z-20 mx-auto mb-3 max-w-3xl rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={rechercheMission}
-                onChange={(e) => setRechercheMission(e.target.value)}
-                placeholder="Nom, opérateur, ville, dossier…"
-                aria-label="Rechercher un chantier"
-                className="h-11 pl-9 pr-9"
-              />
-              {rechercheMission && (
-                <button
-                  type="button"
-                  onClick={() => setRechercheMission("")}
-                  aria-label="Effacer la recherche"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground hover:text-foreground"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-            <span className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-2 text-xs font-bold text-primary">
-              {qMission ? suggestionsMission.length : listeOnglet.length} dossier{(qMission ? suggestionsMission.length : listeOnglet.length) > 1 ? "s" : ""}
-            </span>
-          </div>
-          {qMission && (
-            <div className="mt-2 max-h-64 overflow-y-auto border-t border-border" aria-label="Suggestions de chantiers">
-              <p className="py-2 text-xs text-muted-foreground">{suggestionsMission.length} résultat{suggestionsMission.length > 1 ? "s" : ""}</p>
-              {suggestionsMission.map((r) => (
-                <Button key={r.id} variant="ghost" className="h-auto min-h-12 w-full justify-start whitespace-normal border-b border-border py-2 text-left" onClick={() => { choisirMission(r.id); setRechercheMission(""); }}>
-                  <span className="min-w-0"><span className="block font-bold">{r.client_nom}</span><span className="block text-xs text-muted-foreground">{operateurTerrain(r.reseau_client)} · {r.cp_ville} · {styleStatut(r.statut).label}</span></span>
-                </Button>
-              ))}
-              {!suggestionsMission.length && <p className="py-2 text-sm text-muted-foreground">Aucun chantier trouvé.</p>}
-            </div>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Filtrer par opérateur">
-            {["tous", ...OPERATEURS_TERRAIN].map((v) => (
-              <Button key={v} size="sm" variant={filtreOperateurMission === v ? "default" : "outline"} className="h-8 px-2 text-xs" aria-pressed={filtreOperateurMission === v} onClick={() => setFiltreOperateurMission(v)}>
-                {v === "tous" ? "Tous opérateurs" : v}
-              </Button>
-            ))}
-          </div>
-          <div role="tablist" className="mt-2 grid grid-cols-3 gap-2">
-            {ongletsMission.map((o) => {
-              const on = ongletMission === o.v;
-              const alerte = o.v === "bloques" && o.liste.length > 0;
-              return (
-                <button
-                  key={o.v}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => { setOngletMission(o.v); setRechercheMission(""); }}
-                  className={`min-h-12 break-words rounded-lg border px-1 py-1.5 text-xs font-bold transition ${
-                    on
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : alerte
-                        ? "border-amber-500/60 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
-                        : "border-border bg-muted/30"
-                  }`}
-                >
-                  {o.label} ({o.liste.filter(correspondOperateurMission).length})
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {(
-          <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-muted-foreground">Je suis :</span>
+          <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm">
+            <span className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <Users className="h-4 w-4 shrink-0 text-primary" /> Je suis :
+            </span>
             {TECHNICIENS.map((t) => (
-              <Button key={t.id} size="sm" variant={moiId === t.id ? "default" : "outline"} onClick={() => choisirMoi(t.id)}>
+              <Button key={t.id} size="sm" className="h-10 px-4 text-base font-bold" variant={moiId === t.id ? "default" : "outline"} aria-pressed={moiId === t.id} onClick={() => choisirMoi(t.id)}>
                 {t.nom.split(" ")[0]}
               </Button>
             ))}
-            <Button size="sm" variant={!moi ? "default" : "outline"} onClick={() => choisirMoi(null)}>Tous</Button>
+            <Button size="sm" className="h-10" variant={!moi ? "default" : "outline"} aria-pressed={!moi} onClick={() => choisirMoi(null)}>Tous</Button>
           </div>
         )}
-
-        {triphasesAPreparer.length > 0 && <div className="mx-auto mb-4 max-w-3xl border-l-4 border-neon-yellow bg-card p-4" aria-label="Chantiers triphasés à préparer">
-          <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-5 w-5 shrink-0 text-neon-yellow" />{triphasesAPreparer.length} chantier{triphasesAPreparer.length > 1 ? "s" : ""} triphasé{triphasesAPreparer.length > 1 ? "s" : ""} à préparer</p>
-          <p className="mt-1 text-sm text-muted-foreground">Vérifiez le matériel triphasé avant le déplacement.</p>
-          <ul className="mt-2 grid gap-2">{triphasesAPreparer.map((r) => <li key={r.id}><Button variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" onClick={() => choisirMission(r.id)}><span className="min-w-0 break-words">{r.client_nom} · {new Date(r.date_debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}{r.technicien ? ` · ${r.technicien.split(" ")[0]}` : ""}</span></Button></li>)}</ul>
-        </div>}
 
         {(
           missionTerrain ? (
@@ -1587,6 +1495,99 @@ function PlanningPage() {
           ) : <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center"><CalendarClock className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-bold">Aucun chantier à venir</p><p className="mt-1 text-sm text-muted-foreground">Consultez « Voir tout le planning » pour les autres rendez-vous.</p></div>
         )}
 
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-xl font-bold"><Smartphone className="h-5 w-5 text-primary" /> Mission terrain</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" className="h-auto min-h-10" onClick={() => { setPlanningComplet(true); setOpen(true); }}>
+              <Plus className="h-4 w-4" /> Planifier
+            </Button>
+            <Button variant="outline" size="sm" className="h-auto min-h-10" onClick={() => setImportOpen(true)}>
+              <FileUp className="h-4 w-4" /> Importer
+            </Button>
+            <Button variant="outline" size="sm" className="h-auto min-h-10 whitespace-normal" onClick={() => planningComplet ? revenirMission() : ouvrirPlanning()} aria-expanded={planningComplet} aria-controls="planning-complet">
+              {planningComplet ? <Smartphone /> : <CalendarClock />}
+              {planningComplet ? "Revenir à Mission terrain" : "Voir tout le planning"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="sticky top-0 z-20 mx-auto mb-3 max-w-3xl rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={rechercheMission}
+                onChange={(e) => setRechercheMission(e.target.value)}
+                placeholder="Nom, opérateur, ville, dossier…"
+                aria-label="Rechercher un chantier"
+                className="h-11 pl-9 pr-9"
+              />
+              {rechercheMission && (
+                <button
+                  type="button"
+                  onClick={() => setRechercheMission("")}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground hover:text-foreground"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            <span className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-2 text-xs font-bold text-primary">
+              {qMission ? suggestionsMission.length : listeOnglet.length} dossier{(qMission ? suggestionsMission.length : listeOnglet.length) > 1 ? "s" : ""}
+            </span>
+          </div>
+          {qMission && (
+            <div className="mt-2 max-h-64 overflow-y-auto border-t border-border" aria-label="Suggestions de chantiers">
+              <p className="py-2 text-xs text-muted-foreground">{suggestionsMission.length} résultat{suggestionsMission.length > 1 ? "s" : ""}</p>
+              {suggestionsMission.map((r) => (
+                <Button key={r.id} variant="ghost" className="h-auto min-h-12 w-full justify-start whitespace-normal border-b border-border py-2 text-left" onClick={() => { choisirMission(r.id); setRechercheMission(""); }}>
+                  <span className="min-w-0"><span className="block font-bold">{r.client_nom}</span><span className="block text-xs text-muted-foreground">{operateurTerrain(r.reseau_client)} · {r.cp_ville} · {styleStatut(r.statut).label}</span></span>
+                </Button>
+              ))}
+              {!suggestionsMission.length && <p className="py-2 text-sm text-muted-foreground">Aucun chantier trouvé.</p>}
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Filtrer par opérateur">
+            {["tous", ...OPERATEURS_TERRAIN].map((v) => (
+              <Button key={v} size="sm" variant={filtreOperateurMission === v ? "default" : "outline"} className="h-8 px-2 text-xs" aria-pressed={filtreOperateurMission === v} onClick={() => setFiltreOperateurMission(v)}>
+                {v === "tous" ? "Tous opérateurs" : v}
+              </Button>
+            ))}
+          </div>
+          <div role="tablist" className="mt-2 grid grid-cols-3 gap-2">
+            {ongletsMission.map((o) => {
+              const on = ongletMission === o.v;
+              const alerte = o.v === "bloques" && o.liste.length > 0;
+              return (
+                <button
+                  key={o.v}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => { setOngletMission(o.v); setRechercheMission(""); }}
+                  className={`min-h-12 break-words rounded-lg border px-1 py-1.5 text-xs font-bold transition ${
+                    on
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : alerte
+                        ? "border-amber-500/60 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                        : "border-border bg-muted/30"
+                  }`}
+                >
+                  {o.label} ({o.liste.filter(correspondOperateurMission).length})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {triphasesAPreparer.length > 0 && <div className="mx-auto mb-4 max-w-3xl border-l-4 border-neon-yellow bg-card p-4" aria-label="Chantiers triphasés à préparer">
+          <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-5 w-5 shrink-0 text-neon-yellow" />{triphasesAPreparer.length} chantier{triphasesAPreparer.length > 1 ? "s" : ""} triphasé{triphasesAPreparer.length > 1 ? "s" : ""} à préparer</p>
+          <p className="mt-1 text-sm text-muted-foreground">Vérifiez le matériel triphasé avant le déplacement.</p>
+          <ul className="mt-2 grid gap-2">{triphasesAPreparer.map((r) => <li key={r.id}><Button variant="outline" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" onClick={() => choisirMission(r.id)}><span className="min-w-0 break-words">{r.client_nom} · {new Date(r.date_debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}{r.technicien ? ` · ${r.technicien.split(" ")[0]}` : ""}</span></Button></li>)}</ul>
+        </div>}
 
         {(
           <div className="mx-auto mt-3 max-w-3xl rounded-xl border border-border bg-card p-4">
