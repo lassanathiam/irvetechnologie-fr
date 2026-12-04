@@ -24,6 +24,31 @@ export type MapMarker = {
   triphase?: boolean | null;
 };
 
+export type MapTechnicien = {
+  id: string;
+  nom: string;
+  base_adresse?: string | null;
+  base_lat?: number | null;
+  base_lng?: number | null;
+};
+
+/** Icône SVG d'un technicien avec casque de chantier jaune et gilet haute visibilité. */
+function technicienIconHtml(nom: string) {
+  const court = escapeHtml(nom.trim().split(/\s+/)[0] || nom);
+  return `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);pointer-events:auto;">
+    <span style="display:grid;place-items:center;width:36px;height:36px;border-radius:9999px;background:#0f172a;border:2.5px solid #facc15;box-shadow:0 3px 10px rgba(15,23,42,.45);">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M6 10a6 6 0 0 1 12 0v1H6v-1Z" fill="#facc15"/>
+        <rect x="4.5" y="10" width="15" height="2" rx="1" fill="#eab308"/>
+        <circle cx="12" cy="12.5" r="2.6" fill="#fed7aa"/>
+        <path d="M6.5 21v-2.2c0-2.1 2.2-3.6 5.5-3.6s5.5 1.5 5.5 3.6V21h-11Z" fill="#a3e635"/>
+        <path d="M9.5 15.4V21M14.5 15.4V21M7 18.5h10" stroke="#ffffff" stroke-width="1.4"/>
+      </svg>
+    </span>
+    <span style="margin-top:2px;padding:1px 6px;border-radius:999px;background:#0f172a;color:#fff;border:1.5px solid #facc15;font:800 10px/1.2 system-ui;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.35);">${court}</span>
+  </div>`;
+}
+
 /** Bases de départ : une par intervenant (domicile de chacun). */
 const BASES = TECHNICIENS.map((t) => ({
   lat: t.lat,
@@ -68,10 +93,16 @@ export function InterventionsMap({
   visible = true,
   bases: basesProp,
   onAssign,
+  techniciens,
+  onAssignTechnicien,
   positionLive,
 }: {
   /** Affecter un intervenant depuis la bulle du repère (null = retirer). */
   onAssign?: (id: string, technicien: string | null) => void;
+  /** Techniciens actifs (base de départ enregistrée + affectation depuis la carte). */
+  techniciens?: MapTechnicien[];
+  /** Affecter un chantier à un technicien du portail depuis la bulle de la carte. */
+  onAssignTechnicien?: (rdvId: string, technicienId: string | null, technicienNom: string | null) => void;
   /** Remplace les bases affichées (ex. base du sous-traitant). */
   bases?: { lat: number; lng: number; label: string }[];
   /** Position GPS en temps réel du technicien. */
@@ -152,6 +183,10 @@ export function InterventionsMap({
 
   const assignRef = useRef(onAssign);
   assignRef.current = onAssign;
+  const assignTechRef = useRef(onAssignTechnicien);
+  assignTechRef.current = onAssignTechnicien;
+  const techniciensRef = useRef(techniciens);
+  techniciensRef.current = techniciens;
   const basesRef = useRef(basesProp);
   basesRef.current = basesProp;
   useEffect(() => {
@@ -260,18 +295,37 @@ export function InterventionsMap({
     layer.current.clearLayers();
     byId.current = {};
 
-    (basesRef.current ?? BASES).forEach((b) => {
+    const basesTech = (techniciensRef.current ?? [])
+      .filter((t) => t.base_lat != null && t.base_lng != null && Number.isFinite(Number(t.base_lat)) && Number.isFinite(Number(t.base_lng)))
+      .map((t) => ({
+        lat: Number(t.base_lat),
+        lng: Number(t.base_lng),
+        nom: t.nom,
+        label: t.base_adresse ? `${t.nom} · Départ : ${t.base_adresse}` : `${t.nom} · Point de départ`,
+      }));
+
+    const basesAffichees = basesTech.length > 0
+      ? basesTech
+      : (basesRef.current ?? BASES).map((b) => ({
+          lat: b.lat,
+          lng: b.lng,
+          nom: b.label.split("·")[0]?.trim() || b.label,
+          label: `Départ · ${b.label}`,
+        }));
+
+    basesAffichees.forEach((b) => {
       leaflet
         .marker([b.lat, b.lng], {
+          zIndexOffset: 900,
           icon: leaflet.divIcon({
             className: "",
-            iconSize: [18, 18],
-            iconAnchor: [9, 9],
-            html: `<span style="display:block;width:18px;height:18px;border-radius:4px;background:#0f172a;border:3px solid #fff;box-shadow:0 0 0 3px #0f172a33"></span>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            html: technicienIconHtml(b.nom),
           }),
         })
         .addTo(layer.current)
-        .bindTooltip(`Base · ${escapeHtml(b.label)}`, { direction: "top" });
+        .bindTooltip(escapeHtml(b.label), { direction: "top", offset: [0, -34] });
     });
 
     if (positionLive) {
@@ -349,7 +403,46 @@ export function InterventionsMap({
             aide.textContent = rang ? `Coché n°${rang} — cliquez pour retirer` : "Cliquez pour cocher ce chantier";
             contenu.append(aide);
           }
-          if (assignRef.current && !selectionMode) {
+          const listeTechs = techniciensRef.current ?? [];
+          if (assignTechRef.current && listeTechs.length > 0 && !selectionMode) {
+            const affectation = document.createElement("div");
+            affectation.className = "rdv-map-assignment";
+            const libelle = document.createElement("strong");
+            libelle.textContent = `Technicien : ${m.technicien || "non affecté"}`;
+            affectation.append(libelle);
+            const actions = document.createElement("div");
+            actions.className = "rdv-map-assignment-actions";
+            for (const t of listeTechs) {
+              const bouton = document.createElement("button");
+              bouton.type = "button";
+              const actif = (m.technicien ?? "").trim().toLowerCase() === t.nom.trim().toLowerCase();
+              bouton.className = actif ? "is-active" : "";
+              bouton.textContent = t.nom.split(/\s+/)[0] ?? t.nom;
+              bouton.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!window.confirm(`Affecter ce chantier (${m.label}) à ${t.nom} ?`)) return;
+                assignTechRef.current?.(m.id, t.id, t.nom);
+                mk.closePopup();
+              });
+              actions.append(bouton);
+            }
+            if (m.technicien) {
+              const retirer = document.createElement("button");
+              retirer.type = "button";
+              retirer.textContent = "Retirer";
+              retirer.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!window.confirm(`Retirer l’affectation de ${m.label} ?`)) return;
+                assignTechRef.current?.(m.id, null, null);
+                mk.closePopup();
+              });
+              actions.append(retirer);
+            }
+            affectation.append(actions);
+            contenu.append(affectation);
+          } else if (assignRef.current && !selectionMode) {
             const affectation = document.createElement("div");
             affectation.className = "rdv-map-assignment";
             const libelle = document.createElement("strong");
@@ -462,7 +555,7 @@ export function InterventionsMap({
   useEffect(() => {
     drawMarkers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [markers, selectedIds, selectionMode]);
+   }, [markers, selectedIds, selectionMode, basesProp, techniciens]);
 
   useEffect(() => {
     const mk = activeId ? byId.current[activeId] : null;

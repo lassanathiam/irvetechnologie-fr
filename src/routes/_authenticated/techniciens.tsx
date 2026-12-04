@@ -56,7 +56,7 @@ function TechniciensPage() {
       toast.success('Affectations enregistrées.');
     });
   }
-  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} scrollWheelZoom={carteGrande} />;
+  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
 
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>

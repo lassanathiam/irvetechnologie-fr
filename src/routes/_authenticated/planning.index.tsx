@@ -98,6 +98,7 @@ import {
 } from "@/lib/partenaires.functions";
 import { ProShell } from "@/components/ProShell";
 import { COULEUR_PROBLEME, InterventionsMap, STATUT_COLORS, type MapMarker } from "@/components/InterventionsMap";
+import { affecterMission, basesTechniciens } from "@/lib/mission-terrain.functions";
 import {
   itineraireEnchaine,
   itineraireDepuisBase,
@@ -575,6 +576,24 @@ function PlanningPage() {
       // Sélectionne le chantier pour redessiner le trajet depuis le domicile du nouvel intervenant.
       setActive(p.id);
       toast.success(p.technicien ? `Chantier affecté à ${p.technicien}` : "Affectation retirée");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Affectation impossible."),
+  });
+  const basesTechFn = useServerFn(basesTechniciens);
+  const { data: techsTerrain = [] } = useQuery({
+    queryKey: ["bases-techniciens"],
+    queryFn: () => basesTechFn(),
+    staleTime: 60_000,
+  });
+  const affecterMissionFn = useServerFn(affecterMission);
+  const affecterDepuisCarte = useMutation({
+    mutationFn: (p: { id: string; technicien_id: string | null; nom: string | null }) =>
+      affecterMissionFn({ data: { id: p.id, technicien_id: p.technicien_id, tournee_id: null, ordre: 1 } }),
+    onSuccess: (_r, p) => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["gestion-techniciens"] });
+      setActive(p.id);
+      toast.success(p.nom ? `Chantier affecté à ${p.nom}` : "Affectation retirée");
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Affectation impossible."),
   });
@@ -2427,6 +2446,8 @@ function PlanningPage() {
               selectedIds={selection}
               onToggleSelect={basculerSelection}
               onAssign={(id, tech) => affecter.mutate({ id, technicien: tech })}
+              techniciens={techsTerrain}
+              onAssignTechnicien={(id, technicien_id, nom) => affecterDepuisCarte.mutate({ id, technicien_id, nom })}
               positionLive={positionLive}
               routeCoords={
                 modeSelection
@@ -4477,6 +4498,8 @@ function PlanningPage() {
               selectedIds={selection}
               onToggleSelect={basculerSelection}
               onAssign={(id, tech) => affecter.mutate({ id, technicien: tech })}
+              techniciens={techsTerrain}
+              onAssignTechnicien={(id, technicien_id, nom) => affecterDepuisCarte.mutate({ id, technicien_id, nom })}
               positionLive={positionLive}
               routeCoords={modeSelection ? (itineraireGroupe.data?.arrivee.coords ?? null) : (trajetChoisi?.coords ?? null)}
               routeEstime={modeSelection ? (itineraireGroupe.data?.arrivee.indisponible ?? false) : (itineraire.data?.estime ?? false)}

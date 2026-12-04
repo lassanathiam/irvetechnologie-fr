@@ -13,11 +13,18 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   const {data:staff}=await context.supabase.rpc('is_staff');
   if(!staff) throw new Error('Accès réservé aux responsables.');
   const [ts,rs]=await Promise.all([
-    context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif').order('nom'),
+    context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif,base_adresse,base_lat,base_lng').order('nom'),
     context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
   ]);
   if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
   return {techniciens:ts.data??[],rdvs:rs.data??[]};
+});
+export const basesTechniciens = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) return [];
+  const {data,error}=await context.supabase.from('mission_techniciens').select('id,nom,base_adresse,base_lat,base_lng').eq('actif',true).order('nom');
+  if(error) return [];
+  return data??[];
 });
 export const inviterTechnicien = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({nom:z.string().trim().min(2).max(160),telephone:z.string().trim().max(40).nullable()}).parse(raw)).handler(async({data,context})=>{
   const {data:staff}=await context.supabase.rpc('is_staff');
