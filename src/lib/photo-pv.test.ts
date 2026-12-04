@@ -16,7 +16,7 @@ describe("Photo PV facultative", () => {
   }
   it("ne bloque pas NCO non plus", () => expect(photoPvObligatoire("NCO", "AMARA")).toEqual(false));
   it("exclut BUMP / Kizéo", () => expect(photoPvObligatoire("ENSIO", "BUMP")).toEqual(false));
-  it("exclut DKV / Docusign", () => expect(photoPvObligatoire("ENSIO", "DKV")).toEqual(false));
+  it("garde la photo du PV ENSIO facultative pour DKV", () => expect(photoPvObligatoire("ENSIO", "DKV")).toEqual(false));
   it("n'impose rien aux autres donneurs d'ordre", () => expect(photoPvObligatoire("50FIVE", "50FIVE")).toEqual(false));
   it("n'invente pas un PV sans réseau renseigné", () => expect(photoPvObligatoire("ENSIO", null)).toEqual(false));
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { pvPourReseau } from "./rapport-modeles";
+import { pvPourReseau, modelePourReseau } from "./rapport-modeles";
 
 describe("PV selon le client du chantier", () => {
   it("50FIVE → PV 50FIVE", () => expect(pvPourReseau("50FIVE")).toEqual({ kind: "pv", cle: "50FIVE" }));
@@ -7,7 +7,15 @@ describe("PV selon le client du chantier", () => {
   it("CAP'BORNES → PV ENSIO", () => expect(pvPourReseau("CAP BORNES")).toEqual({ kind: "pv", cle: "ENSIO" }));
   it("AMARA → PV ENSIO", () => expect(pvPourReseau("AMARA")).toEqual({ kind: "pv", cle: "ENSIO" }));
   it("BUMP → Kizéo", () => expect(pvPourReseau("BUMP")).toEqual({ kind: "crm", outil: "Kizéo" }));
-  it("DKV → Docusign", () => expect(pvPourReseau("DKV")).toEqual({ kind: "crm", outil: "Docusign" }));
+  it("DKV → PV ENSIO", () => expect(pvPourReseau("DKV")).toEqual({ kind: "pv", cle: "ENSIO" }));
+  it("DKV sélectionne le modèle ENSIO actif", () => {
+    const modeles = [
+      { id: "inactif", actif: false, reseaux: ["ENSIO"] },
+      { id: "50five", actif: true, reseaux: ["50FIVE"] },
+      { id: "ensio", actif: true, reseaux: ["ENSIO"] },
+    ];
+    expect(modelePourReseau(modeles, "DKV Mobility")?.id).toEqual("ensio");
+  });
 });
 
 import { valeursConformite } from "./rapport-modeles";
