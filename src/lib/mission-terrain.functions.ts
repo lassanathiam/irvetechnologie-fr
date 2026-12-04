@@ -6,6 +6,7 @@ import { verifierPhotoPv } from './photo-pv';
 import { RETOUR_CATEGORIES_LABELS } from './planning.functions';
 import type { Json } from '@/integrations/supabase/types';
 import { baseMission } from './base-mission';
+import { saisieDossierMission } from './mission-dossier';
 const acces=z.object({token:z.string().uuid(),session:z.string().min(64).max(128)});
 const dossier=acces.extend({id:z.string().uuid()});
 const tournee=acces.extend({tournee_id:z.string().uuid()});
@@ -126,7 +127,7 @@ export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:
   await db.from('mission_positions').delete().eq('technicien_id',tech.id);
   return {ok:true};
 });
-export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer']),observations:z.string().trim().max(4000).default(''),metrage:z.number().min(0).max(10000).nullable().default(null)}).parse(raw)).handler(async({data})=>{
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer']),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
   const {tech,db,rdv}=await dossierMission(data,true);
   const now=new Date().toISOString();
@@ -138,7 +139,8 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     if(error) throw new Error('Vérification des preuves impossible.');
     verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
   }
-  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:data.observations||'Travaux partiellement réalisés',retour_observations:data.observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:data.observations,metrage_reel_m:data.metrage};
+  const observations=data.observations??rdv.retour_observations;
+  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
   // Ne jamais modifier facturation, prix, signatures ou historique depuis le portail.
   const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).is('termine_at',null).select('id').maybeSingle();
   if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');
@@ -146,6 +148,28 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     await db.from('mission_positions').delete().eq('technicien_id',tech.id);
     await db.from('notifications').insert({type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
   }
+  return {ok:true};
+});
+export const ressourcesDossierMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {db,rdv}=await dossierMission(data);
+  const donneur=/axians|infratel/i.test(rdv.partenaire??'')?'axians':'ensio';
+  const [catalogue,fiches]=await Promise.all([
+    db.from('bordereau_prestations').select('id,actif,donneur_ordre,reference,libelle,prix_unitaire,unite,section').eq('actif',true).eq('donneur_ordre',donneur).order('ordre'),
+    db.from('rendezvous_fiches').select('id,nom,path,resume').eq('rendezvous_id',rdv.id).order('created_at'),
+  ]);
+  if(catalogue.error||fiches.error)throw new Error('Articles ou fiches chantier indisponibles.');
+  const documents=await Promise.all((fiches.data??[]).map(async f=>{
+    const {data:url}=await db.storage.from('documents').createSignedUrl(f.path,120);
+    return {id:f.id,nom:f.nom,resume:f.resume,url:url?.signedUrl??null};
+  }));
+  return {catalogue:catalogue.data??[],documents};
+});
+export const enregistrerDossierMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({updated_at:z.string(),saisie:saisieDossierMission}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {db,tech,rdv}=await dossierMission(data,true);
+  const {data:saved,error}=await db.from('rendezvous').update(data.saisie).eq('id',rdv.id).eq('mission_technicien_id',tech.id).eq('updated_at',data.updated_at).is('termine_at',null).select('id').maybeSingle();
+  if(error||!saved)throw new Error('Le dossier a changé. Actualisez avant de réessayer.');
   return {ok:true};
 });
 export const photosMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{

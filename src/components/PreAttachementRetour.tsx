@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { listBordereau } from "@/lib/bordereau.functions";
 import { euro } from "@/lib/company";
+import { Button } from "@/components/ui/button";
 import {
   ARTICLE_DEPLACEMENT_TS,
   ARTICLE_TS_SUPPLEMENTAIRE,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/pre-attachement";
 
 type Props = {
+  catalogueFourni?: { id: string; actif: boolean; donneur_ordre: string; reference: string | null; libelle: string; prix_unitaire: number; unite: string; section: string | null }[];
   maintenance: boolean;
   puissanceBorne?: string | null;
   partenaire?: string | null;
@@ -33,19 +35,21 @@ export default function PreAttachementRetour({
   onMaintenanceTypeChange,
   articles,
   onArticlesChange,
+  catalogueFourni,
 }: Props) {
   const bordereauFn = useServerFn(listBordereau);
   const bordereau = useQuery({
     queryKey: ["bordereau-prestations"],
     queryFn: () => bordereauFn(),
     staleTime: 5 * 60 * 1000,
+    enabled: catalogueFourni === undefined,
   });
   const [selectionBordereau, setSelectionBordereau] = useState("");
 
   const cleDonneur = /axians|infratel/i.test(partenaire ?? "") ? "axians" : "ensio";
   const catalogue = useMemo(
-    () => (bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "ensio") === cleDonneur),
-    [bordereau.data, cleDonneur],
+    () => (catalogueFourni ?? bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "ensio") === cleDonneur),
+    [catalogueFourni, bordereau.data, cleDonneur],
   );
 
   const aCode = (code: string) => articles.some((a) => a.code === code);
@@ -120,11 +124,11 @@ export default function PreAttachementRetour({
             {TYPES_MAINTENANCE.map((t) => {
               const actif = maintenanceType === t.id;
               return (
-                <button
+                <Button variant="outline"
                   key={t.id}
                   type="button"
                   onClick={() => choisirTypeMaintenance(t.id)}
-                  className={`flex items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition ${
+                  className={`flex h-auto min-h-16 whitespace-normal items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition ${
                     actif
                       ? "border-primary bg-primary/15 text-foreground"
                       : "border-border bg-background text-foreground hover:border-primary/50"
@@ -138,7 +142,7 @@ export default function PreAttachementRetour({
                     {actif && <Check className="mb-0.5 ml-auto h-3.5 w-3.5" />}
                     {t.prix_ht} €
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -202,14 +206,14 @@ export default function PreAttachementRetour({
               </option>
             ))}
           </select>
-          <button
+          <Button variant="outline"
             type="button"
             onClick={ajouterDepuisBordereau}
             disabled={!selectionBordereau}
             className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-primary bg-primary/10 px-3 text-xs font-bold text-primary disabled:opacity-40"
           >
             <Plus className="h-4 w-4" /> Ajouter
-          </button>
+          </Button>
         </div>
       )}
 
@@ -243,14 +247,14 @@ export default function PreAttachementRetour({
                   className="h-8 w-20 rounded border border-border bg-card px-1.5 text-right text-xs font-semibold text-foreground"
                 />
               </label>
-              <button
+              <Button variant="ghost" size="icon"
                 type="button"
                 onClick={() => onArticlesChange(articles.filter((x) => x.code !== a.code))}
                 aria-label={`Retirer ${a.libelle}`}
                 className="grid h-8 w-8 place-items-center rounded border border-border text-destructive hover:bg-destructive/10"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           ))}
         </div>
