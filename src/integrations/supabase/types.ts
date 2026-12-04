@@ -2168,6 +2168,8 @@ export type Database = {
           temps_travail_secondes: number | null
           termine_at: string | null
           titre: string
+          tournee_id: string | null
+          tournee_ordre: number | null
           travail_repris_at: string | null
           tva_pct: number
           type: string
@@ -2255,6 +2257,8 @@ export type Database = {
           temps_travail_secondes?: number | null
           termine_at?: string | null
           titre: string
+          tournee_id?: string | null
+          tournee_ordre?: number | null
           travail_repris_at?: string | null
           tva_pct?: number
           type?: string
@@ -2341,6 +2345,8 @@ export type Database = {
           temps_travail_secondes?: number | null
           termine_at?: string | null
           titre?: string
+          tournee_id?: string | null
+          tournee_ordre?: number | null
           travail_repris_at?: string | null
           tva_pct?: number
           type?: string

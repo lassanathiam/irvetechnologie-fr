@@ -50,10 +50,12 @@ export default function RetourTravauxSheet({
   rdv,
   onClose,
   photosSeulement = false,
+  onCloture,
 }: {
   rdv: RetourTravauxRdv;
   onClose: () => void;
   photosSeulement?: boolean;
+  onCloture?: (rdvId: string) => void;
 }) {
   const qc = useQueryClient();
   const listFn = useServerFn(listPhotosChantier);
@@ -235,6 +237,9 @@ export default function RetourTravauxSheet({
       }
       await qc.invalidateQueries({ queryKey: ["rendezvous"] });
       onClose();
+      if (!mettreEnAttente && !photosSeulement && onCloture) {
+        onCloture(rdv.id);
+      }
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Enregistrement impossible."),
   });

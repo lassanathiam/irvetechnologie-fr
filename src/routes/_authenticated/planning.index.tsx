@@ -1,16 +1,18 @@
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
+import { detecterRetardChantier, prochainChantierTournee, type PositionGps } from "@/lib/suivi-tournee";
 import { creneauTexte } from "@/lib/creneau";
 import { BandeauDoublons } from "@/components/BandeauDoublons";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { toast } from "sonner";
 import {
   Archive,
   Search,
   ArchiveRestore,
+  BellRing,
   CalendarClock,
   ChevronDown,
   ChevronUp,
@@ -21,6 +23,9 @@ import {
   EyeOff,
   Flag,
   Fuel,
+  LocateFixed,
+  Maximize2,
+  Minimize2,
   Play,
   Pause,
   Loader2,
@@ -587,7 +592,10 @@ function PlanningPage() {
   const terminerFn = useEnvoiConfirme(terminerChantier, "Confirmez-vous que les travaux sont terminés ? Le retour de travaux sera envoyé par email.");
   const terminer = useMutation({
     mutationFn: (p: { id: string; notifier: boolean }) => terminerFn({ data: p }),
-    onSuccess: refresh,
+    onSuccess: (_res, vars) => {
+      refresh();
+      ouvrirSuivantApresCloture(vars.id);
+    },
     onError: (e: unknown) => {
       const msg = e instanceof Error ? e.message : "Clôture du chantier impossible.";
       setError(msg);
@@ -904,9 +912,10 @@ function PlanningPage() {
   /** Programmation groupée de plusieurs chantiers sélectionnés. */
   const groupeFn = useServerFn(programmerEnsemble);
   const programmerGroupe = useMutation({
-    mutationFn: (p: { ids: string[]; date_debut: string; nuitee: boolean }) =>
+    mutationFn: (p: { ids: string[]; date_debut: string; nuitee: boolean; technicien?: string | null }) =>
       groupeFn({ data: p }),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
+      toast.success(`Tournée enregistrée (${vars.ids.length} chantiers dans l'ordre choisi).`);
       setSelection([]);
       setModeSelection(false);
       setDateGroupee("");
@@ -915,6 +924,60 @@ function PlanningPage() {
     onError: (e: unknown) =>
       setError(e instanceof Error ? e.message : "Programmation groupée impossible."),
   });
+
+  const [cartePleinEcran, setCartePleinEcran] = useState(false);
+  const [geoActive, setGeoActive] = useState(false);
+  const [positionLive, setPositionLive] = useState<PositionGps | null>(null);
+  const [suivantAuto, setSuivantAuto] = useState<{
+    id: string;
+    client_nom: string;
+    trajet: { km: number; minutes: number } | null;
+    depuisTournee: boolean;
+  } | null>(null);
+  const [horlogeMin, setHorlogeMin] = useState(() => Date.now());
+  const retardsSignalesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setHorlogeMin(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!geoActive) {
+      setPositionLive(null);
+      return;
+    }
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      toast.error("La géolocalisation n'est pas disponible sur cet appareil.");
+      setGeoActive(false);
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => setPositionLive({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => {
+        toast.error("Impossible de lire la position GPS en direct.");
+        setGeoActive(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 15_000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [geoActive]);
+
+  const ouvrirSuivantApresCloture = (rdvId: string) => {
+    const clos = rows.find((r) => r.id === rdvId);
+    if (!clos) return;
+    const res = prochainChantierTournee(rows, clos, positionLive);
+    if (!res) return;
+    setSuivantAuto({
+      id: res.suivant.id,
+      client_nom: res.suivant.client_nom,
+      trajet: res.trajet,
+      depuisTournee: res.depuisTournee,
+    });
+    choisirMission(res.suivant.id);
+    const detailTrajet = res.trajet ? ` · ≈ ${res.trajet.km} km (${res.trajet.minutes} min)` : "";
+    toast.info(`Chantier suivant ouvert : ${res.suivant.client_nom}${detailTrajet}`, { duration: 7000 });
+  };
 
   const basculerSelection = (id: string) =>
     setSelection((prev) =>
@@ -1274,8 +1337,38 @@ function PlanningPage() {
               </Button>
             ))}
             <Button size="sm" className="h-10" variant={!moi ? "default" : "outline"} aria-pressed={!moi} onClick={() => choisirMoi(null)}>Tous</Button>
+            <Button size="sm" variant="outline" className="ml-auto h-10 gap-1.5 font-bold" onClick={() => setCartePleinEcran(true)}>
+              <Maximize2 className="h-4 w-4" /> Carte en grand
+            </Button>
           </div>
         )}
+
+        {suivantAuto && (
+          <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+            <span>
+              {suivantAuto.depuisTournee ? "Étape suivante de la tournée" : "Chantier suivant du jour"} : <strong>{suivantAuto.client_nom}</strong>
+              {suivantAuto.trajet ? ` · ≈ ${suivantAuto.trajet.km} km (${suivantAuto.trajet.minutes} min)` : ""}
+            </span>
+            <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setSuivantAuto(null)}>OK</Button>
+          </div>
+        )}
+
+        {missionTerrain && (() => {
+          const retard = detecterRetardChantier(missionTerrain, new Date(horlogeMin));
+          if (!retard) return null;
+          if (!retardsSignalesRef.current.has(missionTerrain.id)) {
+            retardsSignalesRef.current.add(missionTerrain.id);
+            toast.warning(`Rappel : ${missionTerrain.client_nom} était prévu il y a ${retard.minutesRetard} min.`, { duration: 6000 });
+          }
+          return (
+            <div className="mx-auto mb-3 flex max-w-3xl items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-500/10 px-4 py-2.5 text-sm font-semibold text-amber-900 dark:text-amber-200">
+              <BellRing className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Rappel retard : intervention prévue il y a <strong>{retard.minutesRetard} min</strong> chez {missionTerrain.client_nom} (non démarrée).
+              </span>
+            </div>
+          );
+        })()}
 
         {(
           missionTerrain ? (
@@ -1284,6 +1377,11 @@ function PlanningPage() {
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
                   <div className="min-w-0">
                     <span className="inline-flex rounded-md bg-blue-500/20 px-2 py-1 text-xs font-semibold text-blue-200">{styleStatut(missionTerrain.statut).label}</span>
+                    {(missionTerrain as { tournee_ordre?: number | null }).tournee_ordre != null && (
+                      <span className="ml-2 inline-flex rounded-md bg-emerald-500/25 px-2 py-1 text-xs font-bold text-emerald-200">
+                        Tournée · Étape {(missionTerrain as { tournee_ordre?: number | null }).tournee_ordre}
+                      </span>
+                    )}
                     <InterventionBadge rdv={missionTerrain} />
                     <div className="mt-2"><TriphaseBadge phase={missionTerrain.phase_installation} /></div>
                     <div className="mt-2 flex min-w-0 items-center gap-2">{departement(missionTerrain.cp_ville) && <span className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-2xl font-extrabold text-slate-900">{departement(missionTerrain.cp_ville)}</span>}<h3 className="min-w-0 truncate text-xl font-bold">{missionTerrain.client_nom}</h3></div>
@@ -2076,11 +2174,12 @@ function PlanningPage() {
                   ids: selection,
                   date_debut: d.toISOString(),
                   nuitee: false,
+                  technicien: moi?.nom ?? null,
                 });
               }}
               className="hero-grad text-primary-foreground text-mono text-xs px-4 py-2.5 rounded-sm disabled:opacity-40"
             >
-              Programmer le même jour ({selection.length})
+              Enregistrer la tournée ({selection.length})
             </button>
             <button
               type="button"
@@ -2095,6 +2194,7 @@ function PlanningPage() {
                   ids: selection,
                   date_debut: d.toISOString(),
                   nuitee: true,
+                  technicien: moi?.nom ?? null,
                 });
               }}
               className="text-mono text-xs px-4 py-2.5 rounded-sm border border-border hover:border-primary disabled:opacity-40"
@@ -2280,6 +2380,26 @@ function PlanningPage() {
             <h2 className="text-mono text-xs font-bold uppercase tracking-[0.14em] flex items-center gap-2">
               <MapPin className="h-4 w-4 text-primary" /> Carte des interventions
             </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={geoActive ? "default" : "outline"}
+                className="h-8 gap-1.5 text-xs font-bold"
+                onClick={() => setGeoActive((v) => !v)}
+              >
+                <LocateFixed className="h-3.5 w-3.5" /> {geoActive ? "Position en direct active" : "Ma position en direct"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1.5 text-xs font-bold"
+                onClick={() => setCartePleinEcran(true)}
+              >
+                <Maximize2 className="h-3.5 w-3.5" /> Agrandir la carte
+              </Button>
+            </div>
             <div className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-semibold text-muted-foreground sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
               <Legende color={STATUT_COLORS.planifie!} label="Programmé" />
               <Legende color={STATUT_COLORS.confirme!} label="Confirmé" />
@@ -2306,6 +2426,7 @@ function PlanningPage() {
               selectedIds={selection}
               onToggleSelect={basculerSelection}
               onAssign={(id, tech) => affecter.mutate({ id, technicien: tech })}
+              positionLive={positionLive}
               routeCoords={
                 modeSelection
                   ? (itineraireGroupe.data?.arrivee.coords ?? null)
@@ -4318,7 +4439,51 @@ function PlanningPage() {
       </div>
 
       {retourRdv && (
-        <RetourTravauxSheet rdv={retourRdv} photosSeulement={Boolean((retourRdv as { termine_at?: string | null; statut?: string }).termine_at || ["termine", "realise"].includes((retourRdv as { statut?: string }).statut ?? ""))} onClose={() => setRetourRdv(null)} />
+        <RetourTravauxSheet rdv={retourRdv} photosSeulement={Boolean((retourRdv as { termine_at?: string | null; statut?: string }).termine_at || ["termine", "realise"].includes((retourRdv as { statut?: string }).statut ?? ""))} onClose={() => setRetourRdv(null)} onCloture={ouvrirSuivantApresCloture} />
+      )}
+      {cartePleinEcran && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-background p-3 sm:p-5" role="dialog" aria-label="Carte des interventions en grand">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-mono flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em]">
+                <MapPin className="h-4 w-4 text-primary" /> Carte des interventions ({points.length})
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant={geoActive ? "default" : "outline"}
+                className="h-9 gap-1.5 text-xs font-bold"
+                onClick={() => setGeoActive((v) => !v)}
+              >
+                <LocateFixed className="h-4 w-4" /> {geoActive ? "Position en direct active" : "Ma position en direct"}
+              </Button>
+            </div>
+            <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5 font-bold" onClick={() => setCartePleinEcran(false)}>
+              <Minimize2 className="h-4 w-4" /> Fermer le grand écran
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border">
+            <InterventionsMap
+              markers={points}
+              activeId={active}
+              onSelect={(id) => {
+                choisirDepuisCarte(id);
+                choisirMission(id);
+              }}
+              height={Math.max(520, typeof window !== "undefined" ? window.innerHeight - 130 : 720)}
+              scrollWheelZoom
+              selectionMode={modeSelection}
+              selectedIds={selection}
+              onToggleSelect={basculerSelection}
+              onAssign={(id, tech) => affecter.mutate({ id, technicien: tech })}
+              positionLive={positionLive}
+              routeCoords={modeSelection ? (itineraireGroupe.data?.arrivee.coords ?? null) : (trajetChoisi?.coords ?? null)}
+              routeEstime={modeSelection ? (itineraireGroupe.data?.arrivee.indisponible ?? false) : (itineraire.data?.estime ?? false)}
+              tourneeCoords={modeSelection ? null : (tourneeReel.data?.coords ?? null)}
+              visible
+            />
+          </div>
+        </div>
       )}
       {importOpen && (
         <ImportRdvDialog

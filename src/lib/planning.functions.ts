@@ -1593,18 +1593,20 @@ export const listChantiersRealises = createServerFn({ method: "POST" })
  */
 export const programmerEnsemble = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { ids: string[]; date_debut: string; nuitee?: boolean }) =>
+  .inputValidator((raw: { ids: string[]; date_debut: string; nuitee?: boolean; technicien?: string | null }) =>
     z
       .object({
         ids: z.array(z.string().uuid()).min(1).max(6),
         date_debut: z.string().min(10).max(40),
         nuitee: z.boolean().default(false),
+        technicien: z.string().max(120).nullable().optional(),
       })
       .parse(raw),
   )
   .handler(async ({ data, context }) => {
     const depart = new Date(data.date_debut);
     if (Number.isNaN(depart.getTime())) throw new Error("Date de départ invalide.");
+    const tourneeId = crypto.randomUUID();
 
     for (let i = 0; i < data.ids.length; i++) {
       const d = new Date(depart);
@@ -1622,11 +1624,19 @@ export const programmerEnsemble = createServerFn({ method: "POST" })
       if (lecture) throw new Error(lecture.message);
       const { error } = await context.supabase
         .from("rendezvous")
-        .update({ date_debut: d.toISOString(), date_a_confirmer: false, statut: "confirme", ...repriseApresNouvelleDate(avant, d.toISOString(), "confirme") })
+        .update({
+          date_debut: d.toISOString(),
+          date_a_confirmer: false,
+          statut: "confirme",
+          tournee_id: tourneeId,
+          tournee_ordre: i + 1,
+          ...(data.technicien ? { technicien: data.technicien } : {}),
+          ...repriseApresNouvelleDate(avant, d.toISOString(), "confirme"),
+        })
         .eq("id", id);
       if (error) throw new Error(error.message);
     }
-    return { ok: true, nb: data.ids.length, nuitee: data.nuitee };
+    return { ok: true, nb: data.ids.length, nuitee: data.nuitee, tournee_id: tourneeId };
   });
 
 /* ------------------------------------------------------------------ *

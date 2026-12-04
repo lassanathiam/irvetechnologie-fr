@@ -68,11 +68,14 @@ export function InterventionsMap({
   visible = true,
   bases: basesProp,
   onAssign,
+  positionLive,
 }: {
   /** Affecter un intervenant depuis la bulle du repère (null = retirer). */
   onAssign?: (id: string, technicien: string | null) => void;
   /** Remplace les bases affichées (ex. base du sous-traitant). */
   bases?: { lat: number; lng: number; label: string }[];
+  /** Position GPS en temps réel du technicien. */
+  positionLive?: { lat: number; lng: number } | null;
   markers: MapMarker[];
   activeId?: string | null;
   onSelect?: (id: string) => void;
@@ -270,6 +273,21 @@ export function InterventionsMap({
         .addTo(layer.current)
         .bindTooltip(`Base · ${escapeHtml(b.label)}`, { direction: "top" });
     });
+
+    if (positionLive) {
+      leaflet
+        .marker([positionLive.lat, positionLive.lng], {
+          zIndexOffset: 1200,
+          icon: leaflet.divIcon({
+            className: "",
+            iconSize: [20, 20],
+            iconAnchor: [10, 10],
+            html: `<span style="display:block;width:20px;height:20px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.28)"></span>`,
+          }),
+        })
+        .addTo(layer.current)
+        .bindTooltip("Ma position en direct", { direction: "top" });
+    }
 
     markers.forEach((m, i) => {
       const etat = STATUT_COLORS[m.statut ?? "planifie"] ?? STATUT_COLORS.planifie;
