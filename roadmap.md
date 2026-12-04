@@ -202,3 +202,5 @@
 - [ ] Réaliser le portail approuvé : invitations nom/téléphone, affectations, accès exclusifs, photos/PV, carte et collègues de la même tournée ; tests de confidentialité et parcours complet.
 - [x] Simplifier l’affectation par département/ville avec fiches colorées, dates, adresses, carte et sélection groupée ; deux chantiers affectés puis relus, Rennes exclu, mobile sans débordement. Invitation ouverte sur irvetechnologie.fr sans compte Lovable avec code personnel ; 10 tests réussis, essais de cette vérification supprimés. Publication de la nouvelle présentation nécessaire.
 - [x] Adresse personnelle enregistrée à la première ouverture des missions, modifiable et privée ; point de départ et trajet routier (km/min) vers le chantier. Inscription par code, sauvegarde/rechargement, modification et mobile vérifiés ; 7 tests réussis, essais supprimés. Publication nécessaire.
+
+- [x] Mission technicien : aujourd’hui/demain par défaut, autres catégories repliables, carte synchronisée ; 11 tests réussis. Contrôle visuel connecté non effectué faute de code personnel technicien.
