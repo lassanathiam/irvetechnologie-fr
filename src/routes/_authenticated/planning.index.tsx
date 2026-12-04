@@ -128,6 +128,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pvPourReseau } from "@/lib/rapport-modeles";
 import { estTotal } from "@/lib/cri-total";
+import { libelleTypeChantier } from "@/lib/planning-styles";
 
 
 export const Route = createFileRoute("/_authenticated/planning/")({
@@ -1053,7 +1054,7 @@ function PlanningPage() {
           lat: Number(r.lat),
           lng: Number(r.lng),
           label: r.client_nom,
-          sub: [r.adresse, r.cp_ville].filter(Boolean).join(", "),
+          sub: [libelleTypeChantier(r.type, r.nature_dossier), [r.adresse, r.cp_ville].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
           statut: r.statut,
           probleme: (r as { probleme?: boolean | null }).probleme ?? false,
           triphase: estChantierTriphase(r as { phase_installation?: string | null }),

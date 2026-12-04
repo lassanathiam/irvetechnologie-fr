@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap';
 import { gestionTechniciens, inviterTechnicien, affecterMission, revoquerTechnicien } from '@/lib/mission-terrain.functions';
 import { lienInvitationMission, villeChantier, zoneChantier } from '@/lib/affectation-zones';
+import { compteursTechniciens, libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 
 export const Route = createFileRoute('/_authenticated/techniciens')({
   head: () => ({ meta: [
@@ -20,13 +21,6 @@ export const Route = createFileRoute('/_authenticated/techniciens')({
   ] }), component: TechniciensPage,
 });
 
-const etats: Record<string, { label: string; tone: string; badge: string }> = {
-  planifie: { label: 'Programmé', tone: 'border-l-dashboard-blue', badge: 'bg-dashboard-blue-soft text-dashboard-blue' },
-  confirme: { label: 'Confirmé', tone: 'border-l-dashboard-blue', badge: 'bg-dashboard-blue-soft text-dashboard-blue' },
-  en_cours: { label: 'En cours', tone: 'border-l-dashboard-purple', badge: 'bg-dashboard-purple-soft text-dashboard-purple' },
-  en_pause: { label: 'Partiellement réalisé', tone: 'border-l-dashboard-orange', badge: 'bg-dashboard-orange-soft text-dashboard-orange' },
-};
-const defautEtat = { label: 'À programmer', tone: 'border-l-muted-foreground', badge: 'bg-muted text-muted-foreground' };
 const dateJour = (date: string) => new Date(date).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
 const dateLisible = (date: string) => new Date(date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -38,6 +32,7 @@ function TechniciensPage() {
   const [selected, setSelected] = useState<string[]>([]), [affectation, setAffectation] = useState(''), [tour, setTour] = useState('nouvelle'), [carteGrande, setCarteGrande] = useState(false);
   const techniciens = q.data?.techniciens ?? [], tous = q.data?.rdvs ?? [];
   const actifs = techniciens.filter(t => t.actif);
+  const compteurs = compteursTechniciens(tous, actifs);
   const tours = [...new Set(tous.map(r => r.tournee_id).filter((t): t is string => Boolean(t)))];
   const normaliser = (texte: string) => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
   const base = tous.filter(r => (!techFiltre || (techFiltre === 'non-affectes' ? !r.mission_technicien_id : r.mission_technicien_id === techFiltre)) && (!jour || dateJour(r.date_debut) === jour) && normaliser(`${r.client_nom} ${r.adresse} ${r.cp_ville ?? ''} ${r.partenaire ?? ''} ${r.reseau_client ?? ''}`).includes(normaliser(recherche)));
@@ -66,6 +61,20 @@ function TechniciensPage() {
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
     {q.error && <p role="alert" className="text-destructive">{q.error.message}</p>}
+    <section aria-label="Charge par technicien" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <button type="button" onClick={() => setTechFiltre(techFiltre === 'non-affectes' ? '' : 'non-affectes')} className={`rounded-xl border p-3 text-left transition ${techFiltre === 'non-affectes' ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card hover:border-primary/50'}`}>
+        <span className="block text-xs font-medium text-muted-foreground">Non affectés</span>
+        <strong className="mt-1 block text-2xl font-bold">{compteurs.nonAffectes}</strong>
+        <span className="text-xs text-muted-foreground">chantier(s) à attribuer</span>
+      </button>
+      {compteurs.parTechnicien.map(c => (
+        <button key={c.id} type="button" onClick={() => setTechFiltre(techFiltre === c.id ? '' : c.id)} className={`rounded-xl border p-3 text-left transition ${techFiltre === c.id ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card hover:border-primary/50'}`}>
+          <span className="block truncate text-xs font-medium text-muted-foreground">{c.nom}</span>
+          <strong className="mt-1 block text-2xl font-bold text-primary">{c.total}</strong>
+          <span className="text-xs text-muted-foreground">{c.enCours > 0 ? `${c.enCours} en cours` : 'Aucun en cours'}{c.enPause > 0 ? ` · ${c.enPause} en pause` : ''}</span>
+        </button>
+      ))}
+    </section>
     <section className="space-y-4 border-y border-border py-4">
       <h2 className="text-xl font-bold">Affectation par zone</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -83,8 +92,8 @@ function TechniciensPage() {
         {!q.isPending && !rdvs.length && <p className="py-8 text-muted-foreground">Aucun chantier pour cette sélection.</p>}
         {villes.map(ville => { const groupe = rdvs.filter(r => villeChantier(r.cp_ville) === ville); return <section key={ville} className="space-y-2">
           <div className="flex items-center justify-between gap-2 border-b border-border pb-2"><h3 className="flex items-center gap-2 font-bold"><MapPin className="size-4 text-muted-foreground" />{ville} <span className="text-sm font-normal text-muted-foreground">{groupe.length}</span></h3><Button size="sm" variant="ghost" disabled={busy} onClick={() => selectionner(groupe.map(r => r.id))}>Sélectionner la ville</Button></div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">{groupe.map(r => { const etat = etats[r.statut] ?? defautEtat; const coche = selected.includes(r.id); return <article key={r.id} className={`min-w-0 rounded-lg border border-border border-l-4 bg-card p-4 ${etat.tone} ${coche ? 'ring-2 ring-primary' : ''}`}>
-            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" aria-label={`Sélectionner ${r.client_nom}`} checked={coche} disabled={busy} onChange={() => toggle(r.id)} className="mt-1 size-5 shrink-0 accent-primary" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-lg text-primary">{r.client_nom}</strong><span className={`rounded px-2 py-1 text-xs font-semibold ${etat.badge}`}>{etat.label}</span></span><span className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays className="size-4 shrink-0" />{dateLisible(r.date_debut)}</span><span className="mt-2 block break-words text-sm">{r.adresse}</span><span className="block text-sm text-muted-foreground">{r.cp_ville}</span><span className="mt-2 block text-xs text-muted-foreground">{[r.reseau_client, r.partenaire, r.nature_dossier ?? r.type].filter(Boolean).join(' · ')}</span></span></label>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">{groupe.map(r => { const etat = styleStatut(r.statut); const coche = selected.includes(r.id); return <article key={r.id} className={`min-w-0 rounded-xl border border-l-4 p-4 ${etat.fond} ${etat.bordureGauche} ${coche ? 'ring-2 ring-primary' : ''}`}>
+            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" aria-label={`Sélectionner ${r.client_nom}`} checked={coche} disabled={busy} onChange={() => toggle(r.id)} className="mt-1 size-5 shrink-0 accent-primary" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-lg text-primary">{r.client_nom}</strong><span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${etat.badge}`}><span className={`size-1.5 rounded-full ${etat.point}`} />{etat.label}</span></span><span className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays className="size-4 shrink-0" />{dateLisible(r.date_debut)}</span><span className="mt-2 block break-words text-sm">{r.adresse}</span><span className="block text-sm text-muted-foreground">{r.cp_ville}</span><span className="mt-2 block text-xs text-muted-foreground">{[libelleTypeChantier(r.type, r.nature_dossier), r.reseau_client, r.partenaire].filter(Boolean).join(' · ')}</span></span></label>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-sm"><span className="flex items-center gap-2"><Users className="size-4 text-muted-foreground" />{techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Non affecté au portail'}</span>{coche && <span className="font-bold text-primary">Étape {selected.indexOf(r.id) + 1}</span>}</div>
           </article>; })}</div>
         </section>; })}
