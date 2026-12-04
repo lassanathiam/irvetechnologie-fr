@@ -14,7 +14,7 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   if(!staff) throw new Error('Accès réservé aux responsables.');
   const [ts,rs]=await Promise.all([
     context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif').order('nom'),
-    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
+    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
   ]);
   if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
   return {techniciens:ts.data??[],rdvs:rs.data??[]};
@@ -40,7 +40,7 @@ export const affecterMission=createServerFn({method:'POST'}).middleware([require
   const {data:tech}=data.technicien_id ? await context.supabase.from('mission_techniciens').select('id,nom').eq('id',data.technicien_id).eq('actif',true).maybeSingle():{data:null};
   if(data.technicien_id&&!tech) throw new Error('Technicien inactif ou introuvable.');
   const {data:rdv,error:read}=await context.supabase.from('rendezvous').select('id,tournee_id,mission_technicien_id,statut,termine_at,updated_at').eq('id',data.id).eq('archive',false).single();
-  if(read||!rdv||rdv.termine_at||['termine','realise','annule'].includes(rdv.statut)) throw new Error('Ce chantier n’est plus affectable.');
+  if(read||!rdv||rdv.termine_at||['termine','realise','annule'].includes(rdv.statut)) throw new Error('Ce chantier est déjà terminé : il ne peut plus être envoyé à un technicien. Reprogrammez-le d’abord s’il faut y retourner.');
   const tour=data.tournee_id??rdv.tournee_id??crypto.randomUUID();
   // Inscription explicite : aucun nom/proximité ne donne accès aux positions.
   if(tech) {
