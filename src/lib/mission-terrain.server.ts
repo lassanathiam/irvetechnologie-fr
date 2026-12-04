@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { missionAffectee, missionModifiable, positionMissionVisible } from './mission-terrain';
 import { modelePourReseau, modelePourPartenaire } from './rapport-modeles';
-export const MISSION_SELECT = 'id,client_nom,client_telephone,adresse,cp_ville,date_debut,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_reel_m,retour_observations,mission_technicien_id,archive';
+export const MISSION_SELECT = 'id,client_nom,client_telephone,adresse,cp_ville,date_debut,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_reel_m,retour_observations,mission_technicien_id,archive';
 export async function hashSecret(secret: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
