@@ -56,4 +56,11 @@ describe("Import : chantiers existants", () => {
     expect(Object.hasOwn(patch, "date_debut")).toBe(false);
     expect(patch["notes"]).toContain("Accès portail confirmé");
   });
+  it("n’écrase jamais un autre client qui partage un code marché ENSIO (ex. 10S00550) ou un code commun", () => {
+    const autreClient = { ...dossier, id: "lanoe", client_nom: "LANOE Florence", adresse: "46 Rue des Mauges", client_telephone: "0600000001", notes: "N° dossier : 10S00550" };
+    const becquet = { ...ligne, client_nom: "M. ALEXANDRE BECQUET", adresse: "13 Rue François Mitterrand", client_telephone: "0608637312", numero_dossier: "10S00550" };
+    expect(rapprochementPlanning(becquet, [autreClient], "ENSIO").dossier).toBeNull();
+    // Même avec un code quelconque partagé entre deux clients différents, aucun rapprochement abusif.
+    expect(rapprochementPlanning({ ...becquet, numero_dossier: "REF-COMMUNE-99" }, [{ ...autreClient, notes: "N° dossier : REF-COMMUNE-99" }], "ENSIO").dossier).toBeNull();
+  });
 });

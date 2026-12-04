@@ -1,4 +1,4 @@
-import { estDoublon, type ChantierComparable } from "./doublons-import";
+import { adresseNorm, estDoublon, nomNorm, telNorm, type ChantierComparable } from "./doublons-import";
 import type { RdvExtrait } from "./import-rdv.functions";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -9,8 +9,20 @@ export type DossierImport = ChantierComparable & {
 };
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 export const typePlanningImport = (value?: string) => (["installation", "maintenance", "sav", "visite", "controle"] as const).find((t) => t === value);
+// Codes marché / prestation ENSIO (ex. 10S00550, 10S00560) partagés par de nombreux clients : jamais un n° de dossier unique.
+const CODE_MARCHE_PARTAGE = /^10s\d{4,}$/i;
 export function referenceDossier(d: { numero_dossier?: string | null; notes?: string | null }) {
-  return norm(d.numero_dossier || d.notes?.match(/(?:n[°o]?\s*)?(?:dossier|ticket|affaire)\s*[:#-]?\s*([^\n]+)/i)?.[1]);
+  const ref = norm(d.numero_dossier || d.notes?.match(/(?:n[°o]?\s*)?(?:dossier|ticket|affaire)\s*[:#-]?\s*([^\n]+)/i)?.[1]);
+  return CODE_MARCHE_PARTAGE.test(ref) ? "" : ref;
+}
+/** Vérifie que deux fiches partagent au moins un repère client (nom, adresse ou téléphone), pour ne jamais fusionner deux clients différents sur un même code. */
+export function memeRepereClient(a: ChantierComparable, b: ChantierComparable): boolean {
+  const na = nomNorm(a.client_nom), nb = nomNorm(b.client_nom);
+  if (na && nb && na !== "client preciser" && nb !== "client preciser" && na === nb) return true;
+  const aa = adresseNorm(a.adresse), ab = adresseNorm(b.adresse);
+  if (aa.length >= 5 && aa === ab) return true;
+  const ta = telNorm(a.client_telephone), tb = telNorm(b.client_telephone);
+  return Boolean(ta && ta === tb);
 }
 export function dossierImportProtege(d: DossierImport) {
   return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
@@ -26,7 +38,7 @@ export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImpor
   if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[], supplementaireConseille: false };
   const ref = referenceDossier(ligne);
   const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && d.statut !== "annule");
-  const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref) : [];
+  const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref && memeRepereClient(ligne, d)) : [];
   const matches = (parRef.length ? parRef : candidats.filter((d) => {
     const autreRef = referenceDossier(d);
     return (!ref || !autreRef) && estDoublon(ligne, d);

@@ -12,7 +12,7 @@ import { DONNEUR_ORDRE_DEFAUT, donneurOrdreImport } from "@/lib/donneur-defaut";
 import { texteFichierSansIA } from "@/lib/fichier-chantier-local";
 import { telephoneClient } from "@/lib/telephone-client";
 import { estDoublon } from "@/lib/doublons-import";
-import { rapprochementPlanning, referenceDossier, type DossierImport } from "@/lib/import-planning";
+import { memeRepereClient, rapprochementPlanning, referenceDossier, type DossierImport } from "@/lib/import-planning";
 import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
 const ETATS: Record<string, string> = { planifie: "planifié", confirme: "confirmé", en_cours: "en cours", en_pause: "en attente", termine: "terminé", realise: "réalisé" };
@@ -102,7 +102,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     for (const ligne of nouvelles) {
       const repetee = suivantes.some((p) => {
         const a = referenceDossier(p), b = referenceDossier(ligne);
-        return a && b ? a === b : estDoublon(p, ligne);
+        return (a && b && a === b && memeRepereClient(p, ligne)) || estDoublon(p, ligne);
       });
       if (repetee) doublons.push({ ...ligne, doublon: "Répétée dans cet import" });
       else {
