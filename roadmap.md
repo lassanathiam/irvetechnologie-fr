@@ -204,3 +204,6 @@
 - [x] Adresse personnelle enregistrée à la première ouverture des missions, modifiable et privée ; point de départ et trajet routier (km/min) vers le chantier. Inscription par code, sauvegarde/rechargement, modification et mobile vérifiés ; 7 tests réussis, essais supprimés. Publication nécessaire.
 
 - [x] Mission technicien : aujourd’hui/demain par défaut, autres catégories repliables, carte synchronisée ; 11 tests réussis. Contrôle visuel connecté non effectué faute de code personnel technicien.
+
+- [x] Carte terrain complète : filtre retiré, 13 adresses localisées ; relecture confirmée 12/12 Lassana et 15/15 Altaj, cartes de gestion vérifiées connecté sans erreur. Portail personnel non vérifié sans code technicien.
+- [x] Prochains jours terrain : samedi/dimanche sans chantier sautés, week-ends travaillés conservés ; 16 tests réussis.
