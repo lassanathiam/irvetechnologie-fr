@@ -21,7 +21,7 @@ export async function codeValide(pin: string, stored: string) {
   return difference === 0;
 }
 export async function accesMission(data: {token:string;session:string}) {
-  const {data:tech,error} = await supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif,pin_hash').eq('token',data.token).maybeSingle();
+  const {data:tech,error} = await supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif,pin_hash,base_adresse,base_lat,base_lng').eq('token',data.token).maybeSingle();
   if(error || !tech?.actif || !tech.pin_hash) throw new Error('Accès terrain indisponible ou révoqué.');
   const {data:session} = await supabaseAdmin.from('mission_sessions').select('id').eq('technicien_id',tech.id).eq('secret_hash',await hashSecret(data.session)).gt('expires_at',new Date().toISOString()).maybeSingle();
   if(!session) throw new Error('Votre session a expiré. Saisissez votre code personnel.');

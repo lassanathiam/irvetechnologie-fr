@@ -1563,6 +1563,9 @@ export type Database = {
       mission_techniciens: {
         Row: {
           actif: boolean
+          base_adresse: string | null
+          base_lat: number | null
+          base_lng: number | null
           bloque_jusque: string | null
           created_at: string
           id: string
@@ -1575,6 +1578,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           actif?: boolean
+          base_adresse?: string | null
+          base_lat?: number | null
+          base_lng?: number | null
           bloque_jusque?: string | null
           created_at?: string
           id?: string
@@ -1586,6 +1592,9 @@ export type Database = {
         }
         Update: {
           actif?: boolean
+          base_adresse?: string | null
+          base_lat?: number | null
+          base_lng?: number | null
           bloque_jusque?: string | null
           created_at?: string
           id?: string

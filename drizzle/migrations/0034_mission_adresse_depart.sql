@@ -1,0 +1,2 @@
+ALTER TABLE public.mission_techniciens ADD COLUMN base_adresse text, ADD COLUMN base_lat double precision, ADD COLUMN base_lng double precision;
+COMMENT ON COLUMN public.mission_techniciens.base_adresse IS 'Adresse de départ privée du technicien, distincte du partage volontaire de position.';

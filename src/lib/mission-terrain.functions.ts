@@ -5,6 +5,7 @@ import { fusionnerSignatures } from './signatures-pv';
 import { verifierPhotoPv } from './photo-pv';
 import { RETOUR_CATEGORIES_LABELS } from './planning.functions';
 import type { Json } from '@/integrations/supabase/types';
+import { baseMission } from './base-mission';
 const acces=z.object({token:z.string().uuid(),session:z.string().min(64).max(128)});
 const dossier=acces.extend({id:z.string().uuid()});
 const tournee=acces.extend({tournee_id:z.string().uuid()});
@@ -91,7 +92,25 @@ export const lireMission=createServerFn({method:'GET'}).inputValidator((raw:unkn
   const {tech,db}=await accesMission(data);
   const {data:rs,error}=await db.from('rendezvous').select(MISSION_SELECT).eq('mission_technicien_id',tech.id).eq('archive',false).neq('statut','annule').order('date_debut').order('tournee_ordre').limit(1000);
   if(error) throw new Error('Lecture des missions impossible.');
-  return {nom:tech.nom,telephone:tech.telephone,missions:rs??[]};
+  return {nom:tech.nom,telephone:tech.telephone,base:baseMission(tech),missions:rs??[]};
+});
+export const enregistrerAdresseMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.extend({adresse:z.string().trim().min(10).max(300)}).parse(raw)).handler(async({data})=>{
+  const {accesMission}=await import('./mission-terrain.server');
+  const {tech,db}=await accesMission(data);
+  // Preserve the existing French address service used by the subcontractor portal.
+  let point:{lat:number;lng:number}|null=null;
+  try {
+    const res=await fetch(`https://api-adresse.data.gouv.fr/search/?limit=1&q=${encodeURIComponent(data.adresse)}`,{headers:{accept:'application/json'},signal:AbortSignal.timeout(6000)});
+    if(res.ok){
+      const json=await res.json() as {features?:Array<{geometry?:{coordinates?:number[]};properties?:{score?:number}}>};
+      const feature=json.features?.[0],c=feature?.geometry?.coordinates;
+      if(c && typeof c[0]==='number' && typeof c[1]==='number' && Number.isFinite(c[0]) && Number.isFinite(c[1]) && (feature?.properties?.score??0)>=0.4)point={lng:c[0],lat:c[1]};
+    }
+  } catch { /* No invented position when the address service is unavailable. */ }
+  if(!point)throw new Error('Adresse introuvable ou service indisponible. Précisez le numéro, la rue, le code postal et la ville, puis réessayez.');
+  const {data:saved,error}=await db.from('mission_techniciens').update({base_adresse:data.adresse,base_lat:point.lat,base_lng:point.lng}).eq('id',tech.id).eq('token',data.token).eq('actif',true).select('id').maybeSingle();
+  if(error||!saved)throw new Error('Enregistrement de votre adresse impossible.');
+  return {ok:true};
 });
 export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
   const {accesMission,hashSecret}=await import('./mission-terrain.server');
