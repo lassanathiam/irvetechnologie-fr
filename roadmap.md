@@ -210,3 +210,8 @@
 - [x] Aligner les dossiers des comptes techniciens sur Planning : fiches rendez-vous, détails, fiches jointes, matériel récupéré, articles du bordereau, métrage et problèmes ; 24 tests réussis, sauvegarde/relecture et pause vérifiées avec un accès technicien temporaire, réponses matériel retrouvées dans Planning connecté ; essais supprimés. Facturation et accès aux autres clients inchangés ; publication nécessaire.
 
 - [x] Correction de présentation technicien : en-tête et étapes extraits du Planning et partagés, même thème pro, détails repliés, parcours arrivée → photos → PV → clôture ; aucun changement de données ou de droits.
+
+## Planning — pilotage opérationnel (05/12/2026)
+- [x] Ouvrir sur tous les chantiers, sans mission automatique ; vues À planifier, Affectés, En cours, Problèmes/pauses, Terminés et historiques conservés.
+- [x] Distinguer Suivi administratif des attachements et du pilotage terrain ; réutiliser import, agenda, carte et affectations existants, sans modification de données.
+- [x] Vérifier connecté les filtres, le rechargement, la largeur mobile et le suivi administratif ; 6 tests des vues réussis.

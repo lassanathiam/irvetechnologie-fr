@@ -60,7 +60,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     label: "Chantiers",
     links: [
       { to: "/planning", label: "Planning", icon: CalendarClock },
-      { to: "/suivi", label: "Suivi & réception", icon: ListChecks },
+      { to: "/suivi", label: "Suivi administratif", icon: ListChecks },
       { to: "/attachements", label: "Attachements", icon: ClipboardList },
       { to: "/factures", label: "Factures", icon: Receipt },
     ],

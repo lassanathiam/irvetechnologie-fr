@@ -1,4 +1,5 @@
 import { EtapeMission } from "@/components/EtapeMission";
+import { correspondPilotage, VUES_PILOTAGE } from "@/lib/pilotage-planning";
 import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
 import { detecterRetardChantier, prochainChantierTournee, type PositionGps } from "@/lib/suivi-tournee";
@@ -135,9 +136,10 @@ import { libelleTypeChantier } from "@/lib/planning-styles";
 
 
 export const Route = createFileRoute("/_authenticated/planning/")({
-  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string } => ({
     rdv: typeof search.rdv === "string" ? search.rdv : undefined,
     vue: search.vue === "realises" ? "realises" : undefined,
+    pilotage: typeof search.pilotage === "string" ? search.pilotage : undefined,
   }),
   head: () => ({
     meta: [
@@ -148,7 +150,7 @@ export const Route = createFileRoute("/_authenticated/planning/")({
           "Planification des rendez-vous IRVE : adresse géolocalisée, tournées optimisées, validation de chantier et autorisations de voirie.",
       },
       { property: "og:title", content: "Planning des interventions — Borne de l’Ouest" },
-      { property: "og:description", content: "Mission terrain et planification des interventions IRVE." },
+      { property: "og:description", content: "Pilotage des chantiers : planification, affectations, avancement, problèmes et historiques IRVE." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -342,6 +344,8 @@ function PlanningPage() {
   const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList() });
   const voirie = useQuery({ queryKey: ["voirie"], queryFn: () => fetchVoirie() });
   const recherche = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const vuePilotage = VUES_PILOTAGE.some((v) => v.id === recherche.pilotage) ? recherche.pilotage : 'tous';
   const [active, setActive] = useState<string | null>(recherche.rdv ?? null);
   const [dossierCarte, setDossierCarte] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -365,7 +369,7 @@ function PlanningPage() {
   const [modeDistance, setModeDistance] = useState(false);
   const [cibleDistanceId, setCibleDistanceId] = useState<string | null>(null);
   const [dateGroupee, setDateGroupee] = useState("");
-  const [planningComplet, setPlanningComplet] = useState(recherche.vue === "realises");
+  const [planningComplet, setPlanningComplet] = useState(!recherche.rdv);
   const [detailsOuverts, setDetailsOuverts] = useState(false);
   const [plusPour, setPlusPour] = useState<string | null>(null);
   const [autresPour, setAutresPour] = useState<string | null>(null);
@@ -386,6 +390,7 @@ function PlanningPage() {
   const choisirMission = (id: string) => {
     setActive(id);
     setDossier(id);
+    setPlanningComplet(false);
     document.getElementById("mission-terrain")?.scrollIntoView({ block: "start" });
   };
   const [mobileSections, setMobileSections] = useState({
@@ -688,7 +693,7 @@ function PlanningPage() {
   const [montantsVisibles, setMontantsVisibles] = useState(true);
 
   /** Vue « Archives » : les chantiers clôturés sont rangés à part, sans être supprimés. */
-  const [vueListe, setVueListe] = useState<"encours" | "annules" | "clotures" | "recherche">("encours");
+  const [vueListe, setVueListe] = useState<"encours" | "annules" | "clotures" | "recherche">("recherche");
   const vueArchives = vueListe === "clotures";
   /** Filtre par état de chantier (tout, planifié, confirmé, réalisé, annulé). */
   const [filtreStatut, setFiltreStatut] = useState<string>("tous");
@@ -716,6 +721,7 @@ function PlanningPage() {
       const q = rechercheArchives.trim().toLowerCase();
       const rechercheGlobale = vueListe === "recherche";
       return toutes
+        .filter((r) => correspondPilotage(r, vuePilotage ?? 'tous'))
         .filter((r) => rechercheGlobale || ongletDe(r) === vueListe)
         .filter((r) => rechercheGlobale || filtreStatut === "tous" || r.statut === filtreStatut)
         // « Tous » : les chantiers en pause restent uniquement dans leur onglet.
@@ -736,7 +742,7 @@ function PlanningPage() {
         });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives],
+    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives, vuePilotage],
   );
   /** Chantiers en cours : toujours remontés en tête de page. */
   const enCours = useMemo(
@@ -1336,7 +1342,7 @@ function PlanningPage() {
         </div>
       )}
       <BandeauDoublons type="chantier" className="mx-auto mb-3 w-full max-w-full" />
-      <section id="mission-terrain" className="mx-auto mb-6 w-full min-w-0 max-w-full scroll-mt-4">
+      <section id="mission-terrain" hidden={planningComplet} className="mx-auto mb-6 w-full min-w-0 max-w-full scroll-mt-4">
         {(
           <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm">
             <span className="flex items-center gap-2 text-sm font-bold text-foreground">
@@ -1361,7 +1367,7 @@ function PlanningPage() {
           </div>
         )}
 
-        {missionTerrain && (() => {
+        {!planningComplet && missionTerrain && (() => {
           const retard = detecterRetardChantier(missionTerrain, new Date(horlogeMin));
           if (!retard) return null;
           if (!retardsSignalesRef.current.has(missionTerrain.id)) {
@@ -1591,7 +1597,7 @@ function PlanningPage() {
             </Button>
             <Button variant="outline" size="sm" className="h-auto min-h-10 whitespace-normal" onClick={() => planningComplet ? revenirMission() : ouvrirPlanning()} aria-expanded={planningComplet} aria-controls="planning-complet">
               {planningComplet ? <Smartphone /> : <CalendarClock />}
-              {planningComplet ? "Revenir à Mission terrain" : "Voir tout le planning"}
+              {planningComplet ? "Détails du chantier" : "Retour au pilotage"}
             </Button>
           </div>
         </div>
@@ -1826,19 +1832,17 @@ function PlanningPage() {
       {echecRdv && <EchecChantierDialog rdv={echecRdv} onClose={() => setEchecRdv(null)} onSent={refresh} />}
 
       <div id="planning-complet" hidden={!planningComplet}>
-        <Button variant="outline" className="mb-4 h-auto min-h-10 whitespace-normal" onClick={revenirMission}><Smartphone /> Revenir à Mission terrain</Button>
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
-          <p className="text-mono text-primary">Planning</p>
           <h1 className="text-2xl font-extrabold tracking-tight mt-1">
-            Chantiers, tournées & autorisations
+            Planning & pilotage des chantiers
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Adresse géolocalisée automatiquement, tournée optimisée, validation de chantier et
-            autorisation de voirie.
+            Planifiez, affectez et suivez toute l’équipe. Ouvrez un chantier uniquement lorsque vous avez besoin de son dossier.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild><Link to="/techniciens"><Users className="h-4 w-4" /> Affectations & dossiers</Link></Button>
           <button
             type="button"
             onClick={() => setVueBilan((v) => !v)}
@@ -1894,13 +1898,33 @@ function PlanningPage() {
         </div>
       </div>
 
-      {enCours.length > 0 && (
+      <section aria-label="Vue globale des chantiers" className="mb-6 space-y-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+          {VUES_PILOTAGE.map((v) => (
+            <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, pilotage: v.id })}
+              onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setRechercheArchives(''); setVueBilan(false); }}
+              aria-current={vuePilotage === v.id ? 'page' : undefined}
+              className={`min-w-0 rounded-xl border p-4 transition ${vuePilotage === v.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:border-primary/50'}`}>
+              <span className="block text-3xl font-extrabold text-primary">{list.isLoading ? '…' : toutes.filter((r) => correspondPilotage(r, v.id)).length}</span>
+              <span className="mt-1 block text-sm font-semibold">{v.label}</span>
+            </Link>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Tous les historiques sont conservés. Un chantier affecté peut aussi être en cours ou signalé : ces indicateurs ne s’additionnent pas.</p>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
+          <span className="min-w-0 flex-1">Après les travaux : les attachements décrivent ce qui est facturé ; le suivi administratif contrôle commande, facture, réception et dépôt.</span>
+          <Button variant="outline" size="sm" asChild><Link to="/suivi">Suivi administratif</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link to="/attachements">Attachements</Link></Button>
+        </div>
+      </section>
+
+      {vuePilotage === 'tous' && toutes.some((r) => correspondPilotage(r, 'en_cours')) && (
         <div className={`mb-6 rounded-xl border border-violet-400/60 bg-violet-50 p-4 dark:bg-violet-500/10 ${modeIntervention ? "hidden md:block" : ""}`}>
           <p className="text-mono text-xs font-bold uppercase tracking-[0.14em] text-violet-700 dark:text-violet-300">
             Travaux en cours
           </p>
           <ul className="mt-2 grid gap-2">
-            {enCours.map((r) => (
+            {toutes.filter((r) => correspondPilotage(r, 'en_cours')).map((r) => (
               <li key={r.id}>
                 <button
                   type="button"
@@ -2538,9 +2562,9 @@ function PlanningPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-mono text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-primary" />
-              {vueListe === "recherche" ? "Point client — tous les chantiers" : vueListe === "clotures" ? "Chantiers clôturés" : vueListe === "annules" ? "Rendez-vous annulés" : "Rendez-vous programmés"}
+              {vueListe === "recherche" ? (VUES_PILOTAGE.find((v) => v.id === vuePilotage)?.label ?? 'Tous les chantiers') : vueListe === "clotures" ? "Chantiers clôturés" : vueListe === "annules" ? "Rendez-vous annulés" : "Rendez-vous programmés"}
             </h2>
-            <div className="ml-auto inline-flex rounded-full border border-border p-0.5">
+            <div className="ml-auto inline-flex flex-wrap rounded-xl border border-border p-0.5" onClick={() => { void navigate({ search: (prev) => ({ ...prev, pilotage: 'tous' }) }); }}>
               <button
                 type="button"
                 onClick={() => { setVueListe("encours"); setFiltreStatut("tous"); }}
@@ -2575,7 +2599,7 @@ function PlanningPage() {
                   vueListe === "recherche" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary"
                 }`}
               >
-                <Search className="h-3.5 w-3.5" /> Point client
+                <Search className="h-3.5 w-3.5" /> Tous les historiques
               </button>
             </div>
           </div>

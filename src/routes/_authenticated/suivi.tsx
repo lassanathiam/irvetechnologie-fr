@@ -28,10 +28,10 @@ export const Route = createFileRoute("/_authenticated/suivi")({
   },
   head: () => ({
     meta: [
-      { title: "Suivi chantiers — Espace pro Borne de l'Ouest" },
+      { title: "Suivi administratif — Espace pro Borne de l'Ouest" },
       { name: "description", content: "Un seul circuit en 7 étapes : travaux terminés, attachement, envoi et consultation, commande, facture, réception, dépôt." },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Suivi chantiers — Borne de l'Ouest" },
+      { property: "og:title", content: "Suivi administratif — Borne de l'Ouest" },
       { property: "og:description", content: "Du chantier fait jusqu'au paiement, étape par étape." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -226,8 +226,8 @@ function SuiviPage() {
     : ETAPES_CHANTIER[etape - 1];
   return <ProShell><div className="space-y-4">
     <header>
-      <h1 className="text-2xl font-bold">Suivi chantiers</h1>
-      <p className="text-sm text-muted-foreground">Un seul chemin en 7 étapes, toujours dans le même ordre, rangé par client. Chaque chantier n’est qu’à une seule étape.</p>
+      <h1 className="text-2xl font-bold">Suivi administratif</h1>
+      <p className="text-sm text-muted-foreground">Après les travaux : attachement, commande, facture, réception et dépôt. Les montants et documents sont suivis ici ; la planification et l’avancement terrain restent dans Planning.</p>
     </header>
     {q.isLoading ? <Loader2 className="animate-spin text-primary" /> : q.error ? <p className="text-destructive">Suivi indisponible, rechargez la page.</p> : <>
       <nav aria-label="Étapes" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
