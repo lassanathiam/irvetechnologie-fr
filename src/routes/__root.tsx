@@ -137,7 +137,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       return { seoSurcharge: null };
     }
   },
-  head: () => ({
+  head: ({ matches }) => {
+    const estMission = matches.some((m) => String(m.routeId) === "/mission/$token");
+    return {
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
@@ -154,7 +156,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "google-site-verification", content: "GjobKfL3N-ClKGz9w-1NSj7ykWCpIeM3GKOuuEiLbUs" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "apple-mobile-web-app-title", content: "Borne Ouest" },
+      ...(!estMission ? [{ name: "apple-mobile-web-app-title", content: "Borne Ouest" }] : []),
       { name: "mobile-web-app-capable", content: "yes" },
     ],
     links: [
@@ -163,7 +165,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
-      { rel: "manifest", href: "/manifest.webmanifest" },
+      ...(!estMission ? [{ rel: "manifest", href: "/manifest.webmanifest" }] : []),
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "stylesheet", href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -260,7 +262,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         }),
       },
     ],
-  }),
+  };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

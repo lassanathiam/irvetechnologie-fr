@@ -25,7 +25,7 @@ import { minutesTravaillees } from '@/lib/planning-terrain';
 import { telLien, wazeLien } from '@/lib/contact-client';
 import { libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 import { estChantierTriphase } from '@/lib/chantier-phase';
-export const Route=createFileRoute('/mission/$token')({head:()=>({meta:[{title:'Mission chantier — Borne de l’Ouest'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'Mission chantier — Borne de l’Ouest'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'}]}),component:MissionPage});
+export const Route=createFileRoute('/mission/$token')({head:({params})=>({meta:[{title:'IRVE Tech — Mission chantier'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'IRVE Tech — Mission chantier'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'},{name:'apple-mobile-web-app-title',content:'IRVE Tech'}],links:[{rel:'manifest',href:`/api/public/manifest-mission?token=${params.token}`}]}),component:MissionPage});
 function MissionPage(){
  const {token}=Route.useParams(),qc=useQueryClient();
  const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
@@ -37,16 +37,6 @@ function MissionPage(){
  // Le manifeste du site ouvre l'espace pro : ici on pointe l'application installée sur la page terrain.
  const e=useQuery({queryKey:['mission-acces',token],queryFn:()=>etat({data:{token}}),retry:false});
  const q=useQuery({queryKey:['mission-terrain',token,session],queryFn:()=>{if(!session)throw new Error('Code requis.');return lire({data:{token,session}});},enabled:hydrate&&Boolean(session),refetchInterval:30_000,retry:false});
- // Le manifeste du site ouvre l'espace pro : ici on pointe l'application installée sur la page terrain.
- useEffect(()=>{
-  const lien=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  const titre=document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
-  const hrefAvant=lien?.href??null, titreAvant=titre?.content??null;
-  const prenom=(q.data?.nom??e.data?.nom??'').replace(/[^\p{L}\p{M}\s'-]/gu,'').trim().split(/\s+/)[0];
-  if(lien) lien.href=`/api/public/manifest-mission?token=${token}`;
-  if(titre) titre.content=prenom?`Mission ${prenom}`:'Mission chantier';
-  return ()=>{if(lien&&hrefAvant)lien.href=hrefAvant;if(titre&&titreAvant)titre.content=titreAvant;};
- },[token,q.data?.nom,e.data?.nom]);
  const toutes=q.data?.missions??[];
  const estTermine=(m:typeof toutes[number])=>Boolean(m.termine_at)||['termine','realise'].includes(m.statut);
  const ouvertes=toutes.filter(m=>!estTermine(m)&&m.statut!=='annule');
@@ -103,11 +93,11 @@ function MissionPage(){
  const carte=<InterventionsMap markers={markers} activeId={mission?.id} onSelect={id=>void choisirCarte(id)} height={carteGrande?Math.max(300,window.innerHeight-200):380} positionLive={position} bases={base?[{lat:base.lat,lng:base.lng,label:`${q.data?.nom??'Moi'} · ${base.adresse}`}]:[]} routeCoords={arrivee.data&&!arrivee.data.indisponible?arrivee.data.coords:null} routeLabel={arrivee.data&&!arrivee.data.indisponible?`Départ → chantier · ${arrivee.data.km} km · ${arrivee.data.minutes} min`:undefined} scrollWheelZoom={carteGrande}/>;
  return <main className="pro-shell min-h-screen bg-background text-foreground"><div className="mx-auto max-w-6xl px-4 py-4 space-y-4">
  <header className="flex items-center justify-between gap-3 border-b border-border pb-4"><div className="flex items-center gap-3 min-w-0"><BrandLogo className="h-12 w-12"/><div><h1 className="font-bold text-xl">Mission chantier</h1><p className="text-sm text-primary font-semibold">{q.data?.nom??e.data?.nom??'Borne de l’Ouest'}</p></div></div><div className="flex gap-1"><ThemeToggle/>{session&&<Button variant="ghost" size="icon" aria-label="Déconnexion terrain" onClick={async()=>{setGeo(false);try{await quitter({data:{token,session}});}catch{}localStorage.removeItem(`mission-session-${token}`);setSession(null);qc.removeQueries({queryKey:['mission-terrain',token]});qc.removeQueries({queryKey:['mission-collegues',token]});}}><LogOut/></Button>}</div></header>
+ {!e.error&&<InstallerMission/>}
  {(erreur||e.error||q.error)&&<p role="alert" className="text-destructive border border-destructive rounded-md p-3">{erreur??e.error?.message??q.error?.message}</p>}
  {!hydrate||e.isPending?<p>Chargement…</p>:!session&&!e.error?<form className="max-w-md mx-auto space-y-4 py-8" onSubmit={ev=>{ev.preventDefault();void connexion();}}><h2 className="text-lg font-bold">{e.data?.code_defini?'Votre code personnel':'Créer votre code personnel'}</h2><label className="block text-sm">Code à six chiffres<input type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" aria-label="Code personnel" value={pin} onChange={ev=>setPin(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>{!e.data?.code_defini&&<label className="block text-sm">Confirmer le code<input type="password" inputMode="numeric" maxLength={6} aria-label="Confirmer le code" value={confirmation} onChange={ev=>setConfirmation(ev.target.value.replace(/\D/g,''))} className="w-full mt-2 border border-border bg-background rounded-md p-3"/></label>}<Button disabled={busy||pin.length!==6} className="w-full">{busy?'Ouverture…':'Ouvrir mes missions'}</Button></form>:null}
  {session&&q.isPending&&<p>Chargement de vos missions…</p>}
  {session&&q.data&&!q.error&&<MissionAdresse token={token} session={session} adresse={base?.adresse??null}/>}
- {session&&q.data&&!q.error&&<InstallerMission prenom={(q.data?.nom??e.data?.nom??'').split(' ')[0]||null}/>}
  {session&&q.data&&!q.error&&base&&<><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{groupes.proches.length} chantier(s) · {libelleJours}</p><Button variant="outline" onClick={()=>setCarteGrande(true)}><Maximize2/>Carte en grand</Button></div>
  <div className="grid lg:grid-cols-2 gap-5"><div className="space-y-4">
  {mission&&stMission?<article className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-border bg-card shadow-lg">

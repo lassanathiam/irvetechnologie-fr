@@ -34,13 +34,11 @@ export const Route = createFileRoute("/api/public/manifest-mission")({
           .split(/\s+/)[0]
           .slice(0, 20);
 
-        const nomApp = prenom ? `Mission ${prenom}` : "Mission chantier";
-
         return new Response(
           JSON.stringify({
             id: `/mission/${token}`,
-            name: `${nomApp} — Borne de l'Ouest`,
-            short_name: nomApp,
+            name: "IRVE Tech — Missions chantier",
+            short_name: "IRVE Tech",
             description: `Tournées, photos, PV et retours de chantier de ${prenom || "l'équipe"} chez Borne de l'Ouest (IRVE Technologie).`,
             start_url: `/mission/${token}`,
             scope: "/mission/",
