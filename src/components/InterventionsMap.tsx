@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LocateFixed } from "lucide-react";
+import { CalendarClock, LocateFixed } from "lucide-react";
 import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { milieuTrace } from "@/lib/ordre-chantiers";
@@ -161,6 +161,8 @@ export function InterventionsMap({
   /** Signature des repères déjà cadrés (évite de recadrer à chaque clic). */
   const fitRef = useRef<string>("");
   const [locationPending, setLocationPending] = useState(false);
+  // Étiquette jour · heure sous chaque repère (repliable pour éviter la surcharge).
+  const [afficherRdv, setAfficherRdv] = useState(true);
 
   function refreshSize() {
     if (!map.current) return;
@@ -395,6 +397,21 @@ export function InterventionsMap({
           })
           .addTo(layer.current);
       }
+      const rdv = afficherRdv && !selectionMode ? rdvCourt(m.date) : null;
+      if (rdv) {
+        leaflet
+          .marker([m.lat, m.lng], {
+            interactive: false,
+            zIndexOffset: 900,
+            icon: leaflet.divIcon({
+              className: "",
+              iconSize: [0, 0],
+              iconAnchor: [0, -16],
+              html: `<span class="rdv-map-heure">${escapeHtml(rdv)}</span>`,
+            }),
+          })
+          .addTo(layer.current);
+      }
       mk.bindTooltip(
         `<strong>${escapeHtml(m.label)}</strong>${m.date ? `<br>${escapeHtml(m.date)}` : ""}`,
         { direction: "top", offset: [0, -18], className: "rdv-map-date-tooltip" },
@@ -574,7 +591,7 @@ export function InterventionsMap({
   useEffect(() => {
     drawMarkers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [markers, selectedIds, selectionMode, basesProp, techniciens]);
+   }, [markers, selectedIds, selectionMode, basesProp, techniciens, afficherRdv]);
 
   useEffect(() => {
     const mk = activeId ? byId.current[activeId] : null;
@@ -630,6 +647,21 @@ export function InterventionsMap({
   return (
     <div className="relative w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
       <div ref={el} style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
+      {markers.some((m) => m.date) && (
+        <div className="absolute top-3 right-3 z-[500]">
+          <Button
+            type="button"
+            size="sm"
+            variant={afficherRdv ? "default" : "secondary"}
+            onClick={() => setAfficherRdv((v) => !v)}
+            aria-pressed={afficherRdv}
+            className="h-9 gap-1.5 rounded-full shadow-md"
+          >
+            <CalendarClock className="h-4 w-4" />
+            {afficherRdv ? "Masquer les RDV" : "Afficher les RDV"}
+          </Button>
+        </div>
+      )}
       <div className="absolute bottom-3 left-3 z-[500]">
         <Button
           type="button"
@@ -651,4 +683,19 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
   );
+}
+
+/** « lun. 7 · 10:00 » à partir de la date du repère (ISO ou « AAAA-MM-JJ · créneau »). */
+function rdvCourt(d?: string | null) {
+  if (!d) return null;
+  const iso = d.match(/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?/);
+  if (!iso) return d.slice(0, 18);
+  const complet = iso[0].length > 10;
+  const dt = new Date(complet ? iso[0] : `${iso[0]}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return null;
+  const jour = dt.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric" });
+  const heure = complet
+    ? dt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })
+    : (d.slice(10).match(/\d{1,2}[:h]\d{2}/)?.[0].replace("h", ":") ?? "");
+  return [jour, heure].filter(Boolean).join(" · ");
 }
