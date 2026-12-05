@@ -200,7 +200,7 @@ export function FactureEditor({ facture, items, onDone, onCreated, rdvInitiaux =
         <textarea rows={2} className={inp} value={f.conditions_paiement} onChange={(e) => setF({ ...f, conditions_paiement: e.target.value })} />
       </label>
       <label className="block text-xs text-muted-foreground">Notes
-        <textarea rows={2} className={inp} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <textarea rows={2} className={`${inp} text-destructive font-semibold`} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
       </label>
       <div className="text-mono text-sm">Total HT {eur(totals.total_ht)} · TVA {eur(totals.total_tva)} · <b>TTC {eur(totals.total_ttc)}</b></div>
       {save.isError && <p className="text-xs text-destructive">{save.error instanceof Error ? save.error.message : "Erreur"}</p>}

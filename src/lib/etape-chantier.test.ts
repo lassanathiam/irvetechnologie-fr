@@ -8,6 +8,11 @@ describe("attachements réservés à la sous-traitance", () => {
   it("conserve les chantiers de sous-traitance à attacher", () => {
     expect(chantierAAttacher({ origine: "sous_traitance" })).toBe(true);
   });
+  it("ne repropose pas un chantier dont la facture est déjà faite", () => {
+    expect(chantierAAttacher({ origine: "sous_traitance", statut_facturation: "facture" })).toBe(false);
+    expect(chantierAAttacher({ origine: "sous_traitance", statut_facturation: "paye" })).toBe(false);
+    expect(chantierAAttacher({ origine: "sous_traitance", statut_facturation: "a_facturer" })).toBe(true);
+  });
 });
 
 const base = { attachement: true, envoye: true, commande: false, receptionne: false, facture: false, depose: false, paye: false };

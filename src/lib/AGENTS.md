@@ -18,3 +18,5 @@
 - Mission dossiers reuse Planning's intervention/material rules and PreAttachementRetour with an assignment-scoped catalogue; allowlisted operational writes use optimistic concurrency and never change billing, ownership or signatures (why: identical field work without granting staff access).
 
 - Planning and the technician portal share EnteteMission and EtapeMission, under pro-shell tokens, so appointment colors and the vertical workflow cannot diverge.
+
+- Attachment candidates share `chantierAAttacher` in Suivi and the picker; exclude billed/paid jobs as well as direct sales, without altering existing attachments (why: invoices must never generate duplicate attachment tasks).

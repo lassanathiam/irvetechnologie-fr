@@ -9,8 +9,8 @@ export type EtapeChantier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export const ETAPE_TERMINEE: EtapeChantier = 8;
 
 /** Les ventes directes passent par devis → facture, jamais par un attachement. */
-export function chantierAAttacher(r: { origine?: string | null }): boolean {
-  return r.origine === "sous_traitance";
+export function chantierAAttacher(r: { origine?: string | null; statut_facturation?: string | null }): boolean {
+  return r.origine === "sous_traitance" && !["facture", "paye"].includes(r.statut_facturation ?? "");
 }
 
 export const ETAPES_CHANTIER: { n: EtapeChantier; label: string; court: string; aide: string }[] = [

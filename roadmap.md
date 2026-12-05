@@ -219,3 +219,9 @@
 ## Commandes ENSIO — facturation du 05/12/2026
 - [x] Rapprocher les 53 commandes des captures : 17 nouvelles factures F-2026-0071 à F-2026-0087 (6 046,50 € HT), factures et paiements existants conservés sans doublon.
 - [x] Marquer les 16 chantiers verts non encore réceptionnés ; laisser les jaunes non réceptionnés, sans envoi, dépôt ni modification de paiement.
+
+## Ajustements administratifs et rendez-vous — 05/12/2026
+- [x] Désactiver Charge Expert sans perdre l’historique et exclure les chantiers déjà facturés des attachements à faire.
+- [x] Afficher les notes des factures en rouge et les étiquettes RDV en vert sur la carte.
+- [x] Afficher les dates des accès techniciens en JJ-MM-AAAA HH:mm et vérifier les écrans.
+- [x] Retirer Anthony Macé des attachements à faire : facture déjà faite, confirmée par le propriétaire.

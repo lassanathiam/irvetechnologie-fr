@@ -34,7 +34,7 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
     const idsRdv = [...rdvIds];
     const rdvs: any[] = [];
     for (let i = 0; i < idsRdv.length; i += 300) {
-      const { data, error } = await s.from("rendezvous").select("id, client_nom, cp_ville, adresse, date_debut, termine_at, receptionne_at, statut, partenaire, montant_ht, origine").in("id", idsRdv.slice(i, i + 300));
+      const { data, error } = await s.from("rendezvous").select("id, client_nom, cp_ville, adresse, date_debut, termine_at, receptionne_at, statut, partenaire, montant_ht, origine, statut_facturation").in("id", idsRdv.slice(i, i + 300));
       if (error) throw new Error(error.message);
       rdvs.push(...(data ?? []));
     }

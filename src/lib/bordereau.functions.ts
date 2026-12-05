@@ -192,7 +192,7 @@ export const listChantiersAAttacher = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     let q = context.supabase
       .from("rendezvous")
-      .select("id, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, chantier_valide, statut, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire, origine")
+      .select("id, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, chantier_valide, statut, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire, origine, statut_facturation")
       .order("date_debut");
     if (data.ids?.length) q = q.in("id", data.ids);
     // Tous donneurs d'ordre : seulement les chantiers réellement terminés (choix du chantier sur une ligne).

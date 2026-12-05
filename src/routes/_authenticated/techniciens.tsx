@@ -23,7 +23,10 @@ export const Route = createFileRoute('/_authenticated/techniciens')({
 });
 
 const dateJour = (date: string) => new Date(date).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
-const dateLisible = (date: string) => new Date(date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dateLisible = (date: string) => {
+  const d = new Date(date);
+  return `${d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' }).replaceAll('/', '-')} ${d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })}`;
+};
 
 function TechniciensPage() {
   const lire = useServerFn(gestionTechniciens), inviter = useServerFn(inviterTechnicien), affecter = useServerFn(affecterMission), revoquer = useServerFn(revoquerTechnicien), qc = useQueryClient();

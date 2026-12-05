@@ -230,7 +230,7 @@ export function DocumentPrint({
             </p>
           )}
           {doc.notes && (
-            <p className="text-[12px] whitespace-pre-line">
+            <p className="text-[12px] whitespace-pre-line" style={isFacture ? { color: "#dc2626" } : undefined}>
               <span className="font-bold">Notes : </span>
               {doc.notes}
             </p>

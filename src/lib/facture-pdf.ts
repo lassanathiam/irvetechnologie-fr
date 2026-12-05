@@ -366,7 +366,7 @@ export async function creerFacturePdf(doc: DocHeader, items: DocLine[]) {
   ctx.page.drawText("CONDITIONS GÉNÉRALES DE VENTE", { x: MARGE, y: ctx.y, size: 8.5, font: bold, color: NOIR });
   ctx.y -= 13;
   if (doc.conditions_paiement) texte(ctx, `Modalités de paiement : ${doc.conditions_paiement}`, { size: 8.5 });
-  if (doc.notes) texte(ctx, `Notes : ${doc.notes}`, { size: 8.5 });
+  if (doc.notes) texte(ctx, `Notes : ${doc.notes}`, { size: 8.5, color: rgb(220 / 255, 38 / 255, 38 / 255) });
   for (const mention of MENTIONS_FACTURE) texte(ctx, `· ${mention}`, { size: 7.5, color: GRIS, interligne: 1.3 });
 
   // ---- RIB ----
