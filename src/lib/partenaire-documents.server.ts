@@ -20,9 +20,17 @@ export async function documentsDuPartenaire(db: SupabaseClient, p: { id: string;
   if (auteurs.length===1) auteur=auteurs[0] ?? null;
  }
  if (!auteur) return [];
- const q = await db.from('attachements_travaux').select('id,numero,objet,rendezvous_id,client_nom,statut,total_ht,date_emission,public_token,validation_requise,accepted_at,signataire_nom,bon_commande,created_by,sent_at,demande_correction,correction_demandee_at').eq('created_by',auteur).not('sent_at','is',null).neq('statut','annule').order('date_emission',{ascending:false}).limit(2000);
+ const q = await db.from('attachements_travaux').select('id,numero,objet,rendezvous_id,client_nom,statut,total_ht,date_emission,public_token,validation_requise,accepted_at,signataire_nom,bon_commande,created_by,sent_at,demande_correction,correction_demandee_at,facture_id,depose_at,envoye_facturation_at,paye_at').eq('created_by',auteur).not('sent_at','is',null).neq('statut','annule').order('date_emission',{ascending:false}).limit(2000);
  if (q.error) throw new Error('Lecture des attachements impossible.');
  const autorises = (q.data ?? []).filter(a => documentPartenaireAutorise(a,identites,auteur));
  if (!autorises.length) return [];
- return avecNomsChantiers(db, autorises);
+ // Lire uniquement les factures liées aux attachements déjà autorisés pour ce partenaire.
+ const ids = [...new Set(autorises.map(a=>a.facture_id).filter((id): id is string=>Boolean(id)))];
+ const factures = new Map<string, {numero:string;statut:string;depose_at:string|null;paid_at:string|null;date_echeance:string|null}>();
+ for(let i=0;i<ids.length;i+=200) {
+  const f=await db.from('factures').select('id,numero,statut,depose_at,paid_at,date_echeance').in('id',ids.slice(i,i+200));
+  if(f.error) throw new Error('Lecture du suivi des factures impossible.');
+  for(const {id,...suivi} of f.data??[]) factures.set(id,suivi);
+ }
+ return avecNomsChantiers(db, autorises.map(a=>({...a,facture:factures.get(a.facture_id??'')??null})));
 }

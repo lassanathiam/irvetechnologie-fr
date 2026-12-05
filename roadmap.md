@@ -247,3 +247,8 @@
 
 ## Couleurs Planning / Accès techniciens
 - [x] Harmoniser en bleu Plus de détails, visite technique et accès aux fiches ; ouverture/repli vérifiés dans Planning réel et mission fictive, couleurs jour/nuit et téléphone contrôlées, aucun dossier modifié.
+
+## Attachements partenaires — colonnes
+- [x] Relier le suivi aux seules factures des attachements autorisés du partenaire ; données de suivi uniquement, aucun paiement modifié.
+- [x] Afficher les cinq colonnes validation → facturation → dépôt → paiement/clôture, corrections séparées, actualisation au retour dans l’onglet.
+- [x] Vérifier le passage d’un même attachement entre les colonnes sur données fictives, sans doublon ; ordinateur/téléphone sans débordement et 34 tests réussis.
