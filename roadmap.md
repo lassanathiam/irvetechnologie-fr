@@ -215,3 +215,7 @@
 - [x] Ouvrir sur tous les chantiers, sans mission automatique ; vues À planifier, Affectés, En cours, Problèmes/pauses, Terminés et historiques conservés.
 - [x] Distinguer Suivi administratif des attachements et du pilotage terrain ; réutiliser import, agenda, carte et affectations existants, sans modification de données.
 - [x] Vérifier connecté les filtres, le rechargement, la largeur mobile et le suivi administratif ; 6 tests des vues réussis.
+
+## Commandes ENSIO — facturation du 05/12/2026
+- [x] Rapprocher les 53 commandes des captures : 17 nouvelles factures F-2026-0071 à F-2026-0087 (6 046,50 € HT), factures et paiements existants conservés sans doublon.
+- [x] Marquer les 16 chantiers verts non encore réceptionnés ; laisser les jaunes non réceptionnés, sans envoi, dépôt ni modification de paiement.
