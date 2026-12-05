@@ -218,6 +218,33 @@ export function InterventionsMap({
           attribution: "&copy; OpenStreetMap",
         })
         .addTo(map.current);
+      const villes: [string, string, number, number][] = [
+        ["Nantes", "44", 47.218, -1.554], ["Saint-Nazaire", "44", 47.273, -2.214],
+        ["Angers", "49", 47.478, -0.563], ["Cholet", "49", 47.06, -0.879], ["Saumur", "49", 47.26, -0.077],
+        ["Rennes", "35", 48.117, -1.678], ["Saint-Malo", "35", 48.649, -2.026],
+        ["Brest", "29", 48.39, -4.486], ["Quimper", "29", 47.996, -4.102],
+        ["Vannes", "56", 47.658, -2.76], ["Lorient", "56", 47.748, -3.37],
+        ["Saint-Brieuc", "22", 48.514, -2.765], ["Le Mans", "72", 48.006, 0.199],
+        ["Laval", "53", 48.073, -0.77], ["La Roche-sur-Yon", "85", 46.67, -1.426],
+        ["Les Sables-d'Olonne", "85", 46.497, -1.783], ["Niort", "79", 46.323, -0.465],
+        ["Poitiers", "86", 46.58, 0.34], ["La Rochelle", "17", 46.16, -1.151],
+        ["Tours", "37", 47.394, 0.685], ["Caen", "14", 49.183, -0.37],
+      ];
+      const villesLayer = leaflet.layerGroup().addTo(map.current);
+      for (const [nom, dep, lat, lng] of villes) {
+        leaflet
+          .marker([lat, lng], {
+            interactive: false,
+            keyboard: false,
+            zIndexOffset: -1000,
+            icon: leaflet.divIcon({
+              className: "",
+              iconSize: [0, 0],
+              html: `<div style="transform:translate(-50%,-50%);white-space:nowrap;font:700 13px system-ui,sans-serif;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none">${nom} <span style="background:#0f172a;color:#fff;border-radius:4px;padding:0 4px;font-size:11px">${dep}</span></div>`,
+            }),
+          })
+          .addTo(villesLayer);
+      }
       layer.current = leaflet.layerGroup().addTo(map.current);
       routeLayer.current = leaflet.layerGroup().addTo(map.current);
       drawMarkers();
