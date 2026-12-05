@@ -469,13 +469,8 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
   });
 
 /** Suivi du matériel côté partenaire. */
-export const MATERIEL_STATUTS = ["en_cours", "envoye", "sur_place"] as const;
-
-export const MATERIEL_LABELS: Record<(typeof MATERIEL_STATUTS)[number], string> = {
-  en_cours: "Matériel en cours",
-  envoye: "Matériel envoyé",
-  sur_place: "Matériel sur place",
-};
+export { MATERIEL_STATUTS, MATERIEL_LABELS } from "./materiel-partenaire";
+import { materielPartenaireSchema } from "./materiel-partenaire";
 
 const dossierSchema = tokenSchema.extend({
   client_nom: z.string().trim().min(2).max(160),
@@ -502,7 +497,7 @@ const dossierSchema = tokenSchema.extend({
     }, z.number().min(0).max(1_000_000))
     .default(0),
   notes: z.string().trim().max(2000).optional().nullable(),
-  materiel_statut: z.enum(MATERIEL_STATUTS).default("en_cours"),
+  materiel_statut: materielPartenaireSchema.default("en_cours"),
   nature_dossier: z.enum(["installation", "remplacement", "maintenance"]).optional().nullable(),
   materiel_fourni: z
     .array(z.object({ libelle: z.string().trim().min(1).max(120), quantite: z.number().min(0).max(10000) }))
@@ -678,7 +673,7 @@ export const majMaterielPartenaire = createServerFn({ method: "POST" })
     tokenSchema
       .extend({
         rendezvous_id: z.string().uuid(),
-        materiel_statut: z.enum(MATERIEL_STATUTS),
+        materiel_statut: materielPartenaireSchema,
       })
       .parse(raw),
   )

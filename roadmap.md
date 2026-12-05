@@ -252,3 +252,9 @@
 - [x] Relier le suivi aux seules factures des attachements autorisés du partenaire ; données de suivi uniquement, aucun paiement modifié.
 - [x] Afficher les cinq colonnes validation → facturation → dépôt → paiement/clôture, corrections séparées, actualisation au retour dans l’onglet.
 - [x] Vérifier le passage d’un même attachement entre les colonnes sur données fictives, sans doublon ; ordinateur/téléphone sans débordement et 34 tests réussis.
+
+## Vue d’ensemble partenaire / Finances — 05/12/2026
+- [x] Renommer l’accès Attachements en Finances et rendre les étapes de la vue d’ensemble cliquables.
+- [x] Séparer Chantiers, Matériel et Finances ; ajouter Récupéré à l’agence sans modifier les historiques.
+- [x] Expliquer au propriétaire le rôle des trois onglets.
+- [x] Vérifier navigation, filtrage et matériel sur ordinateur et téléphone, avec données fictives ; 22 tests réussis, aucun vrai dossier modifié.

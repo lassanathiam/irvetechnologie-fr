@@ -19,7 +19,6 @@ import {
   Euro,
   LayoutDashboard,
   Activity,
-  FileText,
   Upload,
   ArrowRight,
 } from "lucide-react";
@@ -52,17 +51,22 @@ import { dossierCorrespondAuFiltre } from "@/lib/partenaireDossierFilter";
 
 export const Route = createFileRoute("/partenaire/$token")({
   ssr: false,
-  validateSearch: (s) => ({ rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil" }),
+  validateSearch: (s) => ({
+    rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil",
+    ...(typeof s["vue"] === "string" ? { vue: s["vue"] } : {}),
+    ...(typeof s["etape"] === "string" ? { etape: s["etape"] } : {}),
+    ...(typeof s["materiel"] === "string" ? { materiel: s["materiel"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Espace partenaire — IRVE Technologie" },
       {
         name: "description",
         content:
-          "Espace privé des partenaires IRVE Technologie : planning, fiches techniques, avancement des travaux et validation des attachements.",
+          "Espace privé des partenaires IRVE Technologie : planning, fiches techniques, matériel, avancement des travaux et finances.",
       },
       { property: "og:title", content: "Espace partenaire — IRVE Technologie" },
-      { property: "og:description", content: "Planning, fiches techniques, suivi des travaux et attachements dans un espace privé." },
+      { property: "og:description", content: "Planning, fiches techniques, matériel, suivi des travaux et finances dans un espace privé." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
@@ -336,7 +340,9 @@ function EspacePartenaire({
   session: string;
   onDeconnexion: () => void;
 }) {
-  const rubriqueLue = getRouteApi("/partenaire/$token").useSearch().rubrique;
+  const recherche = getRouteApi("/partenaire/$token").useSearch();
+  const rubriqueLue = recherche.rubrique;
+  const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
   const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
@@ -820,26 +826,38 @@ function EspacePartenaire({
             ['planning', 'Planning', CalendarDays],
             ['imports', 'Imports et fiches', Upload],
             ['suivi', 'Suivi des travaux', Activity],
-            ['documents', 'Attachements', FileText],
+            ['documents', 'Finances', Euro],
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
         </nav>
         {rubrique==='accueil' && <>
           <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
-            <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Vos chantiers, du planning à la validation.</h1>
+            <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Vos chantiers, du planning au paiement.</h1>
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Transmettez votre planning et vos fiches, suivez nos interventions et retrouvez vos attachements dans un seul espace privé.</p>
-            <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes attachements<ArrowRight className="size-4"/></Link></div>
+            <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes finances<ArrowRight className="size-4"/></Link></div>
           </section>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
-            ['À planifier', dossiersAPlanifier.length],['Planifiés',dossiersPlanifies.length],['Interventions en cours',dossiersEnCours.length],['Travaux terminés',dossiersTerminesAFacturer.length+dossiersFactures.length]
-          ].map(([label,valeur])=><div key={label} className="rounded-xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p></div>)}</div>
+          <nav aria-label="Onglets de la vue d’ensemble" className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-card p-2">
+            {([['chantiers','Chantiers',CalendarDays],['materiel','Matériel',Package],['finances','Finances',Euro]] as const).map(([cle,titre,Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:'accueil',vue:cle}} aria-current={vue===cle?'page':undefined} className={`flex min-h-12 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold ${vue===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/>{titre}</Link>)}
+          </nav>
+          {vue==='chantiers' && <>
+            <p className="text-sm text-muted-foreground">Cliquez sur une étape pour consulter les chantiers concernés.</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{([
+              ['À planifier', buckets.aPlanifier.length,'planning','a-planifier'],['Planifiés',buckets.planifies.length,'planning','planifies'],['Interventions en cours',buckets.enCours.length,'suivi','encours'],['Travaux terminés',buckets.terminesAFacturer.length+buckets.factures.length,'suivi','termines']
+            ] as const).map(([label,valeur,destination,etape])=><Link key={label} to="/partenaire/$token" params={{token}} search={{rubrique:destination,etape}} className="rounded-xl border border-border bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir les chantiers<ArrowRight className="size-3"/></span></Link>)}</div>
+          </>}
+          {vue==='materiel' && <>
+            <p className="text-sm text-muted-foreground">Suivez la préparation, l’envoi, le retrait en agence et la présence sur place. Sélectionnez un état pour retrouver les dossiers.</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{MATERIEL_STATUTS.map(statut => <Link key={statut} to="/partenaire/$token" params={{token}} search={{rubrique:'accueil',vue:'materiel',materiel:statut}} aria-current={recherche.materiel===statut?'true':undefined} className={`rounded-xl border bg-card p-4 ${recherche.materiel===statut?'border-primary':'border-border hover:border-primary'}`}><p className="text-xs text-muted-foreground">{MATERIEL_LABELS[statut]}</p><p className="mt-2 text-3xl font-extrabold text-primary">{dossiers.filter(d=>(d.materiel_statut??'en_cours')===statut).length}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir les dossiers<ArrowRight className="size-3"/></span></Link>)}</div>
+            <section className="space-y-3" aria-label="Dossiers par matériel"><h2 className="text-xl font-bold">{MATERIEL_LABELS[recherche.materiel as keyof typeof MATERIEL_LABELS] ?? 'Tous les états du matériel'}</h2><ul className="grid gap-3 sm:grid-cols-2">{dossiers.filter(d=>!recherche.materiel || !MATERIEL_STATUTS.includes(recherche.materiel as (typeof MATERIEL_STATUTS)[number]) || (d.materiel_statut??'en_cours')===recherche.materiel).map(renderDossier)}</ul>{!dossiers.some(d=>!recherche.materiel || (d.materiel_statut??'en_cours')===recherche.materiel) && <p className="text-sm text-muted-foreground">Aucun dossier dans cet état.</p>}</section>
+          </>}
+          {vue==='finances' && <DocumentsPartenaire token={token} session={session} rubrique="documents" dossiers={dossiers} />}
           <InstallerApp />
         </>}
         {(rubrique==='imports' || rubrique==='documents') && <DocumentsPartenaire token={token} session={session} rubrique={rubrique} dossiers={dossiers} />}
 
 
 
-        {(rubrique==='accueil' || rubrique==='planning') && (espace.data?.dossiers.length ?? 0) > 0 &&
+        {((rubrique==='accueil' && vue==='chantiers') || (rubrique==='planning' && !recherche.etape)) && (espace.data?.dossiers.length ?? 0) > 0 &&
           (() => {
             const tous = espace.data!.dossiers;
             const dates = tous
@@ -1083,8 +1101,9 @@ function EspacePartenaire({
           </form>
         ))}
 
-        {(rubrique==='accueil' || rubrique==='planning' || rubrique==='suivi') && <section className="space-y-3">
+        {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning' || rubrique==='suivi') && <section className="space-y-3">
           <h2 className="text-xl font-bold">{rubrique==='planning'?'Mes rendez-vous':rubrique==='suivi'?'Avancement des travaux':'Mes chantiers'}</h2>
+          {recherche.etape && <Link to="/partenaire/$token" params={{token}} search={{rubrique}} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary">Afficher toutes les étapes<ArrowRight className="size-4"/></Link>}
           <label className="block">
             <span className="text-mono text-xs text-muted-foreground">
               Recherche rapide (nom, ville, adresse, téléphone)
@@ -1144,7 +1163,7 @@ function EspacePartenaire({
                   items: dossiersFactures,
                   badgeCls: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
                 },
-              ].filter(section => rubrique!=='planning' || ['a-planifier','planifies'].includes(section.key)).map((section) => {
+              ].filter(section => (rubrique!=='planning' || ['a-planifier','planifies'].includes(section.key)) && (!recherche.etape || section.key===recherche.etape || (recherche.etape==='termines' && section.key==='factures'))).map((section) => {
                 const etendue = sectionsEtendues[section.key] === true;
                 const visibles = etendue
                   ? section.items

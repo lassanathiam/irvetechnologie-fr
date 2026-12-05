@@ -54,7 +54,7 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
   try {window.location.assign(await lien({data:{token,session,id,nature}}));} catch(e) {setError(e instanceof Error?e.message:'Téléchargement impossible.');}
  }
  return <section className="space-y-5">
-  <div><h2 className="text-xl font-bold">{rubrique==='imports'?'Plannings et fiches techniques':'Mes attachements'}</h2><p className="mt-1 text-sm text-muted-foreground">{rubrique==='imports'?'Choisissez de créer les nouveaux rendez-vous après relecture ou de laisser IRVE intégrer vos documents. Les dossiers existants sont conservés.':'De la validation au paiement : retrouvez chaque attachement dans sa colonne, avec le suivi de sa facture.'}</p></div>
+  <div><h2 className="text-xl font-bold">{rubrique==='imports'?'Plannings et fiches techniques':'Mes finances'}</h2><p className="mt-1 text-sm text-muted-foreground">{rubrique==='imports'?'Choisissez de créer les nouveaux rendez-vous après relecture ou de laisser IRVE intégrer vos documents. Les dossiers existants sont conservés.':'De la validation au paiement : retrouvez chaque attachement dans sa colonne, avec le suivi de sa facture.'}</p></div>
   {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   {q.error && <p role="alert" className="text-sm text-destructive">{q.error.message}</p>}
   {message && <p role="status" className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm text-primary">{message}</p>}
