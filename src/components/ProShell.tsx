@@ -53,46 +53,41 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     label: "Pilotage",
     links: [
       { to: "/espace", label: "Tableau de bord", icon: LayoutDashboard },
-      { to: "/planning", label: "Planning", icon: CalendarClock },
-      { to: "/techniciens", label: "Techniciens et missions", icon: Users },
       { to: "/notifications", label: "Notifications", icon: Bell },
     ],
   },
   {
-    label: "Commercial & Finance",
+    label: "Chantiers",
+    links: [
+      { to: "/planning", label: "Planning", icon: CalendarClock },
+      { to: "/techniciens", label: "Techniciens & retours", icon: Users },
+      { to: "/suivi", label: "Suivi & réception", icon: ListChecks },
+      { to: "/attachements", label: "Attachements", icon: ClipboardList },
+      { to: "/factures", label: "Factures", icon: Receipt },
+    ],
+  },
+  {
+    label: "Commercial",
     links: [
       { to: "/demandes", label: "Demandes", icon: Inbox },
       { to: "/prospects", label: "Prospects", icon: Target },
       { to: "/devis", label: "Devis", icon: FileText },
-      { to: "/factures", label: "Mes factures", icon: Receipt },
-      { to: "/signatures", label: "Signatures", icon: PenLine },
     ],
   },
   {
-    label: "Opérations",
+    label: "Outils & Réglages",
     links: [
-      { to: "/suivi", label: "Suivi chantiers", icon: ListChecks },
-      { to: "/doublons", label: "Doublons", icon: CopyX },
-      { to: "/attachements", label: "Attachements travaux", icon: ClipboardList },
-      { to: "/rapports", label: "Rapports", icon: ClipboardCheck },
+      { to: "/partenaires", label: "Partenaires", icon: Handshake },
       { to: "/stock", label: "Stock matériel", icon: Package },
+      { to: "/signatures", label: "Signatures", icon: PenLine },
+      { to: "/rapports", label: "Rapports", icon: ClipboardCheck },
+      { to: "/documents", label: "Documents", icon: FolderLock },
       { to: "/realisations", label: "Photos", icon: Images },
-    ],
-  },
-  {
-    label: "Ressources & Outils",
-    links: [
       { to: "/catalogue-commercial", label: "Catalogue et tarifs", icon: Calculator },
       { to: "/bornes-catalogue", label: "Bornes du site", icon: Zap },
-      { to: "/calculateur-irve", label: "Calculateur IRVE", icon: Calculator, externe: true },
-      { to: "/documents", label: "Documents", icon: FolderLock },
-      { to: "/partenaires", label: "Partenaires", icon: Handshake },
-    ],
-  },
-  {
-    label: "Configuration",
-    links: [
       { to: "/tarifs-site", label: "Tarifs du site", icon: Settings },
+      { to: "/calculateur-irve", label: "Calculateur IRVE", icon: Calculator, externe: true },
+      { to: "/doublons", label: "Doublons", icon: CopyX },
     ],
   },
 ];
