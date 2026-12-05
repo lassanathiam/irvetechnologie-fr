@@ -26,6 +26,7 @@ import { minutesTravaillees } from '@/lib/planning-terrain';
 import { telLien, wazeLien } from '@/lib/contact-client';
 import { libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 import { estChantierTriphase } from '@/lib/chantier-phase';
+import { peutAnnulerDemarrage } from '@/lib/demarrage-chantier';
 export const Route=createFileRoute('/mission/$token')({head:({params})=>({meta:[{title:'IRVE Tech — Mission chantier'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'IRVE Tech — Mission chantier'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'},{name:'apple-mobile-web-app-title',content:'IRVE Tech'}],links:[{rel:'manifest',href:`/api/public/manifest-mission?token=${params.token}`}]}),component:MissionPage});
 const dateJourSemaine=(d:string)=>new Date(d).toLocaleDateString('fr-CA',{timeZone:'Europe/Paris'});
 function chantiersDeLaSemaine<T extends {date_debut:string;statut:string;termine_at?:string|null}>(liste:T[],ref:number){
@@ -83,8 +84,9 @@ function MissionPage(){
  },[geo,session,tour,token,partager]);
  useEffect(()=>{if(q.error){setGeo(false);setSession(null);localStorage.removeItem(`mission-session-${token}`);}},[q.error,token]);
  async function connexion(){if(!e.data?.code_defini&&pin!==confirmation){setErreur('Les deux codes sont différents.');return;}setBusy(true);setErreur(null);try{const res=await ouvrir({data:{token,pin}});localStorage.setItem(`mission-session-${token}`,res.session);setSession(res.session);setPin('');setConfirmation('');}catch(e){setErreur(e instanceof Error?e.message:'Connexion impossible.');}finally{setBusy(false);}}
- async function action(a:'commencer'|'suspendre'|'cloturer'){
+ async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'){
   if(!session||!mission)return;if(a==='cloturer'&&!window.confirm('Confirmer la clôture de ce chantier ?'))return;
+  if(a==='annuler_demarrage'&&!window.confirm('Annuler ce démarrage fait par erreur ? Le chantier repasse en confirmé, sans email. Les photos et documents sont conservés.'))return;
   setBusy(true);setErreur(null);
   try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a}});
    if(a==='cloturer'){
@@ -95,6 +97,7 @@ function MissionPage(){
     if(suivant&&depart&&suivant.lat!=null&&suivant.lng!=null){const r=await trajet({data:{from:depart,to:{lat:Number(suivant.lat),lng:Number(suivant.lng)}}});if(!r.indisponible)setTrajetInfo({nom:suivant.client_nom,km:r.km,minutes:r.minutes,ancien:false});}
    }
    await qc.invalidateQueries({queryKey:['mission-terrain',token]});
+   if(a==='annuler_demarrage')toast.success('Démarrage annulé, sans email.');
   }catch(e){setErreur(e instanceof Error?e.message:'Action impossible.');}finally{setBusy(false);}
  }
  const localisees=missionsCartographiables(toutes);
@@ -133,10 +136,11 @@ function MissionPage(){
  </EtapeMission>
  <EtapeMission titre="Clôture" detail={missionTerminee?'Intervention terminée':'Finaliser le chantier'} etat={missionTerminee?'termine':'attente'} icone={<Flag/>} dernier>
  {!missionTerminee&&mission.demarre_at&&<><Button className="mt-3 h-auto min-h-14 w-full whitespace-normal bg-operational py-3 font-bold text-operational-foreground" disabled={busy||dossierModifie} onClick={()=>void action('cloturer')}><Flag/>Clôturer le chantier</Button><Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal font-bold" disabled={busy||dossierModifie} onClick={()=>void action(mission.statut==='en_pause'?'commencer':'suspendre')}>{mission.statut==='en_pause'?<Play/>:<Pause/>}{mission.statut==='en_pause'?'Reprendre les travaux':'Travaux partiellement réalisés — arrêter'}</Button></>}
- {mission.statut==='en_pause'&&<p className="mt-2 text-xs font-semibold text-muted-foreground">Partiellement réalisé — temps arrêté, aucun retour envoyé.</p>}
+ {mission.statut==='en_pause'&&<p className="mt-2 text-xs font-semibold text-muted-foreground">Partiellement réalisé — temps arrêté, partenaire informé de la pause.</p>}
  {minutes!=null&&<p className="mt-2 text-xs text-muted-foreground">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
  <Button variant="outline" className="mt-3 h-auto min-h-9 w-full whitespace-normal text-sm font-semibold text-muted-foreground" aria-expanded={autres} onClick={()=>setAutres(v=>!v)}>{autres?'Masquer les autres actions':'Un souci ? Autres actions'}<span aria-hidden="true">{autres?'⌃':'⌄'}</span></Button>
  {autres&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal text-destructive" onClick={()=>setDetails(true)}>Signaler un problème sur ce chantier</Button>}
+ {autres&&peutAnnulerDemarrage(mission)&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal text-destructive" disabled={busy||dossierModifie} onClick={()=>void action('annuler_demarrage')}>Annuler le démarrage par erreur — sans email</Button>}
  {mission.probleme&&<p className="mt-2 rounded-md border border-destructive/40 p-3 text-sm text-destructive">{mission.probleme_note??'Chantier problématique'}</p>}
  </EtapeMission>
  {retard>=15&&<p className="mt-3 text-sm text-destructive">Rendez-vous prévu depuis {retard} min</p>}

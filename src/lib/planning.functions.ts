@@ -1195,6 +1195,10 @@ export const demarrerChantier = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), demarre: z.boolean() }).parse(raw),
   )
   .handler(async ({ data, context }) => {
+    if (!data.demarre) {
+      const { annulerDemarrage } = await import('./demarrage-chantier.server');
+      return annulerDemarrage(context.supabase, data.id);
+    }
     const { error } = await context.supabase
       .from("rendezvous")
       .update(

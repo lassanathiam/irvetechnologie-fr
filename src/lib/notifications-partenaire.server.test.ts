@@ -7,7 +7,7 @@ function base() {
   const tables: Record<string, Record<string, unknown>[]> = {
     partenaires: [{ id: 'p', nom: 'ENSIO', type: 'donneur_ordre', actif: true, owner_user_id: 'staff', token: 'lien-prive', email: 'partenaire@example.test', email_copie: 'copie@example.test' }],
     rendezvous: [{ id: 'r', partenaire_id: 'p', user_id: 'staff' }, { id: 'r2', partenaire_id: 'autre', user_id: 'staff' }],
-    partenaire_notifications: [{ id: 'n', partenaire_id: 'p', rendezvous_id: 'r', titre: 'Travaux en cours', message: 'Essai', rubrique: 'suivi', verification: 'secret-evenement', lu_at: null }, { id: 'n2', partenaire_id: 'autre', rendezvous_id: 'r2', verification: 'autre-secret', lu_at: null }, { id: 'n3', partenaire_id: 'p', rendezvous_id: 'r2', verification: 'ancien-secret', lu_at: null }],
+    partenaire_notifications: [{ id: 'n', partenaire_id: 'p', rendezvous_id: 'r', type: 'chantier_pause', titre: 'Travaux en pause', message: 'Essai', rubrique: 'suivi', verification: 'secret-evenement', lu_at: null }, { id: 'n2', partenaire_id: 'autre', rendezvous_id: 'r2', verification: 'autre-secret', lu_at: null }, { id: 'n3', partenaire_id: 'p', rendezvous_id: 'r2', type: 'chantier_pause', verification: 'ancien-secret', lu_at: null }],
   };
   const db = { from(table: string) {
     let data = tables[table] ?? []; let champs = ''; let patch: Record<string, unknown> | null = null;
@@ -45,4 +45,12 @@ it('ENSIO historique reçoit les alertes avec une équipe unique, jamais plusieu
   await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; }); expect(envois).toBe(3);
   tables['rendezvous'].push({ id: 'ambigu', partenaire_id: 'p', user_id: 'autre-staff' }); envois = 0;
   await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; }); expect(envois).toBe(0);
+});
+it('un démarrage ou une annulation ne produit aucun email même si une ancienne alerte arrive', async () => {
+  const { db, tables } = base(); let envois = 0;
+  for (const message of ['Client — Travaux en cours.', 'Client — État : confirme']) {
+    Object.assign(tables['partenaire_notifications'][0], { type: 'avancement', message });
+    expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; })).toBe(true);
+  }
+  expect(envois).toBe(0);
 });
