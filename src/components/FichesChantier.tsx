@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { lienFicheTechnique, listFichesTechniques } from "@/lib/fiches-techniques.functions";
 import { Button } from "@/components/ui/button";
+import { MISSION_BLUE_CONTROL } from "./DetailsMissionButton";
 
 /** Fiches techniques rangées sur un chantier. */
 export function FichesChantier({ rendezvousId }: { rendezvousId: string }) {
@@ -59,13 +60,13 @@ export function FichesChantier({ rendezvousId }: { rendezvousId: string }) {
         {q.data.map((f) => (
           <li key={f.id}>
             {f.url && lienFrais ? (
-              <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-left text-sm font-semibold text-primary underline-offset-2 hover:underline break-all">
+              <Button asChild variant="outline" className={`h-auto min-h-11 max-w-full justify-start whitespace-normal text-left font-semibold ${MISSION_BLUE_CONTROL}`}><a href={f.url} target="_blank" rel="noopener noreferrer" className="break-all">
                 <FileText className="h-4 w-4 shrink-0" /> {f.nom}
-              </a>
+              </a></Button>
             ) : (
-              <button type="button" onClick={() => ouvrir(f.id)} disabled={ouverture === f.id} className="inline-flex items-center gap-1.5 text-left text-sm font-semibold text-primary underline-offset-2 hover:underline break-all">
+              <Button variant="outline" type="button" onClick={() => ouvrir(f.id)} disabled={ouverture === f.id} className={`h-auto min-h-11 max-w-full justify-start whitespace-normal break-all text-left font-semibold ${MISSION_BLUE_CONTROL}`}>
                 {ouverture === f.id ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <FileText className="h-4 w-4 shrink-0" />} {f.nom}
-              </button>
+              </Button>
             )}
           </li>
         ))}

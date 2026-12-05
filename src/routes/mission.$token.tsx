@@ -15,6 +15,7 @@ import { MissionDossier } from '@/components/MissionDossier';
 import { MissionRdvCard } from '@/components/MissionRdvCard';
 import { EnteteMission } from '@/components/EnteteMission';
 import { EtapeMission } from '@/components/EtapeMission';
+import { DetailsMissionButton } from '@/components/DetailsMissionButton';
 import { InstallerMission } from '@/components/InstallerMission';
 import { pvPourReseau } from '@/lib/rapport-modeles';
 import { creneauTexte } from '@/lib/creneau';
@@ -118,7 +119,7 @@ function MissionPage(){
  {mission&&stMission?<article className="mx-auto w-full max-w-3xl min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
  <EnteteMission rdv={{...mission,lat:mission.lat==null?null:Number(mission.lat),lng:mission.lng==null?null:Number(mission.lng)}}/>
  <div className="space-y-0 p-5 sm:p-6">
- <Button variant="outline" className="mb-5 h-auto min-h-12 w-full justify-between whitespace-normal bg-muted/40 px-4 text-left font-bold" aria-expanded={details} onClick={()=>setDetails(v=>!v)}><span>Plus de détails<span className="block text-xs font-normal text-muted-foreground">Affectation, client, documents, à facturer, matériel</span></span><span aria-hidden="true">{details?'⌃':'⌄'}</span></Button>
+ <DetailsMissionButton ouvert={details} onToggle={()=>setDetails(v=>!v)}/>
  <div hidden={!details}><MissionDossier key={mission.id} token={token} session={session} rdv={mission} termine={missionTerminee} onDirtyChange={setDossierModifie}/></div>
  <EtapeMission titre="Arrivée sur site" detail={mission.demarre_at?`Validée à ${new Date(mission.demarre_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`:`${creneauTexte(mission.date_debut,mission.creneau_fin)} prévu`} etat={mission.demarre_at?'termine':'active'} icone={<MapPin/>}>
  {!mission.demarre_at&&!missionTerminee&&<Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button>}

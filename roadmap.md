@@ -244,3 +244,6 @@
 - [x] Choix du propriétaire : les deux modes d’import sont proposés ; validation par bouton avec nom/date et demande de correction.
 
 - [x] Imports partenaires : choix IRVE ou création directe, lecture locale gratuite, création et second import sans doublon vérifiés ; rattachement et téléchargement des fiches vérifiés ; 16 tests réussis.
+
+## Couleurs Planning / Accès techniciens
+- [x] Harmoniser en bleu Plus de détails, visite technique et accès aux fiches ; ouverture/repli vérifiés dans Planning réel et mission fictive, couleurs jour/nuit et téléphone contrôlées, aucun dossier modifié.

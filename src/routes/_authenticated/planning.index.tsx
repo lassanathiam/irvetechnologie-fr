@@ -1,4 +1,5 @@
 import { EtapeMission } from "@/components/EtapeMission";
+import { DetailsMissionButton } from "@/components/DetailsMissionButton";
 import { correspondPilotage, VUES_PILOTAGE } from "@/lib/pilotage-planning";
 import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
@@ -1391,10 +1392,7 @@ function PlanningPage() {
               <EnteteMission rdv={missionTerrain} />
 
               <div className="space-y-0 p-5 sm:p-6">
-                <button type="button" className="mb-5 flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-4 text-left font-bold" aria-expanded={plusPour === missionTerrain.id} onClick={() => setPlusPour((v) => v === missionTerrain.id ? null : missionTerrain.id)}>
-                  <span>Plus de détails <span className="block text-xs font-normal text-muted-foreground">Affectation, client, documents, à facturer, matériel, voisins</span></span>
-                  {plusPour === missionTerrain.id ? <ChevronUp className="h-5 w-5 shrink-0" /> : <ChevronDown className="h-5 w-5 shrink-0" />}
-                </button>
+                <DetailsMissionButton ouvert={plusPour === missionTerrain.id} voisins onToggle={() => setPlusPour((v) => v === missionTerrain.id ? null : missionTerrain.id)} />
                 {plusPour === missionTerrain.id && <div>
                 <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-border pb-4">
                   <span className="text-sm font-semibold text-muted-foreground">Affectation :</span>

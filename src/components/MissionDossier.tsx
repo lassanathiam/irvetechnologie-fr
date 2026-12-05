@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { MISSION_BLUE_CONTROL } from './DetailsMissionButton';
 import { NatureInterventionField } from './InterventionChantier';
 import { TriphasePreparation } from './TriphaseBadge';
 import PreAttachementRetour from './PreAttachementRetour';
@@ -51,7 +52,7 @@ export function MissionDossier({token,session,rdv,termine,onDirtyChange}:{token:
       {q.isPending&&<p className="py-2 text-sm">Chargement…</p>}
       {q.error&&<div role="alert" className="py-2 text-sm text-destructive">{q.error.message}<Button variant="outline" size="sm" onClick={()=>void q.refetch()}>Réessayer</Button></div>}
       {q.data&&!q.data.documents.length&&<p className="py-2 text-sm text-muted-foreground">Aucune fiche jointe.</p>}
-      {q.data?.documents.map(f=><div key={f.id} className="py-2"><Button variant="outline" asChild disabled={!f.url}>{f.url?<a href={f.url} target="_blank" rel="noreferrer" className="h-auto whitespace-normal"><Download/>{f.nom}</a>:<span>{f.nom} · indisponible</span>}</Button>{f.resume&&<p className="mt-2 whitespace-pre-wrap text-sm">{f.resume}</p>}</div>)}
+      {q.data?.documents.map(f=><div key={f.id} className="py-2"><Button variant="outline" asChild disabled={!f.url} className={`h-auto min-h-11 max-w-full justify-start whitespace-normal break-all text-left font-semibold ${MISSION_BLUE_CONTROL}`}>{f.url?<a href={f.url} target="_blank" rel="noreferrer"><Download/>{f.nom}</a>:<span>{f.nom} · indisponible</span>}</Button>{f.resume&&<p className="mt-2 whitespace-pre-wrap text-sm">{f.resume}</p>}</div>)}
     </details>
     <fieldset disabled={termine||busy} className="min-w-0 space-y-4">
       <NatureInterventionField value={saisie.nature_dossier} disabled={termine||busy} onChange={v=>modifier({nature_dossier:v as SaisieDossierMission['nature_dossier']})}/>
