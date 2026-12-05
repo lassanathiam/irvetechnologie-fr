@@ -13,12 +13,12 @@ describe("planning terrain", () => {
     expect(minutesTravaillees({ demarre_at: "2026-11-10T08:00:00Z", temps_suivi_depuis: "2026-12-03T08:00:00Z", temps_travail_secondes: 60 })).toBeNull();
   });
   it("regroupe Total en un seul opérateur", () => {
-    expect(operateurTerrain("TOTALENERGIES")).toBe("Total");
-    expect(operateurTerrain("TotalEnergies")).toBe("Total");
+    expect(operateurTerrain("TOTALENERGIES")).toBe("TotalEnergies");
+    expect(operateurTerrain("TotalEnergies")).toBe("TotalEnergies");
   });
   it("reconnaît les variantes des opérateurs terrain", () => {
-    expect(operateurTerrain("CAP'BORNES")).toBe("Capborne");
-    expect(operateurTerrain("TIME2PLUG")).toBe("Time to Plug");
+    expect(operateurTerrain("CAP'BORNES")).toBe("CAP BORNES");
+    expect(operateurTerrain("TIME2PLUG")).toBe("TIME2PLUG");
     expect(operateurTerrain("Freshline")).toBe("Freshmile");
   });
   it("range les commencés non terminés, jamais les terminés ou les futurs non ouverts", () => {

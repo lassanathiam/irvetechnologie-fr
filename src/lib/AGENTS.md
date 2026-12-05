@@ -27,3 +27,5 @@
 
 - Donor portal documents and transmissions use token+PIN session checks in `partenaires.functions.ts`; files stay private in `documents`, staged in `partenaire_transmissions` or directly linked fiches. Partner-selected direct imports create new jobs only with server-side duplicate checks and stable row IDs; staff handling reuses Planning imports, never auto-overwrites jobs (why: partner choice without losing history).
 - Partner attachments are sent-only, matched to nonempty billing aliases and the verified owning team (or the unique team of linked jobs); consultation reuses existing public validation, correction requests preserve billing and notify staff (why: no cross-partner or cross-team documents).
+
+- Canonical operator names come from reseau-client.ts for Planning and partner filters; deduplicate display labels, never chantier or billing records.

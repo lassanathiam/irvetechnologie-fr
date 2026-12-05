@@ -1,4 +1,7 @@
+import { nomReseauClient } from "./reseau-client";
+
 type DossierFiltrable = {
+  reseau_client?: string | null;
   client_nom?: string | null;
   adresse?: string | null;
   cp_ville?: string | null;
@@ -14,6 +17,7 @@ export function dossierCorrespondAuFiltre(
   const texteFiltre = filtreTexte.trim().toLocaleLowerCase("fr-FR");
   if (texteFiltre.length === 0) return true;
   return [
+    nomReseauClient(dossier.reseau_client) ?? "",
     dossier.client_nom ?? "",
     dossier.adresse ?? "",
     dossier.cp_ville ?? "",

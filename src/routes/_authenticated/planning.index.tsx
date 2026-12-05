@@ -731,7 +731,7 @@ function PlanningPage() {
         .filter((r) => !filtreProbleme || Boolean((r as { probleme?: boolean | null }).probleme))
         .filter((r) => {
           if (!(rechercheGlobale || vueListe === "clotures") || !q) return true;
-          const texte = [r.client_nom, r.cp_ville, r.adresse, r.partenaire, r.reseau_client, r.type, r.designation, r.titre]
+          const texte = [r.client_nom, r.cp_ville, r.adresse, r.partenaire, r.reseau_client, operateurTerrain(r.reseau_client), r.type, r.designation, r.titre]
             .filter(Boolean).join(" ").toLowerCase();
           return q.split(/\s+/).every((m) => (/^\d{2}$/.test(m) ? departement(r.cp_ville) === m : texte.includes(m)));
         })
@@ -2683,7 +2683,7 @@ function PlanningPage() {
                 className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm"
               />
               <div className="flex flex-wrap gap-2">
-                {[...new Set(toutes.filter((r) => vueListe === "recherche" || ongletDe(r) === "clotures").map((r) => r.reseau_client?.trim()).filter(Boolean) as string[])]
+                {[...new Set(toutes.filter((r) => vueListe === "recherche" || ongletDe(r) === "clotures").map((r) => r.reseau_client ? operateurTerrain(r.reseau_client) : null).filter(Boolean) as string[])]
                   .sort((a, b) => a.localeCompare(b, "fr"))
                   .map((n) => (
                     <button

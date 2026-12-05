@@ -28,6 +28,12 @@ describe("partenaireDossierFilter", () => {
     expect(dossierCorrespondAuFiltre(dossier, "example.com")).toBeTrue();
   });
 
+  it("retrouve un opérateur sous son libellé unifié", () => {
+    expect(dossierCorrespondAuFiltre({ reseau_client: "TOTALENERGIES" }, "TotalEnergies")).toBeTrue();
+    expect(dossierCorrespondAuFiltre({ reseau_client: "Time to Plug" }, "TIME2PLUG")).toBeTrue();
+    expect(dossierCorrespondAuFiltre({ reseau_client: "DKV" }, "TIME2PLUG")).toBeFalse();
+  });
+
   it("retourne false si aucun champ ne correspond", () => {
     expect(dossierCorrespondAuFiltre(dossier, "thies")).toBeFalse();
   });

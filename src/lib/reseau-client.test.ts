@@ -6,6 +6,16 @@ describe("client du donneur d’ordre", () => {
     expect(nomReseauClient(" Fifty Five ")).toEqual("50FIVE");
     expect(nomReseauClient("Inconnu SA")).toEqual("Inconnu SA");
   });
+  test("regroupe les variantes TotalEnergies sans doublons", () => {
+    expect(new Set(["TOTALENERGIES", "TotalEnergies", "Total Énergies"].map(nomReseauClient)).size).toBe(1);
+  });
+  test("affiche le nom exact TIME2PLUG", () => {
+    expect(nomReseauClient("Time to Plug")).toBe("TIME2PLUG");
+    expect(detecterReseauClient("Intervention TIME2PLUG")).toBe("TIME2PLUG");
+  });
+  test("regroupe les variantes CAP BORNES", () => {
+    expect(nomReseauClient("CAP'BORNES")).toBe("CAP BORNES");
+  });
   test("ne remplace pas un client absent par une marque supposée", () => {
     expect(nomReseauClient(null)).toEqual(null);
     expect(nomReseauClient(" ")).toEqual(null);

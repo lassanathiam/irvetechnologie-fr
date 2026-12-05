@@ -258,3 +258,6 @@
 - [x] Séparer Chantiers, Matériel et Finances ; ajouter Récupéré à l’agence sans modifier les historiques.
 - [x] Expliquer au propriétaire le rôle des trois onglets.
 - [x] Vérifier navigation, filtrage et matériel sur ordinateur et téléphone, avec données fictives ; 22 tests réussis, aucun vrai dossier modifié.
+
+## Opérateurs partenaires
+- [x] Afficher les opérateurs et leurs filtres, corriger TIME2PLUG et dédupliquer les libellés TotalEnergies ; 35 tests réussis, filtres/rechargement et téléphone vérifiés sur données fictives, aucun dossier réel modifié.

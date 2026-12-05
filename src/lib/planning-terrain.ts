@@ -1,14 +1,17 @@
-export const OPERATEURS_TERRAIN = ["Total", "BUMP", "Freshmile", "Mobilize", "Time to Plug", "Capborne", "50FIVE", "DKV", "AMARA"] as const;
+import { nomReseauClient } from "./reseau-client";
+
+export const OPERATEURS_TERRAIN = ["TotalEnergies", "BUMP", "Freshmile", "Mobilize", "TIME2PLUG", "CAP BORNES", "50FIVE", "DKV", "AMARA"] as const;
 
 export function texteTerrain(value: unknown): string {
   return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 export function operateurTerrain(value: unknown): string {
-  const cle = texteTerrain(value).replace(/[^a-z0-9]/g, "");
-  if (cle.startsWith("total")) return "Total";
-  if (cle === "capbornes" || cle === "capborne") return "Capborne";
-  if (cle === "time2plug" || cle === "timetoplug") return "Time to Plug";
+  const nom = nomReseauClient(value);
+  const cle = texteTerrain(nom).replace(/[^a-z0-9]/g, "");
+  if (cle.startsWith("total")) return "TotalEnergies";
+  if (cle === "capbornes" || cle === "capborne") return "CAP BORNES";
+  if (cle === "time2plug" || cle === "timetoplug") return "TIME2PLUG";
   if (cle === "freshline" || cle === "freshmile") return "Freshmile";
   return OPERATEURS_TERRAIN.find((o) => texteTerrain(o).replace(/[^a-z0-9]/g, "") === cle) ?? String(value ?? "");
 }

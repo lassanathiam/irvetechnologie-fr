@@ -1,3 +1,5 @@
+import { ReseauClientBadge } from "@/components/ReseauClientBadge";
+import { nomReseauClient } from "@/lib/reseau-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { metrageInclusDefaut } from "@/lib/planning.functions";
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
@@ -55,6 +57,7 @@ export const Route = createFileRoute("/partenaire/$token")({
     rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil",
     ...(typeof s["vue"] === "string" ? { vue: s["vue"] } : {}),
     ...(typeof s["etape"] === "string" ? { etape: s["etape"] } : {}),
+    ...(typeof s["operateur"] === "string" ? { operateur: s["operateur"] } : {}),
     ...(typeof s["materiel"] === "string" ? { materiel: s["materiel"] } : {}),
   }),
   head: () => ({
@@ -543,7 +546,9 @@ function EspacePartenaire({
   }
 
   const dossiers = espace.data?.dossiers ?? [];
-  const buckets = splitDossiersByLifecycle(dossiers);
+  const operateurs = [...new Set(dossiers.map(d => nomReseauClient(d.reseau_client)).filter((nom): nom is string => Boolean(nom)))].sort((a,b) => a.localeCompare(b,"fr"));
+  const dossiersOperateur = dossiers.filter(d => !recherche.operateur || nomReseauClient(d.reseau_client) === nomReseauClient(recherche.operateur));
+  const buckets = splitDossiersByLifecycle(dossiersOperateur);
   const correspondAuFiltre = (d: (typeof dossiers)[number]) =>
     dossierCorrespondAuFiltre(d, filtreTexte);
   const dossiersAPlanifier = buckets.aPlanifier.filter(correspondAuFiltre);
@@ -563,6 +568,7 @@ function EspacePartenaire({
   function renderDossier(d: (typeof dossiers)[number]) {
     return (
       <li key={d.id} className="bg-card border border-border rounded-lg p-3">
+        <ReseauClientBadge nom={d.reseau_client} />
         <p className="font-medium text-sm leading-tight">
           {d.client_nom}
           {d.designation ? (
@@ -843,7 +849,7 @@ function EspacePartenaire({
             <p className="text-sm text-muted-foreground">Cliquez sur une étape pour consulter les chantiers concernés.</p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{([
               ['À planifier', buckets.aPlanifier.length,'planning','a-planifier'],['Planifiés',buckets.planifies.length,'planning','planifies'],['Interventions en cours',buckets.enCours.length,'suivi','encours'],['Travaux terminés',buckets.terminesAFacturer.length+buckets.factures.length,'suivi','termines']
-            ] as const).map(([label,valeur,destination,etape])=><Link key={label} to="/partenaire/$token" params={{token}} search={{rubrique:destination,etape}} className="rounded-xl border border-border bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir les chantiers<ArrowRight className="size-3"/></span></Link>)}</div>
+            ] as const).map(([label,valeur,destination,etape])=><Link key={label} to="/partenaire/$token" params={{token}} search={{rubrique:destination,etape,...(recherche.operateur ? {operateur:recherche.operateur} : {})}} className="rounded-xl border border-border bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir les chantiers<ArrowRight className="size-3"/></span></Link>)}</div>
           </>}
           {vue==='materiel' && <>
             <p className="text-sm text-muted-foreground">Suivez la préparation, l’envoi, le retrait en agence et la présence sur place. Sélectionnez un état pour retrouver les dossiers.</p>
@@ -859,7 +865,7 @@ function EspacePartenaire({
 
         {((rubrique==='accueil' && vue==='chantiers') || (rubrique==='planning' && !recherche.etape)) && (espace.data?.dossiers.length ?? 0) > 0 &&
           (() => {
-            const tous = espace.data!.dossiers;
+            const tous = dossiersOperateur;
             const dates = tous
               .filter((d) => !d.date_a_confirmer && !d.termine_at)
               .sort(
@@ -894,6 +900,7 @@ function EspacePartenaire({
                         </span>
                         <span className="text-muted-foreground text-xs min-w-0">
                           {d.client_nom} — {d.cp_ville || d.adresse}
+                          <span className="ml-2 font-semibold text-primary">{nomReseauClient(d.reseau_client) ?? "Opérateur à préciser"}</span>
                         </span>
                         <span className="text-mono text-[11px] text-primary uppercase">
                           {MATERIEL_LABELS[
@@ -1103,10 +1110,14 @@ function EspacePartenaire({
 
         {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning' || rubrique==='suivi') && <section className="space-y-3">
           <h2 className="text-xl font-bold">{rubrique==='planning'?'Mes rendez-vous':rubrique==='suivi'?'Avancement des travaux':'Mes chantiers'}</h2>
+          <nav aria-label="Filtrer par opérateur" className="flex flex-wrap gap-2">
+            <Link to="/partenaire/$token" params={{token}} search={{rubrique,vue,...(recherche.etape ? {etape:recherche.etape} : {})}} className={`rounded-lg border px-3 py-2 text-sm ${!recherche.operateur ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>Tous les opérateurs</Link>
+            {operateurs.map(nom => <Link key={nom} to="/partenaire/$token" params={{token}} search={{rubrique,vue,operateur:nom,...(recherche.etape ? {etape:recherche.etape} : {})}} aria-current={nomReseauClient(recherche.operateur)===nom?'true':undefined} className={`rounded-lg border px-3 py-2 text-sm ${nomReseauClient(recherche.operateur)===nom?'bg-primary text-primary-foreground':'bg-card'}`}>{nom} ({dossiers.filter(d => nomReseauClient(d.reseau_client)===nom).length})</Link>)}
+          </nav>
           {recherche.etape && <Link to="/partenaire/$token" params={{token}} search={{rubrique}} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary">Afficher toutes les étapes<ArrowRight className="size-4"/></Link>}
           <label className="block">
             <span className="text-mono text-xs text-muted-foreground">
-              Recherche rapide (nom, ville, adresse, téléphone)
+              Recherche rapide (nom, opérateur, ville, adresse, téléphone)
             </span>
             <input
               value={filtreTexte}

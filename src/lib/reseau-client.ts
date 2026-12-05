@@ -1,10 +1,11 @@
-/** Donneurs d'ordre principaux (rang 1) pour lesquels ENSIO sous-traite. */
+/** Noms commerciaux des clients / opérateurs du donneur d’ordre. */
 const CONNUS: Array<[RegExp, string]> = [
   [/\bbump\b/i, "BUMP"],
   [/\b(50\s?five|fifty\s?five)\b/i, "50FIVE"],
   [/\bamara\b/i, "AMARA"],
-  [/\bcap\s?bornes?\b/i, "CAP BORNES"],
-  [/\btotal\s?(energies?|énergies?)?\b/i, "TOTALENERGIES"],
+  [/\bcap[\s’\x27-]*bornes?\b/i, "CAP BORNES"],
+  [/\btotal\s?(energies?|énergies?)?\b/i, "TotalEnergies"],
+  [/\btime[\s-]*(?:2|to)[\s-]*plug\b/i, "TIME2PLUG"],
   [/\bdkv\b/i, "DKV"],
 ];
 
