@@ -28,3 +28,15 @@ describe("clientFinalAttachement", () => {
     expect(titreAttachement({ numero: "AT-2026-0074", objet: "Pose de bornes de recharge" })).toEqual("AT-2026-0074");
   });
 });
+
+describe("noms issus des chantiers liés", () => {
+  it("affiche le résident même si l’objet ne contient que la semaine", () => {
+    expect(titreAttachement({ numero: "AT-2026-0113", objet: "Attachement semaine 49 — du 30/11/2026 au 06/12/2026", chantiers: [{ client_nom: "BOITTIN CHRISTOPHE" }] })).toBe("AT-2026-0113 — BOITTIN CHRISTOPHE");
+  });
+  it("regroupe les noms sans répéter un client présent sur plusieurs lignes", () => {
+    expect(titreAttachement({ numero: "AT-2026-0114", chantiers: [{ client_nom: " BURNEL Guillaume " }, { client_nom: "BURNEL Guillaume" }, { client_nom: "NIGEN-CHAIDRON Sophie" }] })).toBe("AT-2026-0114 — BURNEL Guillaume · NIGEN-CHAIDRON Sophie");
+  });
+  it("privilégie le chantier lié à un ancien nom dans l’objet", () => {
+    expect(clientFinalAttachement({ objet: "Semaine 49 — ANCIEN NOM", chantiers: [{ client_nom: "BOITTIN CHRISTOPHE" }] })).toBe("BOITTIN CHRISTOPHE");
+  });
+});

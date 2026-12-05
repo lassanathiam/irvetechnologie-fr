@@ -20,7 +20,9 @@ export const getAttachementPublic = createServerFn({ method: "GET" })
       .limit(1);
     const now = new Date().toISOString();
     await supabaseAdmin.from("attachements_travaux").update({ viewed_at: attachment.viewed_at ?? now, last_viewed_at: now, view_count: Number(attachment.view_count ?? 0) + 1 }).eq("id", attachment.id);
-    return { attachement: attachment, items: items ?? [], proposition: propositions?.[0] ?? null };
+    const { avecNomsChantiers } = await import("./attachement-noms.server");
+    const [nomme] = await avecNomsChantiers(supabaseAdmin, [attachment], items ?? []);
+    return { attachement: nomme!, items: items ?? [], proposition: propositions?.[0] ?? null };
   });
 
 export const repondreAttachementPublic = createServerFn({ method: "POST" })
@@ -114,5 +116,8 @@ export const getAttachementsLotPublic = createServerFn({ method: "GET" })
     const { data: items } = await supabaseAdmin.from("attachement_items").select("*").in("attachement_id", liste.map((a: any) => a.id)).order("ordre");
     const now = new Date().toISOString();
     await Promise.all(liste.map((a: any) => supabaseAdmin.from("attachements_travaux").update({ viewed_at: a.viewed_at ?? now, last_viewed_at: now, view_count: Number(a.view_count ?? 0) + 1 }).eq("id", a.id)));
-    return liste.map((a: any) => ({ attachement: a, items: (items ?? []).filter((i: any) => i.attachement_id === a.id) }));
+    if (!items) throw new Error("Impossible de charger les lignes de l’attachement.");
+    const { avecNomsChantiers } = await import("./attachement-noms.server");
+    const nommes = await avecNomsChantiers(supabaseAdmin, liste, items);
+    return nommes.map((a) => ({ attachement: a, items: items.filter((i: any) => i.attachement_id === a.id) }));
   });

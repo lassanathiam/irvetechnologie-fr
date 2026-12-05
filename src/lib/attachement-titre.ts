@@ -15,13 +15,15 @@ function dernierSegment(objet: string): string | null {
   return nom;
 }
 
-export function clientFinalAttachement(a: { objet?: string | null }): string | null {
+export function clientFinalAttachement(a: { objet?: string | null; chantiers?: { client_nom?: string | null }[] }): string | null {
+  const noms = [...new Set((a.chantiers ?? []).map((c) => (c.client_nom ?? "").trim()).filter(Boolean))];
+  if (noms.length) return noms.join(" · ");
   const objet = a.objet ?? "";
   if (!/semaine\s*\d/i.test(objet)) return null;
   return dernierSegment(objet);
 }
 
-export function titreAttachement(a: { numero: string; objet?: string | null }): string {
+export function titreAttachement(a: { numero: string; objet?: string | null; chantiers?: { client_nom?: string | null }[] }): string {
   const c = clientFinalAttachement(a);
   return c ? `${a.numero} — ${c}` : a.numero;
 }

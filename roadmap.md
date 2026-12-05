@@ -229,3 +229,7 @@
 ## Carte Accès techniciens — 05/12/2026
 - [x] Afficher le technicien explicitement affecté ou « À affecter », avec bouton afficher/masquer ; vérifié connecté sur carte normale et agrandie sans modifier les affectations.
 - [x] Localiser l’adresse manquante du chantier AMGAAD Malika affecté à Rayen ; chantier et repère vérifiés connecté, date et affectation conservées.
+
+## Noms dans les attachements — 05/12/2026
+- [x] Ajouter le nom du client du chantier au numéro dans les liens groupés, l’ouverture individuelle, les impressions et les prochains emails ; conserver numéros et documents.
+- [x] Vérifier le lot de la capture et l’ouverture individuelle : trois noms réels visibles et impression contrôlée ; 18 tests réussis.

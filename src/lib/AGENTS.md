@@ -20,3 +20,5 @@
 - Planning and the technician portal share EnteteMission and EtapeMission, under pro-shell tokens, so appointment colors and the vertical workflow cannot diverge.
 
 - Attachment candidates share `chantierAAttacher` in Suivi and the picker; exclude billed/paid jobs as well as direct sales, without altering existing attachments (why: invoices must never generate duplicate attachment tasks).
+
+- Attachment titles use `titreAttachement` / `clientFinalAttachement` with linked resident names first, then the historical object; `attachement-noms.server.ts` adds only names of authorized attachment-linked jobs for public pages and emails (why: consistent number — resident labels without exposing operational dossiers or changing numbering).

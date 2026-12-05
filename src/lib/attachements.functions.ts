@@ -271,7 +271,7 @@ export const getAttachement = createServerFn({ method: "GET" })
       if (r.error) throw new Error(r.error.message);
       chantiers = (r.data ?? []) as typeof chantiers;
     }
-    return { attachement: result.data, items: lines.data ?? [], propositions: props.data ?? [], message_suggestion, supplements: supplements.data ?? [], facture, chantiers };
+    return { attachement: { ...result.data, chantiers: chantiers.map((c) => ({ client_nom: c.client_nom })) }, items: lines.data ?? [], propositions: props.data ?? [], message_suggestion, supplements: supplements.data ?? [], facture, chantiers };
   });
 
 
@@ -523,12 +523,16 @@ export const envoyerAttachement = createServerFn({ method: "POST" })
     const link = `${base}/attachement/${attachment.public_token}`;
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const { resoudreCopieEnsio } = await import("@/lib/copie-ensio.server");
+    const { avecNomsChantiers } = await import("./attachement-noms.server");
+    const { titreAttachement } = await import("./attachement-titre");
+    const [nomme] = await avecNomsChantiers(context.supabase, [attachment]);
     const result = await sendTemplateEmail("attachement-travaux", attachment.client_email, {
       copieEnsio: await resoudreCopieEnsio(context.supabase, attachment.client_email, attachment.client_nom),
       idempotencyKey: `attachement-${attachment.id}-${new Date().toISOString()}`,
       templateData: {
         client_nom: attachment.client_nom,
         numero: attachment.numero,
+        titre: titreAttachement(nomme!),
         numero_ticket: attachment.numero_ticket,
         numero_affaire: attachment.numero_affaire,
         bon_commande: attachment.bon_commande,
@@ -712,12 +716,13 @@ export const changerStatutAttachement = createServerFn({ method: "POST" })
 async function preparerEmailGroupe(supabase: any, liste: any[]) {
   const base = (process.env["PUBLIC_SITE_URL"] || "https://www.irvetechnologie.fr").replace(/\/$/, "");
   const message = await messageAdaptif(supabase, liste[0]);
-  const lignes = await Promise.all(liste.map(async (a: any) => {
-    const it = await supabase.from("attachement_items").select("description").eq("attachement_id", a.id).order("ordre").limit(1);
-    const desc = String(it.data?.[0]?.description ?? "");
-    const client = desc.split(" — ")[0]?.replace(/^\d{2}\/\d{2}\/\d{4} · /, "") || a.objet || a.numero;
+  const { avecNomsChantiers } = await import("./attachement-noms.server");
+  const { clientFinalAttachement } = await import("./attachement-titre");
+  const nommes = await avecNomsChantiers(supabase, liste);
+  const lignes = nommes.map((a) => {
+    const client = clientFinalAttachement(a) ?? "Client non renseigné";
     return { client, numero: a.numero, total_ht: Number(a.total_ht), lien: `${base}/attachement/${a.public_token}` };
-  }));
+  });
   const semaine = /semaine S(\d+)/.exec(message)?.[0] ?? liste[0].numero_ticket;
   return {
     destinataire: liste[0].client_nom,

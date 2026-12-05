@@ -2,7 +2,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { RibBloc } from "@/components/RibBloc";
 import { COMPANY, dateFr, euro } from "@/lib/company";
 import { totalTes } from "@/lib/attachement-tes";
-import { clientFinalAttachement } from "@/lib/attachement-titre";
+import { clientFinalAttachement, titreAttachement } from "@/lib/attachement-titre";
 
 type Line = { libelle: string; description?: string | null; quantite: number | string; prix_unitaire: number | string; tes?: boolean | null };
 type Attachment = {
@@ -10,6 +10,7 @@ type Attachment = {
   client_nom: string; client_email?: string | null; client_telephone?: string | null; client_adresse?: string | null; client_cp_ville?: string | null;
   objet?: string | null; notes?: string | null; date_emission: string; date_echeance: string; autoliquidation: boolean;
   total_ht: number | string; total_tva: number | string; total_ttc: number | string;
+  chantiers?: { client_nom?: string | null }[];
   attachement_initial_id?: string | null; attachement_initial_numero?: string | null;
 };
 
@@ -22,7 +23,7 @@ export function AttachementPrint({ doc, items }: { doc: Attachment; items: Line[
       <div className="flex items-start gap-4"><BrandLogo className="h-16 w-16" /><div><div className="text-xl font-extrabold uppercase">{COMPANY.raisonSociale}</div><div className="text-[11px] font-bold uppercase text-primary">{titre}</div><div className="mt-2 text-[11px] text-muted-foreground">{COMPANY.adresse}, {COMPANY.cpVille}<br />{COMPANY.email} · {COMPANY.telephone}<br />SIRET {COMPANY.siret} · TVA {COMPANY.tva}<br />{COMPANY.qualifications}</div></div></div>
       <div className="min-w-[240px] rounded-sm border border-border bg-muted/40 p-4"><div className="text-[10px] font-bold uppercase text-muted-foreground">Destinataire</div><div className="mt-2 text-base font-extrabold">{doc.client_nom}</div><div className="text-[12px] text-muted-foreground">{doc.client_adresse}<br />{doc.client_cp_ville}<br />{doc.client_email}<br />{doc.client_telephone}</div></div>
     </div>
-    <div className="mt-4 grid gap-2 sm:grid-cols-2"><Ref label="Attachement" value={doc.numero} /><Ref label="Ticket intervention" value={doc.numero_ticket} important /><Ref label="Numéro d’affaire" value={doc.numero_affaire} /><Ref label="Bon de commande" value={doc.bon_commande} /><Ref label="Date" value={dateFr(doc.date_emission)} /><Ref label="Échéance" value={dateFr(doc.date_echeance)} /></div>
+    <div className="mt-4 grid gap-2 sm:grid-cols-2"><Ref label="Attachement" value={titreAttachement(doc)} /><Ref label="Ticket intervention" value={doc.numero_ticket} important /><Ref label="Numéro d’affaire" value={doc.numero_affaire} /><Ref label="Bon de commande" value={doc.bon_commande} /><Ref label="Date" value={dateFr(doc.date_emission)} /><Ref label="Échéance" value={dateFr(doc.date_echeance)} /></div>
     <div className="mt-5 font-extrabold">Objet : {objet}</div>
     {doc.attachement_initial_numero && <div className="mt-2 text-sm font-semibold">Attachement initial : {doc.attachement_initial_numero} · document TS séparé</div>}
     {doc.attachement_initial_id && clientFinalAttachement(doc) ? <div className="mt-1 text-sm font-semibold">Client du chantier : {clientFinalAttachement(doc)}</div> : null}

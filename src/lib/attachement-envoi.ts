@@ -27,7 +27,5 @@ export const LIBELLE_ENVOI: Record<EtatEnvoi, string> = {
 
 /** Noms des clients finaux (résidents) d'un attachement : chantiers liés, sinon objet, sinon numéro. */
 export function nomsAttachement(a: { numero: string; objet?: string | null; chantiers?: { client_nom?: string | null }[] }): string {
-  const noms = [...new Set((a.chantiers ?? []).map((c) => (c.client_nom ?? "").trim()).filter(Boolean))];
-  if (noms.length) return noms.join(" · ");
   return clientFinalAttachement(a) ?? a.numero;
 }
