@@ -22,3 +22,5 @@
 - Attachment candidates share `chantierAAttacher` in Suivi and the picker; exclude billed/paid jobs as well as direct sales, without altering existing attachments (why: invoices must never generate duplicate attachment tasks).
 
 - Attachment titles use `titreAttachement` / `clientFinalAttachement` with linked resident names first, then the historical object; `attachement-noms.server.ts` adds only names of authorized attachment-linked jobs for public pages and emails (why: consistent number — resident labels without exposing operational dossiers or changing numbering).
+
+- Technician map colors come from browser-safe `couleurs-techniciens.ts`, shared by base icons, appointment markers and legends; selection and warning shapes never replace identity colors on staff maps (why: recognize the assigned worker independently of status).

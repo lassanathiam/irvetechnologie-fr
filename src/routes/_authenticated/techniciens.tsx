@@ -10,6 +10,7 @@ import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap'
 import { TelechargerDossierRetour } from '@/components/TelechargerDossierRetour';
 import { gestionTechniciens, inviterTechnicien, affecterMission, revoquerTechnicien } from '@/lib/mission-terrain.functions';
 import { lienInvitationMission, villeChantier, zoneChantier } from '@/lib/affectation-zones';
+import { couleurTechnicien } from '@/lib/couleurs-techniciens';
 import { compteursTechniciens, libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 
 export const Route = createFileRoute('/_authenticated/techniciens')({
@@ -60,7 +61,7 @@ function TechniciensPage() {
       toast.success('Affectations enregistrées.');
     });
   }
-  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
+  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} couleursTechniciens affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
 
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
@@ -73,7 +74,7 @@ function TechniciensPage() {
       </button>
       {compteurs.parTechnicien.map(c => (
         <button key={c.id} type="button" onClick={() => setTechFiltre(techFiltre === c.id ? '' : c.id)} className={`rounded-xl border p-3 text-left transition ${techFiltre === c.id ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card hover:border-primary/50'}`}>
-          <span className="block truncate text-xs font-medium text-muted-foreground">{c.nom}</span>
+          <span className="block truncate text-xs font-medium text-muted-foreground"><span aria-hidden="true" style={{ color: couleurTechnicien(c.nom) }}>● </span>{c.nom}</span>
           <strong className="mt-1 block text-2xl font-bold text-primary">{c.total}</strong>
           <span className="text-xs text-muted-foreground">{c.enCours > 0 ? `${c.enCours} en cours` : 'Aucun en cours'}{c.enPause > 0 ? ` · ${c.enPause} en pause` : ''}</span>
         </button>
@@ -103,7 +104,7 @@ function TechniciensPage() {
         </section>; })}
       </section>
       <aside className="min-w-0 space-y-5 xl:sticky xl:top-5">
-        <section className="space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">Carte des chantiers</h2><Button variant="outline" size="sm" onClick={() => setCarteGrande(true)}><Maximize2 />Carte en grand</Button></div>{!carteGrande && carte}<div className="flex flex-wrap gap-3 text-xs text-muted-foreground"><span className="text-dashboard-blue">● Programmé</span><span className="text-dashboard-purple">● En cours</span><span className="text-dashboard-orange">● Partiellement réalisé</span></div>{rdvs.length > markers.length && <p className="text-xs text-muted-foreground">{rdvs.length - markers.length} adresse(s) sans position sur la carte</p>}</section>
+        <section className="space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">Carte des chantiers</h2><Button variant="outline" size="sm" onClick={() => setCarteGrande(true)}><Maximize2 />Carte en grand</Button></div>{!carteGrande && carte}<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{actifs.map(t => <span key={t.id}><span aria-hidden="true" style={{ color: couleurTechnicien(t.nom) }}>● </span>{t.nom}</span>)}<span>● Gris : À affecter</span><span>△ Bord rouge : problème</span><span>▰ Bord orange : en pause</span></div>{rdvs.length > markers.length && <p className="text-xs text-muted-foreground">{rdvs.length - markers.length} adresse(s) sans position sur la carte</p>}</section>
         <section className="space-y-3 border-y border-border py-4"><h2 className="text-lg font-bold text-primary">{selected.length} chantier(s) sélectionné(s)</h2><label className="block text-sm font-semibold">Affecter à<select aria-label="Technicien à affecter" value={affectation} onChange={e => setAffectation(e.target.value)} className="mt-1 block w-full min-w-0 rounded-md border border-border bg-background p-3"><option value="">Retirer l’affectation terrain</option>{actifs.map(t => <option value={t.id} key={t.id}>{t.nom}</option>)}</select></label><label className="block text-sm font-semibold">Tournée<select aria-label="Tournée d’affectation" value={tour} onChange={e => setTour(e.target.value)} className="mt-1 block w-full min-w-0 rounded-md border border-border bg-background p-3"><option value="nouvelle">Nouvelle tournée commune</option><option value="conserver">Conserver les tournées existantes</option>{tours.map((t, i) => { const r = tous.find(r => r.tournee_id === t); return <option key={t} value={t}>Tournée {i + 1} · {r ? dateLisible(r.date_debut) : ''} · {r?.client_nom}</option>; })}</select></label><Button className="w-full whitespace-normal" disabled={busy || !selected.length} onClick={() => void enregistrer()}><Check />{busy ? 'Enregistrement…' : `Affecter ${selected.length} rendez-vous`}</Button><TelechargerDossierRetour className="w-full whitespace-normal" disabled={busy || !selected.length} chantiers={tous.filter(r => selected.includes(r.id)).map(r => ({ id: r.id, client_nom: r.client_nom, adresse: r.adresse, cp_ville: r.cp_ville, date_debut: r.date_debut, statut: r.statut, partenaire: r.partenaire, reseau_client: r.reseau_client, technicien: techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? r.technicien }))} label={`Télécharger ${selected.length} dossier${selected.length > 1 ? 's' : ''}`} /></section>
       </aside>
     </div>

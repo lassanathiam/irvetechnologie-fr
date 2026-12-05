@@ -233,3 +233,6 @@
 ## Noms dans les attachements — 05/12/2026
 - [x] Ajouter le nom du client du chantier au numéro dans les liens groupés, l’ouverture individuelle, les impressions et les prochains emails ; conserver numéros et documents.
 - [x] Vérifier le lot de la capture et l’ouverture individuelle : trois noms réels visibles et impression contrôlée ; 18 tests réussis.
+
+## Couleurs des techniciens — 05/12/2026
+- [x] Harmoniser icônes, repères et légendes dans Planning et Accès techniciens ; couleur de Rayen conservée lors de la sélection et du masquage, non affectés gris et correspondance de cinq repères avec leurs icônes vérifiées connecté, sans modifier les affectations.

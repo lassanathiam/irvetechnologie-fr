@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarClock, LocateFixed, Users } from "lucide-react";
 import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
+import { couleurTechnicien } from "@/lib/couleurs-techniciens";
 import { milieuTrace } from "@/lib/ordre-chantiers";
 
 export type MapMarker = {
@@ -39,14 +40,14 @@ function technicienIconHtml(nom: string) {
   const estLassana = lower.includes("lassana");
   const estAltaj = lower.includes("altaj");
   const court = escapeHtml(brut.split(/\s+/)[0] || brut);
-  const bord = estLassana ? "#facc15" : estAltaj ? "#38bdf8" : "#fb923c";
+  const bord = couleurTechnicien(nom);
   const fond = estLassana ? "#0f172a" : estAltaj ? "#0c4a6e" : "#1e293b";
   const casque = estLassana ? "#facc15" : estAltaj ? "#38bdf8" : "#f8fafc";
   const visiere = estLassana ? "#eab308" : estAltaj ? "#0284c7" : "#cbd5e1";
-  const gilet = estLassana ? "#b3ff00" : estAltaj ? "#22d3ee" : "#fb923c";
+  const gilet = bord;
   const prefixe = estLassana || estAltaj ? "★ " : "";
   return `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);pointer-events:auto;">
-    <span style="display:grid;place-items:center;width:38px;height:38px;border-radius:9999px;background:${fond};border:3px solid ${bord};box-shadow:0 3px 10px rgba(15,23,42,.5);">
+    <span data-testid="icone-technicien" data-technicien="${escapeHtml(nom)}" data-couleur="${bord}" style="display:grid;place-items:center;width:38px;height:38px;border-radius:9999px;background:${fond};border:3px solid ${bord};box-shadow:0 3px 10px rgba(15,23,42,.5);">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M6 10a6 6 0 0 1 12 0v1H6v-1Z" fill="${casque}"/>
         <rect x="4.5" y="10" width="15" height="2" rx="1" fill="${visiere}"/>
@@ -107,9 +108,12 @@ export function InterventionsMap({
   onAssignTechnicien,
   positionLive,
   affectationsVisibles = false,
+  couleursTechniciens = false,
 }: {
   /** Affichage repliable de l'affectation explicite transmise par la page. */
   affectationsVisibles?: boolean;
+  /** Couleur de l’intervenant conservée même en sélection et en alerte. */
+  couleursTechniciens?: boolean;
   /** Affecter un intervenant depuis la bulle du repère (null = retirer). */
   onAssign?: (id: string, technicien: string | null) => void;
   /** Techniciens actifs (base de départ enregistrée + affectation depuis la carte). */
@@ -275,6 +279,7 @@ export function InterventionsMap({
     rang?: number | null,
     probleme?: boolean | null,
     enPause?: boolean,
+    technicien?: string | null,
   ) {
     const coche = rang != null;
     const size = coche ? 48 : active ? 44 : 34;
@@ -282,24 +287,25 @@ export function InterventionsMap({
       ? `box-shadow:0 0 0 6px #2563eb;`
       : `box-shadow:0 0 0 ${active ? 8 : 5}px ${etat ?? color}55;`;
     const texte = coche ? rang : (n ?? "");
+    const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}"`;
     // Triangle rouge = chantier signalé problématique / non conforme.
-    if (!coche && probleme) {
+    if ((!coche || couleursTechniciens) && probleme) {
       return L.current.divIcon({
         className: "",
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
-        html: `<span style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 6 : 3}px ${color}66)"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="display:block"><polygon points="17,2.5 32,31.5 2,31.5" fill="${color}" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;top:calc(50% + 5px);left:50%;transform:translateX(-50%);color:#fff;font:800 ${active ? 13 : 11}px/1 system-ui">${texte ?? ""}</span></span>`,
+        html: `<span ${attributs} style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 6 : 3}px ${color}66)"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="display:block"><polygon points="17,2.5 32,31.5 2,31.5" fill="${color}" stroke="${couleursTechniciens ? COULEUR_PROBLEME : "#fff"}" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;top:calc(50% + 5px);left:50%;transform:translateX(-50%);color:#fff;font:800 ${active ? 13 : 11}px/1 system-ui">${texte ?? ""}</span></span>`,
       });
     }
     // Rectangle à moitié rempli = chantier mis en pause.
-    if (!coche && enPause) {
+    if ((!coche || couleursTechniciens) && enPause) {
       const largeur = size;
       const hauteur = Math.round(size * 0.78);
       return L.current.divIcon({
         className: "",
         iconSize: [largeur, hauteur],
         iconAnchor: [largeur / 2, hauteur / 2],
-        html: `<span style="display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${color} 0 50%,#fff 50% 100%);border:3px solid #fff;${anneau}color:#fff;text-shadow:0 1px 2px rgba(15,23,42,.55);font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}</span>`,
+        html: `<span ${attributs} style="display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${color} 0 50%,#fff 50% 100%);border:3px solid ${couleursTechniciens ? "#f59e0b" : "#fff"};${anneau}color:#fff;text-shadow:0 1px 2px rgba(15,23,42,.55);font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}</span>`,
       });
     }
     // Cercle habituel pour le planning et les autres statuts.
@@ -307,7 +313,7 @@ export function InterventionsMap({
       className: "",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
-      html: `<span style="display:grid;place-items:center;width:${size}px;height:${size}px;border-radius:9999px;background:${coche ? "#2563eb" : color};border:3px solid #fff;${anneau}color:#fff;font:800 ${coche ? 18 : active ? 16 : 13}px/1 system-ui">${texte}</span>`,
+      html: `<span ${attributs} style="display:grid;place-items:center;width:${size}px;height:${size}px;border-radius:9999px;background:${coche && !couleursTechniciens ? "#2563eb" : color};border:3px solid #fff;${anneau}color:#fff;font:800 ${coche ? 18 : active ? 16 : 13}px/1 system-ui">${texte}</span>`,
     });
   }
 
@@ -373,8 +379,9 @@ export function InterventionsMap({
       const idx = selectedIds.indexOf(m.id);
       // Priorité : problématique (rouge) > en pause (orange) > couleur du partenaire > statut.
       // En mode sélection, un chantier non coché reste gris mort (en attente de choix).
-      const color =
-        selectionMode && idx < 0 && !m.probleme
+      const color = couleursTechniciens
+        ? couleurTechnicien(m.technicien)
+        : selectionMode && idx < 0 && !m.probleme
           ? "#94a3b8"
           : m.probleme
             ? COULEUR_PROBLEME
@@ -384,7 +391,7 @@ export function InterventionsMap({
       const rang = idx >= 0 ? idx + 1 : null;
       const mk = leaflet
         .marker([m.lat, m.lng], {
-          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause"),
+          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause", m.technicien),
         })
         .addTo(layer.current);
       if (m.triphase) {

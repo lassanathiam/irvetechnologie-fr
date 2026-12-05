@@ -100,7 +100,8 @@ import {
   MATERIEL_LABELS,
 } from "@/lib/partenaires.functions";
 import { ProShell } from "@/components/ProShell";
-import { COULEUR_PROBLEME, InterventionsMap, STATUT_COLORS, type MapMarker } from "@/components/InterventionsMap";
+import { couleurTechnicien } from "@/lib/couleurs-techniciens";
+import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { affecterMission, basesTechniciens } from "@/lib/mission-terrain.functions";
 import {
   itineraireEnchaine,
@@ -2410,12 +2411,10 @@ function PlanningPage() {
               </Button>
             </div>
             <div className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-semibold text-muted-foreground sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
-              <Legende color={STATUT_COLORS.planifie!} label="Programmé" />
-              <Legende color={STATUT_COLORS.confirme!} label="Confirmé" />
-              <Legende color={STATUT_COLORS.realise!} label="Réalisé / validé" />
-              <Legende color={STATUT_COLORS.annule!} label="Annulé" />
-              <Legende color={STATUT_COLORS.en_pause!} label="En pause" />
-              <Legende color={COULEUR_PROBLEME} label="Problématique" />
+              {[...new Set(points.map(p => p.technicien).filter((nom): nom is string => !!nom))].map(nom => <Legende key={nom} color={couleurTechnicien(nom)} label={nom} />)}
+              <Legende color={couleurTechnicien(null)} label="À affecter" />
+              <span>△ Bord rouge : problème</span>
+              <span>▰ Bord orange : en pause</span>
             </div>
           </div>
           <div className="w-full min-w-0 max-w-full p-2.5 sm:p-4">
@@ -2426,6 +2425,7 @@ function PlanningPage() {
               </p>
             )}
             <InterventionsMap
+              couleursTechniciens
               markers={points}
               activeId={active}
               onSelect={choisirDepuisCarte}
@@ -4475,6 +4475,7 @@ function PlanningPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border">
             <InterventionsMap
+              couleursTechniciens
               markers={points}
               activeId={active}
               onSelect={(id) => {
