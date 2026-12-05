@@ -29,3 +29,7 @@
 - Partner attachments are sent-only, matched to nonempty billing aliases and the verified owning team (or the unique team of linked jobs); consultation reuses existing public validation, correction requests preserve billing and notify staff (why: no cross-partner or cross-team documents).
 
 - Canonical operator names come from reseau-client.ts for Planning and partner filters; deduplicate display labels, never chantier or billing records.
+
+- Partner agenda uses agenda-partenaire.ts for Paris calendar periods and actual start dates; status filters are read-only and never change assignments or billing.
+
+- Partner full-dossier exports verify token/PIN, appointment ownership and completion before reading pieces; commercial records come only from authorized sent attachments, invoices exclude drafts/cancellations. ZIPs reuse the existing PDF renderers and require a separate save click for mobile.

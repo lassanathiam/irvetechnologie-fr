@@ -219,3 +219,20 @@ async function composerPage(page: HTMLElement): Promise<HTMLCanvasElement> {
   }
   return out;
 }
+
+/** Même rendu officiel, retourné comme fichier pour un dossier groupé. */
+export async function creerPvPdf(racine: HTMLElement): Promise<Blob> {
+  await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  await document.fonts.ready;
+  const pages = Array.from(racine.querySelectorAll<HTMLElement>("[data-report-page]"));
+  if (pages.length) {
+    await attendreRendu(racine);
+    if (Array.from(racine.querySelectorAll<HTMLCanvasElement>("canvas")).some(c => c.dataset.rendu !== "1")) throw new Error("Le document original n’a pas fini de charger. Réessayez.");
+    return capturerPagesOriginal(pages);
+  }
+  await Promise.all(Array.from(racine.querySelectorAll("img")).map(img => img.decode()));
+  const element = racine.firstElementChild as HTMLElement | null;
+  if (!element) throw new Error("PV indisponible.");
+  const { creerElementPdf } = await import("@/lib/pdf-download");
+  return creerElementPdf(element);
+}

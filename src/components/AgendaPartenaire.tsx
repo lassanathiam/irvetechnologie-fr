@@ -1,0 +1,33 @@
+import { getRouteApi, Link } from '@tanstack/react-router';
+import { filtrerAgenda, jourParis, etatIntervention, type InterventionAgenda } from '@/lib/agenda-partenaire';
+import { nomReseauClient } from '@/lib/reseau-client';
+
+type Dossier = InterventionAgenda & {id:string;client_nom:string;adresse:string;cp_ville?:string|null;reseau_client?:string|null;probleme_note?:string|null;echec_motif?:string|null};
+const ETATS = {termine:'Terminé',probleme:'Problème / pause',partiel:'Partiellement réalisé',encours:'En cours',planifie:'Planifié'};
+export function AgendaPartenaire({dossiers,token}:{dossiers:Dossier[];token:string}) {
+ const api=getRouteApi('/partenaire/$token'); const recherche=api.useSearch(); const navigate=api.useNavigate();
+ const periode=['mois','tous'].includes(recherche.periode??'') ? recherche.periode! : 'semaine';
+ const date=recherche.date_agenda || jourParis(new Date().toISOString());
+ const etat=recherche.etat_agenda || 'demarres'; const technicien=recherche.technicien || '';
+ const techniciens=[...new Set(dossiers.map(d=>d.technicien?.trim() || 'Non affecté'))].sort((a,b)=>a.localeCompare(b,'fr'));
+ const visibles=filtrerAgenda(dossiers,{periode,date,etat,technicien});
+ const changer=(valeurs:Record<string,string>)=>void navigate({search:prev=>({...prev,...valeurs})});
+ return <section aria-label="Agenda des interventions" className="rounded-xl border border-border bg-card p-4 space-y-4">
+  <div><h2 className="text-lg font-bold">Agenda des interventions</h2><p className="text-sm text-muted-foreground">Les chantiers démarrés sont classés par date réelle de démarrage, même si le rendez-vous était plus ancien.</p></div>
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   <label className="text-sm font-semibold">Période<select className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3" value={periode} onChange={e=>changer({periode:e.target.value})}><option value="semaine">Semaine</option><option value="mois">Mois</option><option value="tous">Toutes les dates</option></select></label>
+   <label className="text-sm font-semibold">{periode==='mois'?'Mois à consulter':'Date dans la semaine'}<input type={periode==='mois'?'month':'date'} disabled={periode==='tous'} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3" value={periode==='mois'?date.slice(0,7):date} onChange={e=>changer({date_agenda:periode==='mois'?`${e.target.value}-01`:e.target.value})}/></label>
+   <label className="text-sm font-semibold">Technicien<select className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3" value={technicien} onChange={e=>changer({technicien:e.target.value})}><option value="">Toute l’équipe</option>{techniciens.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+   <label className="text-sm font-semibold">Avancement<select className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3" value={etat} onChange={e=>changer({etat_agenda:e.target.value})}><option value="demarres">Chantiers démarrés</option><option value="tous">Tous les chantiers</option>{Object.entries(ETATS).map(([cle,nom])=><option key={cle} value={cle}>{nom}</option>)}</select></label>
+  </div>
+  <p className="text-sm font-semibold">{visibles.length} intervention{visibles.length>1?'s':''}{periode==='semaine'?' · du lundi au dimanche':''}</p>
+  {!visibles.length?<p className="text-sm text-muted-foreground">Aucune intervention pour ces filtres. Choisissez « Toutes les dates » pour retrouver les dossiers plus anciens.</p>:<ul className="grid gap-3 sm:grid-cols-2">{visibles.map(d=><li key={d.id} className="rounded-lg border border-border p-3 space-y-1 min-w-0">
+   <p className="font-semibold">{d.client_nom}</p><p className="text-sm text-primary font-semibold">{d.technicien?.trim()||'Non affecté'} · {nomReseauClient(d.reseau_client)||'Opérateur à préciser'}</p>
+   <p className="text-sm text-muted-foreground">{d.cp_ville||d.adresse}</p>
+   <p className="text-sm">{new Date(etat==='demarres'?d.demarre_at??d.date_debut:d.date_debut).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'})}</p>
+   <p className={`text-sm font-semibold ${etatIntervention(d)==='probleme'?'text-destructive':'text-primary'}`}>{ETATS[etatIntervention(d)]}</p>
+   {(d.probleme_note||d.echec_motif) && <p className="text-sm break-words">{d.probleme_note||d.echec_motif}</p>}
+   <Link to="/partenaire/$token" params={{token}} search={{rubrique:'suivi',...(recherche.operateur?{operateur:recherche.operateur}:{}),...(d.technicien?{technicien:d.technicien}:{}),dossier:d.id}} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Consulter ce chantier →</Link>
+  </li>)}</ul>}
+ </section>;
+}

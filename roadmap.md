@@ -261,3 +261,7 @@
 
 ## Opérateurs partenaires
 - [x] Afficher les opérateurs et leurs filtres, corriger TIME2PLUG et dédupliquer les libellés TotalEnergies ; 35 tests réussis, filtres/rechargement et téléphone vérifiés sur données fictives, aucun dossier réel modifié.
+
+## Agenda et suivi partenaire
+- [x] Agenda semaine/mois, technicien/tous et avancement ; vues partiellement réalisés et problèmes/pauses avec motifs et accès au dossier ; parcours/rechargement/téléphone vérifiés sur données fictives.
+- [x] Téléchargements des chantiers terminés seul/en lot : fiches, photos, commandes, PV originaux/Total, rapports, attachements et factures ; ZIP complet, individuel téléphone, lots factures et attachements seuls vérifiés sur données fictives ; 25 tests réussis, aucune donnée réelle modifiée.

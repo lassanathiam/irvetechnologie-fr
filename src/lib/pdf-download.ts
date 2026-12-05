@@ -4,6 +4,12 @@
  * lignes / blocs pour qu'aucun texte ne soit coupé en deux.
  */
 export async function downloadElementAsPdf(element: HTMLElement, fileName: string) {
+  const blob = await creerElementPdf(element);
+  const safe = `${fileName.replace(/[^a-zA-Z0-9-_]+/g, "-")}.pdf`;
+  await shareOrDownloadPdf(blob, safe);
+}
+
+export async function creerElementPdf(element: HTMLElement): Promise<Blob> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas-pro"),
     import("jspdf"),
@@ -86,10 +92,7 @@ export async function downloadElementAsPdf(element: HTMLElement, fileName: strin
       undefined,
       "FAST",
     );
-    const safe = `${fileName.replace(/[^a-zA-Z0-9-_]+/g, "-")}.pdf`;
-    const blob = pdf.output("blob") as Blob;
-    await shareOrDownloadPdf(blob, safe);
-    return;
+    return pdf.output("blob") as Blob;
   }
 
   // Point de coupure sûr : le plus bas possible sans traverser un bloc.
@@ -124,9 +127,7 @@ export async function downloadElementAsPdf(element: HTMLElement, fileName: strin
     y = end;
   }
 
-  const safe = `${fileName.replace(/[^a-zA-Z0-9-_]+/g, "-")}.pdf`;
-  const blob = pdf.output("blob") as Blob;
-  await shareOrDownloadPdf(blob, safe);
+  return pdf.output("blob") as Blob;
 }
 
 export async function shareOrDownloadPdf(blob: Blob, safe: string) {

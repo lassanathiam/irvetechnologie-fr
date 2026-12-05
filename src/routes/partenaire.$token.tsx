@@ -1,3 +1,7 @@
+import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
+import { isDossierTermine } from "@/lib/partenaireDossierBuckets";
+import { AgendaPartenaire } from "@/components/AgendaPartenaire";
+import { etatIntervention } from "@/lib/agenda-partenaire";
 import { ReseauClientBadge } from "@/components/ReseauClientBadge";
 import { nomReseauClient } from "@/lib/reseau-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
@@ -57,6 +61,11 @@ export const Route = createFileRoute("/partenaire/$token")({
     rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil",
     ...(typeof s["vue"] === "string" ? { vue: s["vue"] } : {}),
     ...(typeof s["etape"] === "string" ? { etape: s["etape"] } : {}),
+    ...(typeof s["periode"] === "string" ? { periode: s["periode"] } : {}),
+    ...(typeof s["date_agenda"] === "string" ? { date_agenda: s["date_agenda"] } : {}),
+    ...(typeof s["technicien"] === "string" ? { technicien: s["technicien"] } : {}),
+    ...(typeof s["etat_agenda"] === "string" ? { etat_agenda: s["etat_agenda"] } : {}),
+    ...(typeof s["dossier"] === "string" ? { dossier: s["dossier"] } : {}),
     ...(typeof s["operateur"] === "string" ? { operateur: s["operateur"] } : {}),
     ...(typeof s["materiel"] === "string" ? { materiel: s["materiel"] } : {}),
   }),
@@ -383,6 +392,7 @@ function EspacePartenaire({
   const [sectionsEtendues, setSectionsEtendues] = useState<Record<string, boolean>>({});
   /** Filtre texte rapide pour retrouver un chantier sans scroller toute la page. */
   const [filtreTexte, setFiltreTexte] = useState("");
+  const [selectionTermines,setSelectionTermines] = useState<string[]>([]);
 
   async function envoyerValorisation(rendezvousId: string, e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -548,27 +558,35 @@ function EspacePartenaire({
   const dossiers = espace.data?.dossiers ?? [];
   const operateurs = [...new Set(dossiers.map(d => nomReseauClient(d.reseau_client)).filter((nom): nom is string => Boolean(nom)))].sort((a,b) => a.localeCompare(b,"fr"));
   const dossiersOperateur = dossiers.filter(d => !recherche.operateur || nomReseauClient(d.reseau_client) === nomReseauClient(recherche.operateur));
-  const buckets = splitDossiersByLifecycle(dossiersOperateur);
+  const dossiersSuivi = dossiersOperateur.filter(d => (!recherche.technicien || (d.technicien?.trim() || 'Non affecté')===recherche.technicien) && (!recherche.dossier || d.id===recherche.dossier));
+  const buckets = splitDossiersByLifecycle(dossiersSuivi);
+  const dossiersProblemes = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='probleme');
+  const dossiersPartiels = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='partiel');
   const correspondAuFiltre = (d: (typeof dossiers)[number]) =>
     dossierCorrespondAuFiltre(d, filtreTexte);
-  const dossiersAPlanifier = buckets.aPlanifier.filter(correspondAuFiltre);
-  const dossiersPlanifies = buckets.planifies.filter(correspondAuFiltre);
-  const dossiersEnCours = buckets.enCours.filter(correspondAuFiltre);
+  const dossiersAPlanifier = buckets.aPlanifier.filter(d=>etatIntervention(d)==='planifie').filter(correspondAuFiltre);
+  const dossiersPlanifies = buckets.planifies.filter(d=>etatIntervention(d)==='planifie').filter(correspondAuFiltre);
+  const dossiersEnCours = buckets.enCours.filter(d=>etatIntervention(d)==='encours').filter(correspondAuFiltre);
   const dossiersTerminesAFacturer = buckets.terminesAFacturer.filter(correspondAuFiltre);
   const dossiersFactures = buckets.factures.filter(correspondAuFiltre);
   const totalDossiers = dossiers.length;
   const totalFiltres =
     dossiersAPlanifier.length +
     dossiersPlanifies.length +
-    dossiersEnCours.length +
+    dossiersEnCours.length + dossiersPartiels.filter(correspondAuFiltre).length + dossiersProblemes.filter(correspondAuFiltre).length +
     dossiersTerminesAFacturer.length +
     dossiersFactures.length;
   const dossiersParDefaut = 4;
+  const terminesVisibles = dossiersSuivi.filter(d => isDossierTermine(d) && correspondAuFiltre(d));
+  const selectionVisible = selectionTermines.filter(id => terminesVisibles.some(d => d.id===id));
 
   function renderDossier(d: (typeof dossiers)[number]) {
     return (
       <li key={d.id} className="bg-card border border-border rounded-lg p-3">
+        {isDossierTermine(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
         <ReseauClientBadge nom={d.reseau_client} />
+        <p className="text-xs font-semibold text-primary">Technicien : {d.technicien?.trim() || 'Non affecté'}</p>
+        {etatIntervention(d)==='probleme' && <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><p className="font-semibold text-destructive">{d.statut==='en_pause'?'Intervention en pause':'Problème à traiter'}</p><p className="mt-1 break-words">{d.probleme_note || d.echec_motif || 'Motif non renseigné — à préciser avec l’équipe.'}</p><p className="mt-1 text-xs text-muted-foreground">À reprendre ou reprogrammer avec IRVE. Ce dossier reste visible jusqu’à sa résolution.</p></div>}
         <p className="font-medium text-sm leading-tight">
           {d.client_nom}
           {d.designation ? (
@@ -848,7 +866,7 @@ function EspacePartenaire({
           {vue==='chantiers' && <>
             <p className="text-sm text-muted-foreground">Cliquez sur une étape pour consulter les chantiers concernés.</p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{([
-              ['À planifier', buckets.aPlanifier.length,'planning','a-planifier'],['Planifiés',buckets.planifies.length,'planning','planifies'],['Interventions en cours',buckets.enCours.length,'suivi','encours'],['Travaux terminés',buckets.terminesAFacturer.length+buckets.factures.length,'suivi','termines']
+              ['À planifier', dossiersAPlanifier.length,'planning','a-planifier'],['Planifiés',dossiersPlanifies.length,'planning','planifies'],['Interventions en cours',dossiersEnCours.length,'suivi','encours'],['Travaux terminés',buckets.terminesAFacturer.length+buckets.factures.length,'suivi','termines'],['Partiellement réalisés',dossiersPartiels.length,'suivi','partiels'],['Problèmes / pauses',dossiersProblemes.length,'suivi','problemes']
             ] as const).map(([label,valeur,destination,etape])=><Link key={label} to="/partenaire/$token" params={{token}} search={{rubrique:destination,etape,...(recherche.operateur ? {operateur:recherche.operateur} : {})}} className="rounded-xl border border-border bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p><span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir les chantiers<ArrowRight className="size-3"/></span></Link>)}</div>
           </>}
           {vue==='materiel' && <>
@@ -863,63 +881,7 @@ function EspacePartenaire({
 
 
 
-        {((rubrique==='accueil' && vue==='chantiers') || (rubrique==='planning' && !recherche.etape)) && (espace.data?.dossiers.length ?? 0) > 0 &&
-          (() => {
-            const tous = dossiersOperateur;
-            const dates = tous
-              .filter((d) => !d.date_a_confirmer && !d.termine_at)
-              .sort(
-                (a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime(),
-              )
-              .slice(0, 6);
-            const aPlanifier = tous.filter((d) => d.date_a_confirmer && !d.termine_at).length;
-            return (
-              <section className="bg-card border border-border rounded-xl p-4">
-                <h2 className="text-mono text-xs text-primary uppercase inline-flex items-center gap-1.5">
-                  <CalendarDays className="h-3.5 w-3.5" /> Agenda des interventions
-                </h2>
-                {dates.length === 0 ? (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    Aucune date fixée pour le moment.
-                  </p>
-                ) : (
-                  <ul className="mt-2 grid gap-2">
-                    {dates.map((d) => (
-                      <li
-                        key={d.id}
-                        className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm"
-                      >
-                        <span className="font-medium">
-                          {new Date(d.date_debut).toLocaleString("fr-FR", {
-                            weekday: "short",
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                        <span className="text-muted-foreground text-xs min-w-0">
-                          {d.client_nom} — {d.cp_ville || d.adresse}
-                          <span className="ml-2 font-semibold text-primary">{nomReseauClient(d.reseau_client) ?? "Opérateur à préciser"}</span>
-                        </span>
-                        <span className="text-mono text-[11px] text-primary uppercase">
-                          {MATERIEL_LABELS[
-                            (d.materiel_statut ?? "en_cours") as (typeof MATERIEL_STATUTS)[number]
-                          ] ?? ""}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {aPlanifier > 0 && (
-                  <p className="text-xs text-muted-foreground mt-3">
-                    {aPlanifier} dossier{aPlanifier > 1 ? "s" : ""} en attente de date — Borne de
-                    l&apos;Ouest vous rappelle pour la planification.
-                  </p>
-                )}
-              </section>
-            );
-          })()}
+        {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning') && <AgendaPartenaire token={token} dossiers={dossiersOperateur} />}
 
         {(rubrique==='planning') && (!form ? (
           <button
@@ -1114,6 +1076,7 @@ function EspacePartenaire({
             <Link to="/partenaire/$token" params={{token}} search={{rubrique,vue,...(recherche.etape ? {etape:recherche.etape} : {})}} className={`rounded-lg border px-3 py-2 text-sm ${!recherche.operateur ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>Tous les opérateurs</Link>
             {operateurs.map(nom => <Link key={nom} to="/partenaire/$token" params={{token}} search={{rubrique,vue,operateur:nom,...(recherche.etape ? {etape:recherche.etape} : {})}} aria-current={nomReseauClient(recherche.operateur)===nom?'true':undefined} className={`rounded-lg border px-3 py-2 text-sm ${nomReseauClient(recherche.operateur)===nom?'bg-primary text-primary-foreground':'bg-card'}`}>{nom} ({dossiers.filter(d => nomReseauClient(d.reseau_client)===nom).length})</Link>)}
           </nav>
+          {(recherche.dossier || recherche.technicien) && <Link to="/partenaire/$token" params={{token}} search={{rubrique}} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">Voir tous les chantiers de l’équipe →</Link>}
           {recherche.etape && <Link to="/partenaire/$token" params={{token}} search={{rubrique}} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary">Afficher toutes les étapes<ArrowRight className="size-4"/></Link>}
           <label className="block">
             <span className="text-mono text-xs text-muted-foreground">
@@ -1126,6 +1089,7 @@ function EspacePartenaire({
               placeholder="Ex. Dupont, Dakar, 06 12..."
             />
           </label>
+          {rubrique!=='planning' && terminesVisibles.length>0 && <section aria-label="Téléchargements des chantiers terminés" className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3"><h3 className="font-bold">Télécharger les chantiers terminés</h3><p className="text-sm text-muted-foreground">Un dossier par chantier : fiches, photos, PV, attachements et factures disponibles. Maximum 20 chantiers par fichier.</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={selectionVisible.length===Math.min(20,terminesVisibles.length)} onChange={e=>setSelectionTermines(e.target.checked?terminesVisibles.slice(0,20).map(d=>d.id):[])}/>Sélectionner {Math.min(20,terminesVisibles.length)} chantier{terminesVisibles.length>1?'s':''} terminé{terminesVisibles.length>1?'s':''}</label><TelechargerDossiersPartenaire ids={selectionVisible} token={token} session={session} groupe/></section>}
           {espace.isLoading ? (
             <p className="text-sm text-muted-foreground inline-flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Chargement…
@@ -1159,6 +1123,20 @@ function EspacePartenaire({
                   hint: "Interventions démarrées par l'équipe terrain.",
                   items: dossiersEnCours,
                   badgeCls: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                },
+                {
+                  key: "partiels",
+                  title: "Partiellement réalisés",
+                  hint: "Travaux commencés, non clôturés : une reprise reste à organiser.",
+                  items: dossiersPartiels.filter(correspondAuFiltre),
+                  badgeCls: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                },
+                {
+                  key: "problemes",
+                  title: "Problèmes / pauses",
+                  hint: "Motif visible par chantier ; reprise ou nouvelle date à convenir avec IRVE.",
+                  items: dossiersProblemes.filter(correspondAuFiltre),
+                  badgeCls: "bg-destructive/10 text-destructive",
                 },
                 {
                   key: "termines",
