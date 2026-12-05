@@ -60,7 +60,6 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     label: "Chantiers",
     links: [
       { to: "/planning", label: "Planning", icon: CalendarClock },
-      { to: "/techniciens", label: "Techniciens & retours", icon: Users },
       { to: "/suivi", label: "Suivi & réception", icon: ListChecks },
       { to: "/attachements", label: "Attachements", icon: ClipboardList },
       { to: "/factures", label: "Factures", icon: Receipt },
@@ -77,6 +76,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
   {
     label: "Outils & Réglages",
     links: [
+      { to: "/techniciens", label: "Accès techniciens", icon: Users },
       { to: "/partenaires", label: "Partenaires", icon: Handshake },
       { to: "/stock", label: "Stock matériel", icon: Package },
       { to: "/signatures", label: "Signatures", icon: PenLine },

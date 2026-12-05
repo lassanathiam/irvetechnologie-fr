@@ -751,21 +751,10 @@ function PlanningPage() {
       ),
     [toutes],
   );
-  /** Intervenant choisi sur cet appareil (compte partagé). */
-  const [moiId, setMoiId] = useState<string | null>(null);
-  useEffect(() => {
-    setMoiId(window.localStorage.getItem("irve-intervenant"));
-  }, []);
-  const choisirMoi = (id: string | null) => {
-    setMoiId(id);
-    if (id) window.localStorage.setItem("irve-intervenant", id);
-    else window.localStorage.removeItem("irve-intervenant");
-    setActive(null);
-  };
+  /** Vue bureau globale : toute la société est visible d'un coup (les techniciens utilisent IRVE Tech). */
+  const moiId: string | null = null;
   const moi = TECHNICIENS.find((t) => t.id === moiId) ?? null;
-  /** Strict : un chantier sans intervenant n'est affecté à personne (il va dans « À affecter »). */
-  const estPourMoi = (r: { technicien?: string | null }) =>
-    !moi || technicienByNom(r.technicien)?.id === moi.id;
+  const estPourMoi = (_r: { technicien?: string | null }) => true;
   const chantiersDuJour = useMemo(() => {
     const maintenant = new Date();
     return toutes
@@ -1351,14 +1340,11 @@ function PlanningPage() {
         {(
           <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm">
             <span className="flex items-center gap-2 text-sm font-bold text-foreground">
-              <Users className="h-4 w-4 shrink-0 text-primary" /> Je suis :
+              <Users className="h-4 w-4 shrink-0 text-primary" /> Pilotage société
             </span>
-            {TECHNICIENS.map((t) => (
-              <Button key={t.id} size="sm" className="h-10 px-4 text-base font-bold" variant={moiId === t.id ? "default" : "outline"} aria-pressed={moiId === t.id} onClick={() => choisirMoi(t.id)}>
-                {t.nom.split(" ")[0]}
-              </Button>
-            ))}
-            <Button size="sm" className="h-10" variant={!moi ? "default" : "outline"} aria-pressed={!moi} onClick={() => choisirMoi(null)}>Tous</Button>
+            <Button size="sm" variant="outline" className="h-10 gap-1.5 font-semibold" asChild>
+              <Link to="/techniciens"><Users className="h-4 w-4" /> Affecter &amp; dossiers</Link>
+            </Button>
             <Button size="sm" variant="outline" className="ml-auto h-10 gap-1.5 font-bold" onClick={() => setCartePleinEcran(true)}>
               <Maximize2 className="h-4 w-4" /> Carte en grand
             </Button>
