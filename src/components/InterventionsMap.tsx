@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, LocateFixed } from "lucide-react";
+import { CalendarClock, LocateFixed, Users } from "lucide-react";
 import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { milieuTrace } from "@/lib/ordre-chantiers";
@@ -106,7 +106,10 @@ export function InterventionsMap({
   techniciens,
   onAssignTechnicien,
   positionLive,
+  affectationsVisibles = false,
 }: {
+  /** Affichage repliable de l'affectation explicite transmise par la page. */
+  affectationsVisibles?: boolean;
   /** Affecter un intervenant depuis la bulle du repère (null = retirer). */
   onAssign?: (id: string, technicien: string | null) => void;
   /** Techniciens actifs (base de départ enregistrée + affectation depuis la carte). */
@@ -163,6 +166,7 @@ export function InterventionsMap({
   const [locationPending, setLocationPending] = useState(false);
   // Étiquette jour · heure sous chaque repère (repliable pour éviter la surcharge).
   const [afficherRdv, setAfficherRdv] = useState(true);
+  const [afficherTechniciens, setAfficherTechniciens] = useState(true);
 
   function refreshSize() {
     if (!map.current) return;
@@ -412,8 +416,20 @@ export function InterventionsMap({
           })
           .addTo(layer.current);
       }
+      if (affectationsVisibles && afficherTechniciens) {
+        leaflet.marker([m.lat, m.lng], {
+          interactive: false,
+          zIndexOffset: 950,
+          icon: leaflet.divIcon({
+            className: "",
+            iconSize: [0, 0],
+            iconAnchor: [0, -22],
+            html: `<span class="rdv-map-heure">${escapeHtml(m.technicien ? `Affecté : ${m.technicien}` : 'À affecter')}</span>`,
+          }),
+        }).addTo(layer.current);
+      }
       mk.bindTooltip(
-        `<strong>${escapeHtml(m.label)}</strong>${m.date ? `<br>${escapeHtml(m.date)}` : ""}`,
+        `<strong>${escapeHtml(m.label)}</strong>${m.date ? `<br>${escapeHtml(m.date)}` : ""}${affectationsVisibles ? `<br>${escapeHtml(m.technicien ? `Affecté : ${m.technicien}` : 'À affecter')}` : ''}`,
         { direction: "top", offset: [0, -18], className: "rdv-map-date-tooltip" },
       );
       mk.bindPopup(
@@ -423,6 +439,12 @@ export function InterventionsMap({
           const titre = document.createElement("strong");
           titre.textContent = m.label;
           contenu.append(titre);
+          if (affectationsVisibles) {
+            const affectation = document.createElement('span');
+            affectation.className = 'rdv-map-popup-accent';
+            affectation.textContent = m.technicien ? `Affecté : ${m.technicien}` : 'À affecter';
+            contenu.append(affectation);
+          }
           for (const texte of [m.date, m.sub, m.trajet ? `Trajet : ${m.trajet}` : null]) {
             if (!texte) continue;
             const ligne = document.createElement("span");
@@ -591,7 +613,7 @@ export function InterventionsMap({
   useEffect(() => {
     drawMarkers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [markers, selectedIds, selectionMode, basesProp, techniciens, afficherRdv]);
+   }, [markers, selectedIds, selectionMode, basesProp, techniciens, afficherRdv, affectationsVisibles, afficherTechniciens]);
 
   useEffect(() => {
     const mk = activeId ? byId.current[activeId] : null;
@@ -647,8 +669,15 @@ export function InterventionsMap({
   return (
     <div className="relative w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
       <div ref={el} style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
-      {markers.some((m) => m.date) && (
+      {affectationsVisibles && (
         <div className="absolute top-3 right-3 z-[500]">
+          <Button type="button" size="sm" variant={afficherTechniciens ? 'default' : 'secondary'} aria-pressed={afficherTechniciens} onClick={() => setAfficherTechniciens(v => !v)} className="h-9 gap-1.5 rounded-full shadow-md">
+            <Users className="h-4 w-4" />{afficherTechniciens ? 'Masquer les techniciens' : 'Afficher les techniciens'}
+          </Button>
+        </div>
+      )}
+      {markers.some((m) => m.date) && (
+        <div className={`absolute right-3 z-[500] ${affectationsVisibles ? 'top-14' : 'top-3'}`}>
           <Button
             type="button"
             size="sm"

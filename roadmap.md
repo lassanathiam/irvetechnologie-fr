@@ -225,3 +225,7 @@
 - [x] Afficher les notes des factures en rouge et les étiquettes RDV en vert sur la carte.
 - [x] Afficher les dates des accès techniciens en JJ-MM-AAAA HH:mm et vérifier les écrans.
 - [x] Retirer Anthony Macé des attachements à faire : facture déjà faite, confirmée par le propriétaire.
+
+## Carte Accès techniciens — 05/12/2026
+- [x] Afficher le technicien explicitement affecté ou « À affecter », avec bouton afficher/masquer ; vérifié connecté sur carte normale et agrandie sans modifier les affectations.
+- [x] Localiser l’adresse manquante du chantier AMGAAD Malika affecté à Rayen ; chantier et repère vérifiés connecté, date et affectation conservées.

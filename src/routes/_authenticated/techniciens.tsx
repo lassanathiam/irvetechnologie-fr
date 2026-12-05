@@ -43,7 +43,7 @@ function TechniciensPage() {
   const zones = [...new Set(base.map(r => zoneChantier(r.cp_ville)))].sort();
   const rdvs = base.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
   const villes = [...new Set(rdvs.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const markers: MapMarker[] = rdvs.flatMap(r => r.lat != null && r.lng != null ? [{ id: r.id, lat: Number(r.lat), lng: Number(r.lng), label: r.client_nom, sub: `${r.adresse} · ${r.cp_ville ?? ''}`, statut: r.statut, date: r.date_debut, technicien: techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? r.technicien }] : []);
+  const markers: MapMarker[] = rdvs.flatMap(r => r.lat != null && r.lng != null ? [{ id: r.id, lat: Number(r.lat), lng: Number(r.lng), label: r.client_nom, sub: `${r.adresse} · ${r.cp_ville ?? ''}`, statut: r.statut, date: dateLisible(r.date_debut), technicien: r.mission_technicien_id ? (techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Technicien affecté') : null }] : []);
   function toggle(id: string) { setSelected(ids => ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]); }
   function selectionner(ids: string[]) { setSelected(avant => [...new Set([...avant, ...ids])]); }
   async function run(fn: () => Promise<unknown>) { setBusy(true); try { await fn(); await qc.invalidateQueries({ queryKey: ['gestion-techniciens'] }); } catch (e) { toast.error(e instanceof Error ? e.message : 'Action impossible.'); } finally { setBusy(false); } }
@@ -60,7 +60,7 @@ function TechniciensPage() {
       toast.success('Affectations enregistrées.');
     });
   }
-  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
+  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
 
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
