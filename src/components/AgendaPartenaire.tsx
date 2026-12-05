@@ -1,8 +1,9 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { filtrerAgenda, jourParis, etatIntervention, type InterventionAgenda } from '@/lib/agenda-partenaire';
 import { nomReseauClient } from '@/lib/reseau-client';
+import { ResponsableDossierPartenaire } from './ResponsableDossierPartenaire';
 
-type Dossier = InterventionAgenda & {id:string;client_nom:string;adresse:string;cp_ville?:string|null;reseau_client?:string|null;probleme_note?:string|null;echec_motif?:string|null};
+type Dossier = InterventionAgenda & {id:string;client_nom:string;adresse:string;cp_ville?:string|null;reseau_client?:string|null;probleme_note?:string|null;echec_motif?:string|null;technicien_telephone?:string|null};
 const ETATS = {termine:'Terminé',probleme:'Problème / pause',partiel:'Partiellement réalisé',encours:'En cours',planifie:'Planifié'};
 export function AgendaPartenaire({dossiers,token}:{dossiers:Dossier[];token:string}) {
  const api=getRouteApi('/partenaire/$token'); const recherche=api.useSearch(); const navigate=api.useNavigate();
@@ -22,7 +23,8 @@ export function AgendaPartenaire({dossiers,token}:{dossiers:Dossier[];token:stri
   </div>
   <p className="text-sm font-semibold">{visibles.length} intervention{visibles.length>1?'s':''}{periode==='semaine'?' · du lundi au dimanche':''}</p>
   {!visibles.length?<p className="text-sm text-muted-foreground">Aucune intervention pour ces filtres. Choisissez « Toutes les dates » pour retrouver les dossiers plus anciens.</p>:<ul className="grid gap-3 sm:grid-cols-2">{visibles.map(d=><li key={d.id} className="rounded-lg border border-border p-3 space-y-1 min-w-0">
-   <p className="font-semibold">{d.client_nom}</p><p className="text-sm text-primary font-semibold">{d.technicien?.trim()||'Non affecté'} · {nomReseauClient(d.reseau_client)||'Opérateur à préciser'}</p>
+   <p className="font-semibold">{d.client_nom}</p><p className="text-sm text-primary font-semibold">{nomReseauClient(d.reseau_client)||'Opérateur à préciser'}</p>
+   <ResponsableDossierPartenaire {...d} />
    <p className="text-sm text-muted-foreground">{d.cp_ville||d.adresse}</p>
    <p className="text-sm">{new Date(etat==='demarres'?d.demarre_at??d.date_debut:d.date_debut).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'})}</p>
    <p className={`text-sm font-semibold ${etatIntervention(d)==='probleme'?'text-destructive':'text-primary'}`}>{ETATS[etatIntervention(d)]}</p>

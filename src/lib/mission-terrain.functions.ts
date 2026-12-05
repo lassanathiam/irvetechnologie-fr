@@ -7,6 +7,7 @@ import { RETOUR_CATEGORIES_LABELS } from './planning.functions';
 import type { Json } from '@/integrations/supabase/types';
 import { baseMission } from './base-mission';
 import { saisieDossierMission } from './mission-dossier';
+import { identiteAffectationMission } from './mission-terrain';
 const acces=z.object({token:z.string().uuid(),session:z.string().min(64).max(128)});
 const dossier=acces.extend({id:z.string().uuid()});
 const tournee=acces.extend({tournee_id:z.string().uuid()});
@@ -55,7 +56,7 @@ export const affecterMission=createServerFn({method:'POST'}).middleware([require
     const {error}=await context.supabase.from('mission_tournee_membres').upsert({tournee_id:tour,technicien_id:tech.id});
     if(error) throw new Error('Inscription à la tournée impossible.');
   }
-  const {data:saved,error}=await context.supabase.from('rendezvous').update({mission_technicien_id:tech?.id??null,...(tech?{technicien:tech.nom,tournee_id:tour,tournee_ordre:data.ordre}:{})}).eq('id',rdv.id).eq('updated_at',rdv.updated_at).select('id').maybeSingle();
+  const {data:saved,error}=await context.supabase.from('rendezvous').update({...identiteAffectationMission(tech),...(tech?{tournee_id:tour,tournee_ordre:data.ordre}:{})}).eq('id',rdv.id).eq('updated_at',rdv.updated_at).select('id').maybeSingle();
   if(error||!saved) throw new Error('Le chantier a changé. Rechargez les affectations.');
   if(rdv.mission_technicien_id) {
     const {supabaseAdmin}=await import('@/integrations/supabase/client.server');

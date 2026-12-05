@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { trajetDepuisBase } from "@/lib/geo";
+import { responsablePartenaire } from "@/lib/responsable-partenaire";
 
 /**
  * Espace partenaire : un lien secret par partenaire (ex. Pure Énergie).
@@ -452,18 +453,29 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
     const { data: dossiers } = await supabaseAdmin
       .from("rendezvous")
       .select(
-        "id, titre, designation, reseau_client, technicien, probleme, probleme_note, echec_motif, client_nom, client_telephone, adresse, cp_ville, date_debut, date_a_confirmer, statut, montant_ht, notes, metrage_m, puissance_borne, phase_installation, type_pose, materiel_statut, materiel_maj_at, nature_dossier, materiel_fourni, demarre_at, termine_at, created_at, metrage_inclus_m, metrage_reel_m, retour_delestage, retour_observations, statut_facturation, echeance_paiement, montant_propose_ht, montant_propose_note, montant_propose_at, montant_valide_at",
+        "id, titre, designation, reseau_client, mission_technicien_id, technicien, probleme, probleme_note, echec_motif, client_nom, client_telephone, adresse, cp_ville, date_debut, date_a_confirmer, statut, montant_ht, notes, metrage_m, puissance_borne, phase_installation, type_pose, materiel_statut, materiel_maj_at, nature_dossier, materiel_fourni, demarre_at, termine_at, created_at, metrage_inclus_m, metrage_reel_m, retour_delestage, retour_observations, statut_facturation, echeance_paiement, montant_propose_ht, montant_propose_note, montant_propose_at, montant_valide_at",
       )
       .eq("partenaire_id", partenaire.id)
       .order("created_at", { ascending: false })
       .limit(200);
+    const ids = [...new Set((dossiers ?? []).flatMap(d => d.mission_technicien_id ? [d.mission_technicien_id] : []))];
+    const noms = [...new Set((dossiers ?? []).flatMap(d => !d.mission_technicien_id && d.technicien?.trim() ? [d.technicien.trim()] : []))];
+    // Seulement les contacts des dossiers autorisés ; aucun jeton ni code technicien.
+    const [parId, parNom] = await Promise.all([
+      ids.length ? supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif').in('id', ids) : Promise.resolve({ data: [] }),
+      noms.length ? supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif').in('nom', noms).eq('actif', true) : Promise.resolve({ data: [] }),
+    ]);
+    const contacts = [...(parId.data ?? []), ...(parNom.data ?? [])].filter((t, i, tous) => tous.findIndex(c => c.id === t.id) === i);
     return {
       nom: partenaire.nom,
       type: "donneur_ordre" as const,
       base_adresse: null as string | null,
       base: null as { lat: number; lng: number } | null,
       delai_paiement_jours: partenaire.delai_paiement_jours ?? 30,
-      dossiers: dossiers ?? [],
+      dossiers: (dossiers ?? []).map(d => {
+        const { mission_technicien_id: _idPrive, ...publicDossier } = d;
+        return { ...publicDossier, ...responsablePartenaire(d, contacts) };
+      }),
       missions: [] as never[],
     };
   });

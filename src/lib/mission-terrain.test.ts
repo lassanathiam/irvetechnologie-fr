@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'bun:test';
 import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain } from './mission-terrain';
+import { identiteAffectationMission } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
+it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
+  expect(identiteAffectationMission({id:'rayen',nom:'Rayen'})).toEqual({mission_technicien_id:'rayen',technicien:'Rayen'});
+  expect(identiteAffectationMission(null)).toEqual({mission_technicien_id:null,technicien:null});
+});
 describe('Confidentialité Mission chantier', () => {
   it('ne montre que les positions de la même tournée', () => {
     expect(positionMissionVisible(false, true, '2026-12-04T10:09:00Z', maintenant)).toBe(false);

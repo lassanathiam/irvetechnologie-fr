@@ -265,3 +265,7 @@
 ## Agenda et suivi partenaire
 - [x] Agenda semaine/mois, technicien/tous et avancement ; vues partiellement réalisés et problèmes/pauses avec motifs et accès au dossier ; parcours/rechargement/téléphone vérifiés sur données fictives.
 - [x] Téléchargements des chantiers terminés seul/en lot : fiches, photos, commandes, PV originaux/Total, rapports, attachements et factures ; ZIP complet, individuel téléphone, lots factures et attachements seuls vérifiés sur données fictives ; 25 tests réussis, aucune donnée réelle modifiée.
+
+## Responsable des dossiers partenaires
+- [x] Afficher le responsable et son numéro enregistré dans les dossiers et l’agenda, avec actualisation toutes les 30 secondes et bouton manuel.
+- [x] Vérifier changement/retrait d’affectation, confidentialité et lien d’appel sur ordinateur/téléphone : 27 tests réussis, parcours fictif et actualisation automatique vérifiés, aucun dossier réel modifié.

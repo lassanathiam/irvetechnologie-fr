@@ -1,6 +1,7 @@
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
 import { isDossierTermine } from "@/lib/partenaireDossierBuckets";
 import { AgendaPartenaire } from "@/components/AgendaPartenaire";
+import { ResponsableDossierPartenaire } from "@/components/ResponsableDossierPartenaire";
 import { etatIntervention } from "@/lib/agenda-partenaire";
 import { ReseauClientBadge } from "@/components/ReseauClientBadge";
 import { nomReseauClient } from "@/lib/reseau-client";
@@ -368,6 +369,8 @@ function EspacePartenaire({
     queryKey: ["espace-partenaire", token],
     queryFn: () => charger({ data: { token, session } }),
     retry: 2,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
   });
   const photos = useQuery({
     queryKey: ["photos-partenaire", token],
@@ -585,7 +588,7 @@ function EspacePartenaire({
       <li key={d.id} className="bg-card border border-border rounded-lg p-3">
         {isDossierTermine(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
         <ReseauClientBadge nom={d.reseau_client} />
-        <p className="text-xs font-semibold text-primary">Technicien : {d.technicien?.trim() || 'Non affecté'}</p>
+        <ResponsableDossierPartenaire {...d} />
         {etatIntervention(d)==='probleme' && <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><p className="font-semibold text-destructive">{d.statut==='en_pause'?'Intervention en pause':'Problème à traiter'}</p><p className="mt-1 break-words">{d.probleme_note || d.echec_motif || 'Motif non renseigné — à préciser avec l’équipe.'}</p><p className="mt-1 text-xs text-muted-foreground">À reprendre ou reprogrammer avec IRVE. Ce dossier reste visible jusqu’à sa résolution.</p></div>}
         <p className="font-medium text-sm leading-tight">
           {d.client_nom}
@@ -838,6 +841,10 @@ function EspacePartenaire({
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p>Affectations actualisées automatiquement toutes les 30 secondes.</p>
+          <button type="button" disabled={espace.isFetching} onClick={() => void espace.refetch()} className="min-h-11 rounded-lg border border-border px-3 font-semibold text-primary disabled:opacity-50">Actualiser les dossiers</button>
+        </div>
         {notice && (
           <p className="text-sm text-primary inline-flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4" /> {notice}

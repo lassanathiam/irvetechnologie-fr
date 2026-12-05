@@ -14,6 +14,10 @@ export function missionAffectee(affectation: string | null, technicienId: string
   return affectation === technicienId && !archive;
 }
 
+export function identiteAffectationMission(tech: {id: string; nom: string} | null) {
+  return { mission_technicien_id: tech?.id ?? null, technicien: tech?.nom ?? null };
+}
+
 export function missionsCartographiables<T extends { lat: number | string | null; lng: number | string | null }>(missions: T[]) {
   return missions.filter(m => m.lat != null && m.lng != null && Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lng)));
 }
