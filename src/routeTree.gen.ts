@@ -73,6 +73,7 @@ import { Route as AuthenticatedRapportsModelesRouteImport } from './routes/_auth
 import { Route as AuthenticatedRealisationsIndexRouteImport } from './routes/_authenticated/realisations.index'
 import { Route as AuthenticatedSignaturesIndexRouteImport } from './routes/_authenticated/signatures.index'
 import { Route as AuthenticatedStockIndexRouteImport } from './routes/_authenticated/stock.index'
+import { Route as ApiPublicManifestMissionRouteImport } from './routes/api/public/manifest-mission'
 import { Route as ApiPublicBornePhotoSplatRouteImport } from './routes/api/public/borne-photo.$'
 import { Route as ApiPublicHooksRappelsRdvRouteImport } from './routes/api/public/hooks/rappels-rdv'
 import { Route as ApiPublicPhotoSplatRouteImport } from './routes/api/public/photo.$'
@@ -430,6 +431,12 @@ const AuthenticatedStockIndexRoute = AuthenticatedStockIndexRouteImport.update({
   path: '/stock/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicManifestMissionRoute =
+  ApiPublicManifestMissionRouteImport.update({
+    id: '/api/public/manifest-mission',
+    path: '/api/public/manifest-mission',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicBornePhotoSplatRoute =
   ApiPublicBornePhotoSplatRouteImport.update({
     id: '/api/public/borne-photo/$',
@@ -524,6 +531,7 @@ export interface FileRoutesByFullPath {
   '/factures/nouvelle': typeof AuthenticatedFacturesNouvelleRoute
   '/rapports/$id': typeof AuthenticatedRapportsIdRoute
   '/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
+  '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/devis/': typeof AuthenticatedDevisIndexRoute
@@ -597,6 +605,7 @@ export interface FileRoutesByTo {
   '/factures/nouvelle': typeof AuthenticatedFacturesNouvelleRoute
   '/rapports/$id': typeof AuthenticatedRapportsIdRoute
   '/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
+  '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/attachements': typeof AuthenticatedAttachementsIndexRoute
   '/demandes': typeof AuthenticatedDemandesIndexRoute
   '/devis': typeof AuthenticatedDevisIndexRoute
@@ -672,6 +681,7 @@ export interface FileRoutesById {
   '/_authenticated/factures/nouvelle': typeof AuthenticatedFacturesNouvelleRoute
   '/_authenticated/rapports/$id': typeof AuthenticatedRapportsIdRoute
   '/_authenticated/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
+  '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/_authenticated/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/_authenticated/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/_authenticated/devis/': typeof AuthenticatedDevisIndexRoute
@@ -747,6 +757,7 @@ export interface FileRouteTypes {
     | '/factures/nouvelle'
     | '/rapports/$id'
     | '/rapports/modeles'
+    | '/api/public/manifest-mission'
     | '/attachements/'
     | '/demandes/'
     | '/devis/'
@@ -820,6 +831,7 @@ export interface FileRouteTypes {
     | '/factures/nouvelle'
     | '/rapports/$id'
     | '/rapports/modeles'
+    | '/api/public/manifest-mission'
     | '/attachements'
     | '/demandes'
     | '/devis'
@@ -894,6 +906,7 @@ export interface FileRouteTypes {
     | '/_authenticated/factures/nouvelle'
     | '/_authenticated/rapports/$id'
     | '/_authenticated/rapports/modeles'
+    | '/api/public/manifest-mission'
     | '/_authenticated/attachements/'
     | '/_authenticated/demandes/'
     | '/_authenticated/devis/'
@@ -949,6 +962,7 @@ export interface RootRouteChildren {
   SignerPvTokenRoute: typeof SignerPvTokenRoute
   SignerTokenRoute: typeof SignerTokenRoute
   BlogIndexRoute: typeof BlogIndexRoute
+  ApiPublicManifestMissionRoute: typeof ApiPublicManifestMissionRoute
   ApiPublicBornePhotoSplatRoute: typeof ApiPublicBornePhotoSplatRoute
   ApiPublicHooksRappelsRdvRoute: typeof ApiPublicHooksRappelsRdvRoute
   ApiPublicPhotoSplatRoute: typeof ApiPublicPhotoSplatRoute
@@ -1409,6 +1423,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStockIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/manifest-mission': {
+      id: '/api/public/manifest-mission'
+      path: '/api/public/manifest-mission'
+      fullPath: '/api/public/manifest-mission'
+      preLoaderRoute: typeof ApiPublicManifestMissionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/borne-photo/$': {
       id: '/api/public/borne-photo/$'
       path: '/api/public/borne-photo/$'
@@ -1580,6 +1601,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignerPvTokenRoute: SignerPvTokenRoute,
   SignerTokenRoute: SignerTokenRoute,
   BlogIndexRoute: BlogIndexRoute,
+  ApiPublicManifestMissionRoute: ApiPublicManifestMissionRoute,
   ApiPublicBornePhotoSplatRoute: ApiPublicBornePhotoSplatRoute,
   ApiPublicHooksRappelsRdvRoute: ApiPublicHooksRappelsRdvRoute,
   ApiPublicPhotoSplatRoute: ApiPublicPhotoSplatRoute,
