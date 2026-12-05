@@ -13,13 +13,22 @@ type Invite = Event & { prompt: () => Promise<void> };
 export function InstallerMission() {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [installee, setInstallee] = useState(false);
+  const [dansAppPro, setDansAppPro] = useState(false);
+  const [android, setAndroid] = useState(false);
   const [aide, setAide] = useState(false);
 
   useEffect(() => {
     const nav = navigator as Navigator & { standalone?: boolean };
-    setInstallee(
-      window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
-    );
+    const autonome =
+      window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
+    // L'application IRVE Tech démarre avec ?app=irvetech ; sans ce repère, une
+    // fenêtre autonome est l'application espace pro qui a capturé le lien.
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('app') === 'irvetech') sessionStorage.setItem('irve-tech-app', '1');
+    const irveTech = sessionStorage.getItem('irve-tech-app') === '1';
+    setInstallee(autonome && irveTech);
+    setDansAppPro(autonome && !irveTech);
+    setAndroid(/android/i.test(navigator.userAgent));
     const handler = (e: Event) => {
       e.preventDefault();
       setInvite(e as Invite);
@@ -29,6 +38,32 @@ export function InstallerMission() {
   }, []);
 
   if (installee) return null;
+
+  if (dansAppPro) {
+    const lien = `${window.location.origin}${window.location.pathname}`;
+    const versChrome = `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(lien)};end`;
+    return (
+      <section className="bg-card border border-primary/40 rounded-xl p-3.5 space-y-2.5">
+        <p className="text-sm font-bold leading-tight">Ce lien s&apos;est ouvert dans l&apos;application espace pro</p>
+        <p className="text-xs text-muted-foreground">
+          Pour installer l&apos;application séparée <strong className="text-foreground">IRVE Tech</strong>, ouvrez ce lien dans le navigateur puis appuyez sur Installer.
+        </p>
+        {android ? (
+          <a
+            href={versChrome}
+            className="inline-flex items-center gap-2 bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-semibold min-h-10"
+          >
+            <Download className="h-4 w-4" />
+            Ouvrir dans Chrome pour installer
+          </a>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Copiez le lien et collez-le dans <strong className="text-foreground">Safari</strong>.
+          </p>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="bg-card border border-primary/40 rounded-xl p-3.5 space-y-2.5">
@@ -77,7 +112,18 @@ export function InstallerMission() {
             <strong className="text-foreground">Android (Chrome) :</strong> appuyez sur{' '}
             <strong className="text-foreground">Installer</strong> ci-dessus, ou ouvrez le menu{' '}
             <strong className="text-foreground">⋮</strong> en haut à droite puis{' '}
-            <strong className="text-foreground">Installer l&apos;application</strong>.
+            <strong className="text-foreground">Installer l&apos;application</strong> (ou{' '}
+            <strong className="text-foreground">Ajouter à l&apos;écran d&apos;accueil</strong>).
+          </p>
+          <p>
+            <strong className="text-foreground">Samsung Internet :</strong> menu{' '}
+            <strong className="text-foreground">≡</strong> en bas à droite, puis{' '}
+            <strong className="text-foreground">Ajouter la page à</strong> →{' '}
+            <strong className="text-foreground">Écran d&apos;accueil</strong>.
+          </p>
+          <p>
+            Si le lien s&apos;ouvre dans l&apos;application espace pro, ouvrez-le plutôt depuis Chrome
+            (appui long sur le lien → <strong className="text-foreground">Ouvrir dans Chrome</strong>).
           </p>
         </div>
       )}

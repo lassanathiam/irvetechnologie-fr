@@ -40,7 +40,7 @@ export const Route = createFileRoute("/api/public/manifest-mission")({
             name: "IRVE Tech — Missions chantier",
             short_name: "IRVE Tech",
             description: `Tournées, photos, PV et retours de chantier de ${prenom || "l'équipe"} chez Borne de l'Ouest (IRVE Technologie).`,
-            start_url: `/mission/${token}`,
+            start_url: `/mission/${token}?app=irvetech`,
             scope: "/mission/",
             display: "standalone",
             background_color: "#1f2a3d",
