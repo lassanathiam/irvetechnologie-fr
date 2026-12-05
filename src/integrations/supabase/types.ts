@@ -1676,6 +1676,61 @@ export type Database = {
         }
         Relationships: []
       }
+      partenaire_notifications: {
+        Row: {
+          created_at: string
+          id: string
+          lu_at: string | null
+          message: string
+          partenaire_id: string
+          rendezvous_id: string | null
+          rubrique: string
+          titre: string
+          type: string
+          verification: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lu_at?: string | null
+          message?: string
+          partenaire_id: string
+          rendezvous_id?: string | null
+          rubrique?: string
+          titre: string
+          type: string
+          verification?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lu_at?: string | null
+          message?: string
+          partenaire_id?: string
+          rendezvous_id?: string | null
+          rubrique?: string
+          titre?: string
+          type?: string
+          verification?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partenaire_notifications_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partenaire_notifications_rendezvous_id_fkey"
+            columns: ["rendezvous_id"]
+            isOneToOne: false
+            referencedRelation: "rendezvous"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       partenaire_sessions: {
         Row: {
           created_at: string
@@ -3040,6 +3095,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      alerter_partenaire: {
+        Args: {
+          _message: string
+          _rdv: string
+          _rubrique?: string
+          _titre: string
+          _type: string
+        }
+        Returns: undefined
+      }
       creer_attachement_ts: {
         Args: {
           _bon_commande?: string
@@ -3054,6 +3119,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      identite_finance_partenaire: {
+        Args: { _client: string; _partenaire: string }
         Returns: boolean
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }

@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { documentsDuPartenaire } from './partenaire-documents.server';
-import { isDossierTermine } from './partenaireDossierBuckets';
+import { dossierPartenaireTelechargeable } from './dossier-partenaire';
 import { normaliserStructure } from './rapport-modeles';
 
 type Db = SupabaseClient<Database>;
 type Partenaire = {id:string;nom:string;raison_sociale?:string|null;owner_user_id:string|null};
 export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode:string = 'complet') {
- const q=await db.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,demarre_at,termine_at,statut,reseau_client,technicien').eq('id',id).eq('partenaire_id',p.id).maybeSingle();
- if(q.error || !q.data || !isDossierTermine(q.data)) throw new Error('Chantier terminé introuvable ou accès refusé.');
+ const q=await db.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,demarre_at,termine_at,statut,reseau_client,technicien,nature_dossier,metrage_m,metrage_reel_m,retour_articles,retour_observations,probleme,probleme_note,echec_motif').eq('id',id).eq('partenaire_id',p.id).maybeSingle();
+ if(q.error || !q.data || !dossierPartenaireTelechargeable(q.data)) throw new Error('Chantier introuvable, non démarré ou accès refusé.');
  const rdv=q.data;
  const autorises=await documentsDuPartenaire(db,p);
  const attIds=autorises.map(a=>a.id);
@@ -32,7 +32,7 @@ export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode
   factures.push({doc:{...h.data,date_limite:h.data.date_echeance},items:l.data??[]});
  }
  if(mode!=='complet') return {rdv,attachements,factures,fichiers:[],pvs:[],cri:null,rapports:[],photosCri:[]};
- const fichiers: {nom:string;url:string;rubrique:string;categorie?:string}[]=[];
+ const fichiers: {nom:string;url:string;rubrique:string;categorie?:string;legende?:string|null}[]=[];
  const fiches=await db.from('rendezvous_fiches').select('id,nom,path').eq('rendezvous_id',id);
  const photos=await db.from('rendezvous_photos').select('id,path,categorie,legende').eq('rendezvous_id',id).order('created_at');
  if(fiches.error || photos.error) throw new Error('Lecture des pièces impossible.');
@@ -50,6 +50,7 @@ export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode
  }
  const urlsPhotos=new Map<string,string>();
  for(const f of photos.data??[]) { if(urlsPhotos.has(f.path))continue;urlsPhotos.set(f.path,await signer('chantier-photos',f.path,`${f.categorie}-${f.id}.${f.path.split('.').pop()||'jpg'}`,'Photos',f.categorie)); }
+ const commentairesPhotos=(photos.data??[]).map(f=>({categorie:f.categorie,legende:f.legende}));
  const pvQ=await db.from('rapport_remplis').select('id,modele_id,valeurs,signature_client,signature_technicien,signataire_nom,technicien,signed_at').eq('rendezvous_id',id);
  const criQ=await db.from('cri_total').select('valeurs,signature_client,signature_technicien').eq('rendezvous_id',id).maybeSingle();
  const rapportsQ=await db.from('rapports').select('*').eq('rendezvous_id',id);
@@ -73,5 +74,5 @@ export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode
   rapports.push({rapport:{...r,public_token:'',user_id:''},photoUrls});
  }
  const photosCri=(photos.data??[]).map(p=>({categorie:p.categorie,url:urlsPhotos.get(p.path)??''})).filter(p=>p.url);
- return {rdv,attachements,factures,fichiers,pvs,cri:criQ.data??null,rapports,photosCri};
+ return {rdv,attachements,factures,fichiers,pvs,cri:criQ.data??null,rapports,photosCri,commentairesPhotos};
 }

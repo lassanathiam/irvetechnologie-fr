@@ -16,8 +16,8 @@ it('refuse un chantier d’un autre partenaire avant toute lecture de pièces',a
  let refuse=false;try{await dossierCompletPartenaire(db,partenaire,'rdv');}catch{refuse=true;}
  expect(refuse).toBe(true);expect(lectures).toEqual(['rendezvous']);
 });
-it('refuse un chantier non terminé sans lire les pièces',async()=>{
- const {db,lectures}=base([{id:'rdv',partenaire_id:'p',statut:'en_cours'}]);
+it('refuse un chantier seulement planifié sans lire les pièces',async()=>{
+ const {db,lectures}=base([{id:'rdv',partenaire_id:'p',statut:'confirme'}]);
  let refuse=false;try{await dossierCompletPartenaire(db,partenaire,'rdv');}catch{refuse=true;}
  expect(refuse).toBe(true);expect(lectures).toEqual(['rendezvous']);
 });
@@ -41,4 +41,17 @@ it('une photo réutilisée dans le PV garde ses deux catégories sans doublon de
  expect(d.fichiers.length).toBe(1);
  expect(d.photosCri.map(p=>p.categorie)).toEqual(['arrivee','total_borne']);
  expect(d.photosCri[0]?.url).toBe(d.photosCri[1]?.url);
+});
+
+for(const statut of ['en_cours','en_pause','non_realise']) it(`autorise un dossier ${statut} appartenant au partenaire`,async()=>{
+ const {db}=base([{id:'rdv',partenaire_id:'p',statut}]);
+ expect((await dossierCompletPartenaire(db,partenaire,'rdv')).rdv.id).toBe('rdv');
+});
+it('autorise un dossier partiellement réalisé avec mesures et quantités',async()=>{
+ const {db}=base([{id:'rdv',partenaire_id:'p',statut:'confirme',demarre_at:'2026-12-05T08:00:00Z',metrage_reel_m:22,retour_articles:[{libelle:'Percement',quantite:3,unite:'u'}]}]);
+ const d=await dossierCompletPartenaire(db,partenaire,'rdv');expect(d.rdv.metrage_reel_m).toBe(22);expect(d.rdv.retour_articles).toEqual([{libelle:'Percement',quantite:3,unite:'u'}]);
+});
+it('refuse un dossier annulé même anciennement démarré',async()=>{
+ const {db,lectures}=base([{id:'rdv',partenaire_id:'p',statut:'annule',demarre_at:'2026-12-05T08:00:00Z'}]);
+ let refuse=false;try{await dossierCompletPartenaire(db,partenaire,'rdv');}catch{refuse=true;}expect(refuse).toBe(true);expect(lectures).toEqual(['rendezvous']);
 });

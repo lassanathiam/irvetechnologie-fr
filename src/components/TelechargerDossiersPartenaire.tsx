@@ -13,6 +13,7 @@ import { creerElementPdf } from '@/lib/pdf-download';
 import { creerPvPdf } from './TelechargerPv';
 import { nomDossier } from '@/lib/bloc-dossiers';
 import type { Json } from '@/integrations/supabase/types';
+import { lignesDetailsTravaux } from '@/lib/dossier-partenaire';
 
 function valeursPv(raw:Json): Record<string,string|boolean|null> {
  if(!raw || typeof raw!=='object' || Array.isArray(raw))return {};
@@ -55,6 +56,16 @@ export function TelechargerDossiersPartenaire({ids,token,session,groupe=false}:{
      zip.file(`${dossier}/Factures/${nom}`,pdf);zip.file(`Toutes_les_factures/${nom}`,pdf);inventaire.push(nom);
     }
     if(mode==='complet') {
+     const details=lignesDetailsTravaux(d.rdv);
+     if('commentairesPhotos' in d && d.commentairesPhotos) {
+      details.push('', 'Commentaires des photos :');
+      for(const photo of d.commentairesPhotos) if(photo.legende) details.push(`${photo.categorie} : ${photo.legende}`);
+     }
+     const {jsPDF}=await import('jspdf');const suivi=new jsPDF();
+     suivi.setFontSize(16);suivi.text('Détails des travaux — IRVE Technologie',14,18);suivi.setFontSize(10);
+     let y=28;for(const ligne of details)for(const texte of suivi.splitTextToSize(ligne.replace('•','-'),180)){if(y>280){suivi.addPage();y=18;}suivi.text(texte,14,y);y+=5;}
+     zip.file(`${dossier}/Details_des_travaux.pdf`,suivi.output('blob'));
+     zip.file(`${dossier}/Details_des_travaux.txt`,details.join('\n'));
      for(const [n,f] of d.fichiers.entries()) {
       const r=await fetch(f.url);if(!r.ok)throw new Error('Une pièce est indisponible. Relancez la préparation.');
       const b=await r.blob();taille+=b.size;if(taille>150*1024*1024)throw new Error('Ces dossiers dépassent 150 Mo. Téléchargez moins de chantiers à la fois.');

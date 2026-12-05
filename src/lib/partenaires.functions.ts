@@ -984,7 +984,7 @@ export const demanderCorrectionPartenaire = createServerFn({method:'POST'})
   return {ok:true};
  });
 
-/** Export en lecture seule d’un chantier terminé appartenant au partenaire connecté. */
+/** Export en lecture seule d’un chantier travaillé ou problématique appartenant au partenaire connecté. */
 export const dossierTerminePartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({rendezvous_id:z.string().uuid(),contenu:z.enum(['complet','attachements','factures']).optional()}).parse(raw))
  .handler(async({data})=>{
@@ -992,4 +992,22 @@ export const dossierTerminePartenaire = createServerFn({method:'POST'})
   if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {dossierCompletPartenaire}=await import('./dossier-partenaire.server');
   return dossierCompletPartenaire(supabaseAdmin,partenaire,data.rendezvous_id,data.contenu);
+ });
+
+export const notificationsPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {lireNotificationsPartenaire}=await import('./notifications-partenaire.server');
+  return lireNotificationsPartenaire(supabaseAdmin,partenaire.id);
+ });
+export const lireNotificationPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({id:z.string().uuid()}).parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {marquerNotificationPartenaire}=await import('./notifications-partenaire.server');
+  await marquerNotificationPartenaire(supabaseAdmin,partenaire.id,data.id);
+  return {ok:true};
  });

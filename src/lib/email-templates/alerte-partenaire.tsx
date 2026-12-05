@@ -1,0 +1,7 @@
+import { Body, Container, Head, Heading, Html, Link, Preview, Text } from '@react-email/components';
+import type { TemplateEntry } from './registry';
+
+function AlertePartenaire({ nom, titre, message, url }: { nom?: string; titre?: string; message?: string; url?: string }) {
+  return <Html lang="fr"><Head /><Preview>{titre ?? 'Nouvelle information sur votre dossier'}</Preview><Body style={{ backgroundColor: '#ffffff', color: '#0f172a', fontFamily: 'Arial, sans-serif' }}><Container style={{ padding: '24px', maxWidth: 580 }}><Heading>{titre ?? 'Notification partenaire'}</Heading><Text>Bonjour {nom},</Text><Text>{message}</Text><Text>Retrouvez le responsable, les détails des travaux et les documents dans votre espace privé. Votre code personnel reste nécessaire.</Text>{url && <Link href={url} style={{ display: 'inline-block', padding: '14px 20px', backgroundColor: '#0284c7', color: '#ffffff', borderRadius: 8 }}>Consulter mon dossier</Link>}<Text>IRVE Technologie — Borne de l’Ouest<br />Qualifications IRVE P1 / P2 / P3<br />07 68 08 43 67 · contacts@irvetechnologie.fr</Text></Container></Body></Html>;
+}
+export const template = { component: AlertePartenaire, subject: (d: Record<string, string>) => `IRVE Technologie — ${d['titre'] || 'Notification partenaire'}`, displayName: 'Alerte partenaire', previewData: { nom: 'Partenaire', titre: 'Avancement des travaux', message: 'Chantier de démonstration — Travaux en cours.', url: 'https://irvetechnologie.fr' } } satisfies TemplateEntry;

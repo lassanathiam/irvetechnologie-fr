@@ -32,4 +32,7 @@
 
 - Partner agenda uses agenda-partenaire.ts for Paris calendar periods and actual start dates; status filters are read-only and never change assignments or billing.
 
-- Partner full-dossier exports verify token/PIN, appointment ownership and completion before reading pieces; commercial records come only from authorized sent attachments, invoices exclude drafts/cancellations. ZIPs reuse the existing PDF renderers and require a separate save click for mobile.
+- Partner full-dossier exports verify token/PIN, appointment ownership and worked/problematic eligibility in dossier-partenaire.ts before reading pieces; commercial records come only from authorized sent attachments, invoices exclude drafts/cancellations. ZIPs reuse the existing PDF renderers and require a separate save click for mobile.
+
+- Partner alerts stay in service-only partenaire_notifications; event triggers cover all operational writers, token/PIN handlers recheck current dossier ownership, and the email webhook authenticates a per-event database capability never returned to browsers. Email contacts come only from the partner record and event IDs deduplicate sends (why: no missed write path or cross-partner/private-staff inbox exposure).
+- Initial partner material logistics are set by the database on insertion/operator change, retaining later manual state choices (why: all imports and creation paths share the operator rule).

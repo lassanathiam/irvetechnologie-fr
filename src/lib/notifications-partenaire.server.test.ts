@@ -1,0 +1,48 @@
+import { expect, it } from 'bun:test';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/integrations/supabase/types';
+import { envoyerAlertePartenaire, lireNotificationsPartenaire, marquerNotificationPartenaire } from './notifications-partenaire.server';
+
+function base() {
+  const tables: Record<string, Record<string, unknown>[]> = {
+    partenaires: [{ id: 'p', nom: 'ENSIO', type: 'donneur_ordre', actif: true, owner_user_id: 'staff', token: 'lien-prive', email: 'partenaire@example.test', email_copie: 'copie@example.test' }],
+    rendezvous: [{ id: 'r', partenaire_id: 'p', user_id: 'staff' }, { id: 'r2', partenaire_id: 'autre', user_id: 'staff' }],
+    partenaire_notifications: [{ id: 'n', partenaire_id: 'p', rendezvous_id: 'r', titre: 'Travaux en cours', message: 'Essai', rubrique: 'suivi', verification: 'secret-evenement', lu_at: null }, { id: 'n2', partenaire_id: 'autre', rendezvous_id: 'r2', verification: 'autre-secret', lu_at: null }, { id: 'n3', partenaire_id: 'p', rendezvous_id: 'r2', verification: 'ancien-secret', lu_at: null }],
+  };
+  const db = { from(table: string) {
+    let data = tables[table] ?? []; let champs = ''; let patch: Record<string, unknown> | null = null;
+    const q = { select: (s: string) => { champs = s; return q; }, eq: (k: string, v: unknown) => { data = data.filter(r => r[k] === v); return q; }, in: (k: string, ids: string[]) => { data = data.filter(r => ids.includes(String(r[k]))); return q; }, is: (k: string, v: unknown) => { data = data.filter(r => r[k] === v); return q; }, order: () => q, limit: () => q, update: (v: Record<string, unknown>) => { patch = v; return q; }, maybeSingle: async () => ({ data: data[0] ?? null, error: null }), then: (resolve: (v: unknown) => unknown) => { if (patch) for (const r of data) Object.assign(r, patch); const rows = champs ? data.map(r => Object.fromEntries(champs.split(',').map(k => [k, r[k]]))) : data; return Promise.resolve(resolve({ data: rows, error: null })); } }; return q;
+  } } as unknown as SupabaseClient<Database>;
+  return { db, tables };
+}
+it('les alertes restent privées et les dossiers transférés disparaissent sans exposer le secret', async () => {
+  const { db } = base(); const n = await lireNotificationsPartenaire(db, 'p');
+  expect(n.map(v => v.id)).toEqual(['n']); expect('verification' in n[0]).toBe(false);
+});
+it('marquer comme lue ne modifie jamais la notification d’un autre partenaire', async () => {
+  const { db, tables } = base(); await marquerNotificationPartenaire(db, 'p', 'n2');
+  expect(tables['partenaire_notifications'][1]['lu_at']).toBe(null);
+  await marquerNotificationPartenaire(db, 'p', 'n'); expect(Boolean(tables['partenaire_notifications'][0]['lu_at'])).toBe(true);
+});
+it('un appel sans la preuve de l’événement ne peut pas envoyer d’email', async () => {
+  const { db } = base(); let envois = 0;
+  expect(await envoyerAlertePartenaire(db, 'n', 'mauvais-secret', async () => { envois++; })).toBe(false); expect(envois).toBe(0);
+});
+it('l’email utilise seulement les contacts enregistrés, avec copies et déduplication', async () => {
+  const { db, tables } = base(); const envois: string[] = [];
+  await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async (to) => { envois.push(to); });
+  expect(envois).toEqual(['partenaire@example.test', 'copie@example.test', 'contacts@irvetechnologie.fr']);
+  tables['partenaires'][0]['email_copie'] = 'PARTENAIRE@example.test'; envois.length = 0;
+  await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async (to) => { envois.push(to); });
+  expect(envois).toEqual(['partenaire@example.test', 'contacts@irvetechnologie.fr']);
+});
+it('aucun email n’est envoyé pour un chantier transféré à un autre partenaire', async () => {
+  const { db } = base(); let envois = 0;
+  await envoyerAlertePartenaire(db, 'n3', 'ancien-secret', async () => { envois++; }); expect(envois).toBe(0);
+});
+it('ENSIO historique reçoit les alertes avec une équipe unique, jamais plusieurs équipes', async () => {
+  const { db, tables } = base(); tables['partenaires'][0]['owner_user_id'] = null; let envois = 0;
+  await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; }); expect(envois).toBe(3);
+  tables['rendezvous'].push({ id: 'ambigu', partenaire_id: 'p', user_id: 'autre-staff' }); envois = 0;
+  await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; }); expect(envois).toBe(0);
+});

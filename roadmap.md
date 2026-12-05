@@ -269,3 +269,9 @@
 ## Responsable des dossiers partenaires
 - [x] Afficher le responsable et son numéro enregistré dans les dossiers et l’agenda, avec actualisation toutes les 30 secondes et bouton manuel.
 - [x] Vérifier changement/retrait d’affectation, confidentialité et lien d’appel sur ordinateur/téléphone : 27 tests réussis, parcours fictif et actualisation automatique vérifiés, aucun dossier réel modifié.
+
+## Dossiers et alertes partenaires — 5 décembre 2026
+- [x] Télécharger les dossiers terminés, partiels, en cours, en pause et problématiques, avec mesures et quantités.
+- [x] Corriger le matériel : DKV envoyé chez le client, autres récupérés à l’agence (9 DKV, 48 autres).
+- [x] Ajouter les notifications privées et les emails partenaires ; activation des emails externes après publication.
+- [x] Vérifier les exports (lot de 5 et pause individuelle), mesures PDF, confidentialité, alertes réelles sur dossier fictif sans email ; essais retirés.

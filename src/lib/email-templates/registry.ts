@@ -15,6 +15,7 @@ import { template as rapportEcartTemplate } from './rapport-ecart-commande'
 import { template as chantierEchecTemplate } from './chantier-echec'
 import { template as bilanReceptionTemplate } from './bilan-reception'
 import { template as rappelClientTemplate } from './rappel-client'
+import { template as alertePartenaireTemplate } from './alerte-partenaire'
 
 
 
@@ -36,6 +37,7 @@ export interface TemplateEntry {
  *   // then add to TEMPLATES: 'welcome': welcomeTemplate
  */
 export const TEMPLATES: Record<string, TemplateEntry> = {
+  'alerte-partenaire': alertePartenaireTemplate,
   'rapport-ecart-commande': rapportEcartTemplate,
   'bilan-reception': bilanReceptionTemplate,
   'rappel-client': rappelClientTemplate,

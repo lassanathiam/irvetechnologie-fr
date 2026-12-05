@@ -1,5 +1,7 @@
+import { NotificationsPartenaire } from "@/components/NotificationsPartenaire";
+import { Bell } from "lucide-react";
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
-import { isDossierTermine } from "@/lib/partenaireDossierBuckets";
+import { dossierPartenaireTelechargeable } from "@/lib/dossier-partenaire";
 import { AgendaPartenaire } from "@/components/AgendaPartenaire";
 import { ResponsableDossierPartenaire } from "@/components/ResponsableDossierPartenaire";
 import { etatIntervention } from "@/lib/agenda-partenaire";
@@ -356,7 +358,7 @@ function EspacePartenaire({
   const recherche = getRouteApi("/partenaire/$token").useSearch();
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
-  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -580,13 +582,13 @@ function EspacePartenaire({
     dossiersTerminesAFacturer.length +
     dossiersFactures.length;
   const dossiersParDefaut = 4;
-  const terminesVisibles = dossiersSuivi.filter(d => isDossierTermine(d) && correspondAuFiltre(d));
+  const terminesVisibles = dossiersSuivi.filter(d => dossierPartenaireTelechargeable(d) && correspondAuFiltre(d));
   const selectionVisible = selectionTermines.filter(id => terminesVisibles.some(d => d.id===id));
 
   function renderDossier(d: (typeof dossiers)[number]) {
     return (
       <li key={d.id} className="bg-card border border-border rounded-lg p-3">
-        {isDossierTermine(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
+        {dossierPartenaireTelechargeable(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
         <ReseauClientBadge nom={d.reseau_client} />
         <ResponsableDossierPartenaire {...d} />
         {etatIntervention(d)==='probleme' && <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><p className="font-semibold text-destructive">{d.statut==='en_pause'?'Intervention en pause':'Problème à traiter'}</p><p className="mt-1 break-words">{d.probleme_note || d.echec_motif || 'Motif non renseigné — à préciser avec l’équipe.'}</p><p className="mt-1 text-xs text-muted-foreground">À reprendre ou reprogrammer avec IRVE. Ce dossier reste visible jusqu’à sa résolution.</p></div>}
@@ -851,15 +853,17 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-5">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-6">
           {([
             ['accueil', 'Vue d’ensemble', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
             ['imports', 'Imports et fiches', Upload],
             ['suivi', 'Suivi des travaux', Activity],
             ['documents', 'Finances', Euro],
+            ['notifications', 'Notifications', Bell],
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
         </nav>
+        <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
         {rubrique==='accueil' && <>
           <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
@@ -1096,7 +1100,7 @@ function EspacePartenaire({
               placeholder="Ex. Dupont, Dakar, 06 12..."
             />
           </label>
-          {rubrique!=='planning' && terminesVisibles.length>0 && <section aria-label="Téléchargements des chantiers terminés" className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3"><h3 className="font-bold">Télécharger les chantiers terminés</h3><p className="text-sm text-muted-foreground">Un dossier par chantier : fiches, photos, PV, attachements et factures disponibles. Maximum 20 chantiers par fichier.</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={selectionVisible.length===Math.min(20,terminesVisibles.length)} onChange={e=>setSelectionTermines(e.target.checked?terminesVisibles.slice(0,20).map(d=>d.id):[])}/>Sélectionner {Math.min(20,terminesVisibles.length)} chantier{terminesVisibles.length>1?'s':''} terminé{terminesVisibles.length>1?'s':''}</label><TelechargerDossiersPartenaire ids={selectionVisible} token={token} session={session} groupe/></section>}
+          {rubrique!=='planning' && terminesVisibles.length>0 && <section aria-label="Téléchargements des dossiers de chantier" className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3"><h3 className="font-bold">Télécharger les dossiers de chantier</h3><p className="text-sm text-muted-foreground">Terminés, partiellement réalisés, en cours, en pause ou problématiques : PV disponibles même incomplets, photos, mètres tirés, quantités, fiches, attachements et factures. Maximum 20 chantiers par fichier.</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={selectionVisible.length===Math.min(20,terminesVisibles.length)} onChange={e=>setSelectionTermines(e.target.checked?terminesVisibles.slice(0,20).map(d=>d.id):[])}/>Sélectionner {Math.min(20,terminesVisibles.length)} chantier{terminesVisibles.length>1?'s':''}</label><TelechargerDossiersPartenaire ids={selectionVisible} token={token} session={session} groupe/></section>}
           {espace.isLoading ? (
             <p className="text-sm text-muted-foreground inline-flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Chargement…

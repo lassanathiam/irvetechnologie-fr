@@ -267,6 +267,27 @@
       "when": 1796503308007,
       "tag": "0037_corrections_attachement_partenaire",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796510870575,
+      "tag": "0038_alertes_privees_partenaires",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796511059780,
+      "tag": "0039_alertes_partenaire_equipe_historique",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796511388277,
+      "tag": "0040_alertes_finances_identite_partenaire",
+      "breakpoints": true
     }
   ]
 }
