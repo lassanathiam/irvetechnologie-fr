@@ -258,7 +258,7 @@ async function loadPartenaire(data: { token: string; session?: string | null }) 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: partenaire, error } = await supabaseAdmin
     .from("partenaires")
-    .select("id, nom, actif, owner_user_id, delai_paiement_jours, pin_hash, type, base_adresse, base_lat, base_lng")
+    .select("id, nom, raison_sociale, actif, owner_user_id, delai_paiement_jours, pin_hash, type, base_adresse, base_lat, base_lng")
     .eq("token", data.token)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -853,3 +853,126 @@ export const terminerMissionSousTraitant = createServerFn({ method: "POST" })
     });
     return { ok: true as const };
   });
+
+/** Documents et transmissions du seul donneur d'ordre authentifié par son code. */
+export const documentsPartenaire = createServerFn({ method: 'GET' })
+ .inputValidator((raw: unknown) => tokenSchema.parse(raw))
+ .handler(async ({ data }) => {
+  const { partenaire, supabaseAdmin } = await loadPartenaire(data);
+  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
+  const { documentsDuPartenaire } = await import('./partenaire-documents.server');
+  const [documents, transmissions, dossiers] = await Promise.all([
+   documentsDuPartenaire(supabaseAdmin, partenaire),
+   supabaseAdmin.from('partenaire_transmissions').select('id,nature,nom,commentaire,rendezvous_id,statut,reponse,created_at,traite_at,mode_integration').eq('partenaire_id',partenaire.id).order('created_at',{ascending:false}).limit(200),
+   supabaseAdmin.from('rendezvous').select('id,client_nom').eq('partenaire_id',partenaire.id).limit(2000),
+  ]);
+  if (transmissions.error || dossiers.error) throw new Error('Lecture des documents impossible.');
+  const ids = (dossiers.data ?? []).map(d => d.id);
+  const fiches = ids.length ? await supabaseAdmin.from('rendezvous_fiches').select('id,rendezvous_id,nom,created_at').in('rendezvous_id',ids).order('created_at',{ascending:false}).limit(500) : {data:[],error:null};
+  if (fiches.error) throw new Error('Lecture des fiches impossible.');
+  return { documents, transmissions: transmissions.data ?? [], fiches: fiches.data ?? [] };
+ });
+
+export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),nature:z.enum(['planning','fiche']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
+ .handler(async ({ data }) => {
+  const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
+  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
+  if (data.rendezvous_id) {
+   const r = await db.from('rendezvous').select('id').eq('id',data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle();
+   if (r.error || !r.data) throw new Error('Chantier non accessible.');
+  }
+  const { transmissionRecevable } = await import('./transmissions-partenaires');
+  const match = data.data_url.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new Error('Fichier illisible.');
+  const bin = atob(match[2]!);
+  if (!transmissionRecevable(data.nature,data.nom,bin.length,data.rendezvous_id)) throw new Error('Choisissez un fichier PDF, Excel, CSV, texte ou image de 8 Mo maximum ; une fiche doit avoir un chantier.');
+  const ext = data.nom.split('.').pop()!.toLowerCase();
+  const mimes: Record<string,string> = {pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+  if (ext==='pdf' && !bin.startsWith('%PDF-') || ext==='xlsx' && !bin.startsWith('PK') || ext==='png' && !bin.startsWith('\x89PNG') || ['jpg','jpeg'].includes(ext) && !bin.startsWith('\xff\xd8') || ext==='webp' && !(bin.startsWith('RIFF') && bin.slice(8,12)==='WEBP')) throw new Error('Le contenu ne correspond pas au format du fichier.');
+  const existe = await db.from('partenaire_transmissions').select('id').eq('id',data.id).eq('partenaire_id',partenaire.id).maybeSingle();
+  if (existe.data) return {ok:true,id:data.id};
+  const path = data.mode_integration==='direct' && data.nature==='fiche' ? `fiches/${data.rendezvous_id}/${data.id}.${ext}` : `partenaires/${partenaire.id}/transmissions/${data.id}.${ext}`;
+  const bytes = Uint8Array.from(bin,c=>c.charCodeAt(0));
+  const up = await db.storage.from('documents').upload(path,bytes,{contentType:mimes[ext]!,upsert:false});
+  if (up.error) throw new Error('Envoi du fichier impossible. Réessayez.');
+  const ins = await db.from('partenaire_transmissions').insert({id:data.id,partenaire_id:partenaire.id,nature:data.nature,nom:data.nom,path,mime:mimes[ext]!,commentaire:data.commentaire,rendezvous_id:data.rendezvous_id,mode_integration:data.mode_integration});
+  if (ins.error) { await db.storage.from('documents').remove([path]); throw new Error('Transmission non enregistrée.'); }
+  if(data.mode_integration==='direct' && data.nature==='fiche' && data.rendezvous_id) {
+   const fiche=await db.from('rendezvous_fiches').insert({id:data.id,rendezvous_id:data.rendezvous_id,nom:data.nom,path,mime:mimes[ext]!,resume:data.commentaire || null,created_by:partenaire.owner_user_id});
+   if(fiche.error) throw new Error('Original reçu, mais rattachement de la fiche à vérifier par IRVE.');
+   await db.from('partenaire_transmissions').update({statut:'traite',reponse:'Fiche rattachée par le partenaire ; aucune information du chantier modifiée.',traite_at:new Date().toISOString()}).eq('id',data.id);
+  }
+  const { creerNotification } = await import('./notifications.server');
+  await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:'/partenaires',meta:{transmission_id:data.id}});
+  return {ok:true,id:data.id};
+ });
+
+export const lienDocumentPartenaire = createServerFn({ method:'GET' })
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),nature:z.enum(['transmission','fiche'])}).parse(raw))
+ .handler(async ({data}) => {
+  const {partenaire,supabaseAdmin:db} = await loadPartenaire(data);
+  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (partenaire.type === 'sous_traitant') throw new Error('Accès non autorisé.');
+  let fichier: {path:string;nom:string}|null=null;
+  if (data.nature==='transmission') {
+   const q=await db.from('partenaire_transmissions').select('path,nom').eq('id',data.id).eq('partenaire_id',partenaire.id).maybeSingle(); fichier=q.data;
+  } else {
+   const q=await db.from('rendezvous_fiches').select('path,nom,rendezvous_id').eq('id',data.id).maybeSingle();
+   if (q.data) {const r=await db.from('rendezvous').select('id').eq('id',q.data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle(); if(r.data) fichier=q.data;}
+  }
+  if(!fichier) throw new Error('Document non accessible.');
+  const q=await db.storage.from('documents').createSignedUrl(fichier.path,60,{download:fichier.nom});
+  if(q.error) throw new Error('Téléchargement impossible.'); return q.data.signedUrl;
+ });
+
+/** Création directe explicite : nouveaux dossiers uniquement, jamais de mise à jour de l'historique. */
+export const creerPlanningPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({transmission_id:z.string().uuid(),lignes:z.array(z.object({id:z.string().uuid(),client_nom:z.string().trim().min(2).max(160),adresse:z.string().trim().min(3).max(300),cp_ville:z.string().trim().max(160).nullable(),client_telephone:z.string().trim().max(40).nullable(),client_email:z.string().email().nullable(),date_debut:z.string().datetime().nullable(),reseau_client:z.string().max(160).nullable(),designation:z.string().max(200).nullable(),numero_dossier:z.string().max(160).nullable(),notes:z.string().max(2000).nullable(),type:z.enum(['installation','maintenance','sav','visite','controle'])})).min(1).max(100)}).parse(raw))
+ .handler(async ({data})=>{
+  const {partenaire,supabaseAdmin:db}=await loadPartenaire(data);
+  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if(partenaire.type==='sous_traitant') throw new Error('Accès non autorisé.');
+  const t=await db.from('partenaire_transmissions').select('id,statut,nature,mode_integration').eq('id',data.transmission_id).eq('partenaire_id',partenaire.id).single();
+  if(t.error || t.data.nature!=='planning' || t.data.mode_integration!=='direct') throw new Error('Planning non accessible pour la création directe.');
+  if(t.data.statut==='traite') return {crees:0,existants:0,already:true};
+  if(t.data.statut!=='en_attente') throw new Error('Cette transmission a déjà été traitée.');
+  const q=await db.from('rendezvous').select('id,client_nom,adresse,client_telephone,user_id').eq('partenaire_id',partenaire.id).limit(5000);
+  if(q.error) throw new Error('Lecture des dossiers impossible.');
+  const auteurs=[...new Set((q.data??[]).map(r=>r.user_id).filter((id):id is string=>Boolean(id)))];
+  const auteur=partenaire.owner_user_id ?? (auteurs.length===1?auteurs[0]:null);
+  if(!auteur) throw new Error('La création directe n’est pas encore configurée pour ce partenaire. Choisissez « Laisser IRVE intégrer ».');
+  const {estDoublon}=await import('./doublons-import');
+  const {telephoneClient}=await import('./telephone-client');
+  const existants=q.data??[];let crees=0,ignores=0;
+  for(const l of data.lignes) {
+   if(existants.some(r=>r.id===l.id || estDoublon(l,r))) {ignores++;continue;}
+   const geo=await geocode([l.adresse,l.cp_ville].filter(Boolean).join(' '));
+   const row={id:l.id,user_id:auteur,partenaire_id:partenaire.id,partenaire:partenaire.nom,origine:'sous_traitance',client_nom:l.client_nom,adresse:l.adresse,cp_ville:l.cp_ville,client_telephone:telephoneClient(l.client_telephone),client_email:l.client_email,date_debut:l.date_debut??new Date().toISOString(),date_a_confirmer:!l.date_debut,reseau_client:l.reseau_client,designation:l.designation,titre:l.designation??`Intervention ${partenaire.nom}`,type:l.type,notes:[l.numero_dossier?`Dossier : ${l.numero_dossier}`:null,l.notes].filter(Boolean).join('\n'),statut:'planifie',statut_facturation:'a_facturer',duree_min:120,montant_ht:0,lat:geo?.lat??null,lng:geo?.lng??null};
+   const ins=await db.from('rendezvous').insert(row);if(ins.error) throw new Error(`${l.client_nom} : création impossible. Les dossiers déjà créés sont conservés ; réessayez sans doublon.`);
+   existants.push({id:l.id,client_nom:l.client_nom,adresse:l.adresse,client_telephone:l.client_telephone,user_id:auteur});crees++;
+  }
+  const up=await db.from('partenaire_transmissions').update({statut:'traite',reponse:`${crees} rendez-vous créé(s) par le partenaire ; ${ignores} dossier(s) existant(s) conservé(s) sans modification.`,traite_at:new Date().toISOString()}).eq('id',t.data.id).eq('statut','en_attente');
+  if(up.error) throw new Error('Rendez-vous créés, mais suivi non actualisé.');
+  const {creerNotification}=await import('./notifications.server');await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${crees} rendez-vous créé(s)`,message:`${ignores} doublon(s) évité(s).`,lien:'/planning'});
+  return {crees,existants:ignores,already:false};
+ });
+
+export const demanderCorrectionPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({id:z.string().uuid(),nom:z.string().trim().min(2).max(120),commentaire:z.string().trim().min(3).max(2000)}).parse(raw))
+ .handler(async ({data})=>{
+  const {partenaire,supabaseAdmin:db}=await loadPartenaire(data);
+  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if(partenaire.type==='sous_traitant') throw new Error('Accès non autorisé.');
+  const {documentsDuPartenaire}=await import('./partenaire-documents.server');
+  const docs=await documentsDuPartenaire(db,partenaire);const a=docs.find(a=>a.id===data.id);
+  if(!a || ['accepte','facture','annule'].includes(a.statut)) throw new Error('Attachement non accessible ou déjà validé.');
+  const texte=`${data.nom} : ${data.commentaire}`;
+  const q=await db.from('attachements_travaux').update({demande_correction:texte,correction_demandee_at:new Date().toISOString()}).eq('id',a.id).not('statut','in','(accepte,facture,annule)');
+  if(q.error) throw new Error('Demande de correction non enregistrée.');
+  const {creerNotification}=await import('./notifications.server');
+  await creerNotification(db,{type:'attachement_proposition',titre:`Correction demandée — ${a.numero}`,message:texte,lien:`/attachements/${a.id}`,meta:{attachement_id:a.id}});
+  return {ok:true};
+ });

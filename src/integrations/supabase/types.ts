@@ -155,10 +155,12 @@ export type Database = {
           client_email: string | null
           client_nom: string
           client_telephone: string | null
+          correction_demandee_at: string | null
           created_at: string
           created_by: string | null
           date_echeance: string
           date_emission: string
+          demande_correction: string | null
           depose_at: string | null
           envoye_facturation_at: string | null
           facture_id: string | null
@@ -200,10 +202,12 @@ export type Database = {
           client_email?: string | null
           client_nom: string
           client_telephone?: string | null
+          correction_demandee_at?: string | null
           created_at?: string
           created_by?: string | null
           date_echeance?: string
           date_emission?: string
+          demande_correction?: string | null
           depose_at?: string | null
           envoye_facturation_at?: string | null
           facture_id?: string | null
@@ -244,10 +248,12 @@ export type Database = {
           client_email?: string | null
           client_nom?: string
           client_telephone?: string | null
+          correction_demandee_at?: string | null
           created_at?: string
           created_by?: string | null
           date_echeance?: string
           date_emission?: string
+          demande_correction?: string | null
           depose_at?: string | null
           envoye_facturation_at?: string | null
           facture_id?: string | null
@@ -1702,6 +1708,73 @@ export type Database = {
             columns: ["partenaire_id"]
             isOneToOne: false
             referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partenaire_transmissions: {
+        Row: {
+          commentaire: string
+          created_at: string
+          id: string
+          mime: string
+          mode_integration: string
+          nature: string
+          nom: string
+          partenaire_id: string
+          path: string
+          rendezvous_id: string | null
+          reponse: string
+          statut: string
+          traite_at: string | null
+          traite_par: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          commentaire?: string
+          created_at?: string
+          id?: string
+          mime: string
+          mode_integration?: string
+          nature: string
+          nom: string
+          partenaire_id: string
+          path: string
+          rendezvous_id?: string | null
+          reponse?: string
+          statut?: string
+          traite_at?: string | null
+          traite_par?: string | null
+        }
+        Update: {
+          commentaire?: string
+          created_at?: string
+          id?: string
+          mime?: string
+          mode_integration?: string
+          nature?: string
+          nom?: string
+          partenaire_id?: string
+          path?: string
+          rendezvous_id?: string | null
+          reponse?: string
+          statut?: string
+          traite_at?: string | null
+          traite_par?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partenaire_transmissions_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partenaire_transmissions_rendezvous_id_fkey"
+            columns: ["rendezvous_id"]
+            isOneToOne: false
+            referencedRelation: "rendezvous"
             referencedColumns: ["id"]
           },
         ]

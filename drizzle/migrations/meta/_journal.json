@@ -246,6 +246,27 @@
       "when": 1796411453765,
       "tag": "0034_mission_adresse_depart",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796502794130,
+      "tag": "0035_transmissions_partenaires",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796503192950,
+      "tag": "0036_choix_integration_partenaire",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796503308007,
+      "tag": "0037_corrections_attachement_partenaire",
+      "breakpoints": true
     }
   ]
 }

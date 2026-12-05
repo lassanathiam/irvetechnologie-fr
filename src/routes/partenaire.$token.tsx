@@ -1,6 +1,6 @@
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { metrageInclusDefaut } from "@/lib/planning.functions";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -17,7 +17,13 @@ import {
   Package,
   Plus,
   Euro,
+  LayoutDashboard,
+  Activity,
+  FileText,
+  Upload,
+  ArrowRight,
 } from "lucide-react";
+import { DocumentsPartenaire } from "@/components/DocumentsPartenaire";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AdresseFields } from "@/components/AdresseFields";
 import { compressImage } from "@/lib/image-compress";
@@ -46,14 +52,19 @@ import { dossierCorrespondAuFiltre } from "@/lib/partenaireDossierFilter";
 
 export const Route = createFileRoute("/partenaire/$token")({
   ssr: false,
+  validateSearch: (s) => ({ rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil" }),
   head: () => ({
     meta: [
       { title: "Espace partenaire — IRVE Technologie" },
       {
         name: "description",
         content:
-          "Saisie des dossiers d'intervention pour les partenaires d'IRVE Technologie : client, adresse, montant et date de rendez-vous.",
+          "Espace privé des partenaires IRVE Technologie : planning, fiches techniques, avancement des travaux et validation des attachements.",
       },
+      { property: "og:title", content: "Espace partenaire — IRVE Technologie" },
+      { property: "og:description", content: "Planning, fiches techniques, suivi des travaux et attachements dans un espace privé." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -230,7 +241,7 @@ function PagePartenaire() {
           <div className="flex items-center gap-3">
             <BrandLogo className="h-9 w-9" />
             <div className="leading-tight">
-              <p className="font-extrabold tracking-tight text-sm">Espace partenaire</p>
+              <p className="font-extrabold tracking-tight text-base">Espace partenaire</p>
               <p className="text-mono text-[11px] text-primary uppercase tracking-[0.14em]">
                 {acces.data?.nom ?? "…"} · IRVE Technologie
               </p>
@@ -325,6 +336,8 @@ function EspacePartenaire({
   session: string;
   onDeconnexion: () => void;
 }) {
+  const rubriqueLue = getRouteApi("/partenaire/$token").useSearch().rubrique;
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -588,7 +601,9 @@ function EspacePartenaire({
         <p className="text-[11px] text-mono mt-2 text-primary uppercase">
           {d.termine_at
             ? `Terminé le ${new Date(d.termine_at).toLocaleString("fr-FR")}`
-            : d.demarre_at
+            : d.statut === "en_pause"
+              ? "Intervention suspendue"
+              : d.demarre_at
               ? "Travaux en cours"
               : d.statut === "realise"
                 ? "Réalisé"
@@ -771,10 +786,10 @@ function EspacePartenaire({
   return (
     <main className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto max-w-3xl px-5 py-4 flex items-center gap-3">
+        <div className="mx-auto max-w-7xl px-5 py-4 flex items-center gap-3">
           <BrandLogo className="h-9 w-9" />
           <div className="leading-tight min-w-0">
-            <p className="font-extrabold tracking-tight text-sm">Espace partenaire</p>
+            <p className="font-extrabold tracking-tight text-base">Espace partenaire</p>
             <p className="text-mono text-[11px] text-primary uppercase tracking-[0.14em]">
               {espace.data?.nom ?? "…"} · IRVE Technologie
             </p>
@@ -792,17 +807,39 @@ function EspacePartenaire({
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl px-5 py-6 space-y-5">
+      <div className="mx-auto max-w-7xl px-5 py-6 space-y-5">
         {notice && (
           <p className="text-sm text-primary inline-flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4" /> {notice}
           </p>
         )}
 
-        <InstallerApp />
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-5">
+          {([
+            ['accueil', 'Vue d’ensemble', LayoutDashboard],
+            ['planning', 'Planning', CalendarDays],
+            ['imports', 'Imports et fiches', Upload],
+            ['suivi', 'Suivi des travaux', Activity],
+            ['documents', 'Attachements', FileText],
+          ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
+        </nav>
+        {rubrique==='accueil' && <>
+          <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
+            <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
+            <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Vos chantiers, du planning à la validation.</h1>
+            <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Transmettez votre planning et vos fiches, suivez nos interventions et retrouvez vos attachements dans un seul espace privé.</p>
+            <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes attachements<ArrowRight className="size-4"/></Link></div>
+          </section>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
+            ['À planifier', dossiersAPlanifier.length],['Planifiés',dossiersPlanifies.length],['Interventions en cours',dossiersEnCours.length],['Travaux terminés',dossiersTerminesAFacturer.length+dossiersFactures.length]
+          ].map(([label,valeur])=><div key={label} className="rounded-xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold text-primary">{valeur}</p></div>)}</div>
+          <InstallerApp />
+        </>}
+        {(rubrique==='imports' || rubrique==='documents') && <DocumentsPartenaire token={token} session={session} rubrique={rubrique} dossiers={dossiers} />}
 
 
-        {(espace.data?.dossiers.length ?? 0) > 0 &&
+
+        {(rubrique==='accueil' || rubrique==='planning') && (espace.data?.dossiers.length ?? 0) > 0 &&
           (() => {
             const tous = espace.data!.dossiers;
             const dates = tous
@@ -859,7 +896,7 @@ function EspacePartenaire({
             );
           })()}
 
-        {!form ? (
+        {(rubrique==='planning') && (!form ? (
           <button
             type="button"
             onClick={() => {
@@ -1044,10 +1081,10 @@ function EspacePartenaire({
               </button>
             </div>
           </form>
-        )}
+        ))}
 
-        <section className="space-y-3">
-          <h2 className="text-mono text-xs text-primary uppercase">Mes dossiers</h2>
+        {(rubrique==='accueil' || rubrique==='planning' || rubrique==='suivi') && <section className="space-y-3">
+          <h2 className="text-xl font-bold">{rubrique==='planning'?'Mes rendez-vous':rubrique==='suivi'?'Avancement des travaux':'Mes chantiers'}</h2>
           <label className="block">
             <span className="text-mono text-xs text-muted-foreground">
               Recherche rapide (nom, ville, adresse, téléphone)
@@ -1071,48 +1108,6 @@ function EspacePartenaire({
             </p>
           ) : (
             <div className="space-y-5">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  {
-                    key: "kpi-a-planifier",
-                    label: "Nouveaux à planifier",
-                    value: dossiersAPlanifier.length,
-                    cls: "border-primary/30 bg-primary/5 text-primary",
-                  },
-                  {
-                    key: "kpi-planifies",
-                    label: "Planifiés",
-                    value: dossiersPlanifies.length,
-                    cls: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-                  },
-                  {
-                    key: "kpi-encours",
-                    label: "En cours",
-                    value: dossiersEnCours.length,
-                    cls: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-                  },
-                  {
-                    key: "kpi-termines",
-                    label: "Terminés à facturer",
-                    value: dossiersTerminesAFacturer.length,
-                    cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-                  },
-                  {
-                    key: "kpi-factures",
-                    label: "Facturés",
-                    value: dossiersFactures.length,
-                    cls: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-                  },
-                ].map((kpi) => (
-                  <div key={kpi.key} className={`rounded-lg border px-3 py-2.5 ${kpi.cls}`}>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide">{kpi.label}</p>
-                    <p className="mt-1 text-2xl font-extrabold leading-none">{kpi.value}</p>
-                    <p className="mt-1 text-[11px] opacity-80">
-                      {totalDossiers > 0 ? Math.round((kpi.value / totalDossiers) * 100) : 0}% du total
-                    </p>
-                  </div>
-                ))}
-              </div>
               {[
                 {
                   key: "a-planifier",
@@ -1137,8 +1132,8 @@ function EspacePartenaire({
                 },
                 {
                   key: "termines",
-                  title: "Terminés (à facturer)",
-                  hint: "Travaux terminés, en attente de facturation/règlement.",
+                  title: "Travaux terminés",
+                  hint: "Interventions achevées par notre équipe.",
                   items: dossiersTerminesAFacturer,
                   badgeCls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
                 },
@@ -1149,7 +1144,7 @@ function EspacePartenaire({
                   items: dossiersFactures,
                   badgeCls: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
                 },
-              ].map((section) => {
+              ].filter(section => rubrique!=='planning' || ['a-planifier','planifies'].includes(section.key)).map((section) => {
                 const etendue = sectionsEtendues[section.key] === true;
                 const visibles = etendue
                   ? section.items
@@ -1190,7 +1185,7 @@ function EspacePartenaire({
               )})}
             </div>
           )}
-        </section>
+        </section>}
       </div>
     </main>
   );

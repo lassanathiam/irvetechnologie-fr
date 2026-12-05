@@ -24,3 +24,6 @@
 - Attachment titles use `titreAttachement` / `clientFinalAttachement` with linked resident names first, then the historical object; `attachement-noms.server.ts` adds only names of authorized attachment-linked jobs for public pages and emails (why: consistent number — resident labels without exposing operational dossiers or changing numbering).
 
 - Technician map colors come from browser-safe `couleurs-techniciens.ts`, shared by base icons, appointment markers and legends; selection and warning shapes never replace identity colors on staff maps (why: recognize the assigned worker independently of status).
+
+- Donor portal documents and transmissions use token+PIN session checks in `partenaires.functions.ts`; files stay private in `documents`, staged in `partenaire_transmissions` or directly linked fiches. Partner-selected direct imports create new jobs only with server-side duplicate checks and stable row IDs; staff handling reuses Planning imports, never auto-overwrites jobs (why: partner choice without losing history).
+- Partner attachments are sent-only, matched to nonempty billing aliases and the verified owning team (or the unique team of linked jobs); consultation reuses existing public validation, correction requests preserve billing and notify staff (why: no cross-partner or cross-team documents).

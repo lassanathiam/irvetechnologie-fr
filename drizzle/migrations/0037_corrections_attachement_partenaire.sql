@@ -1,0 +1,1 @@
+ALTER TABLE public.attachements_travaux ADD COLUMN demande_correction text, ADD COLUMN correction_demandee_at timestamptz;

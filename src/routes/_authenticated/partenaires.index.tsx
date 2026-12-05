@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TransmissionsPartenairesEquipe } from "@/components/TransmissionsPartenairesEquipe";
 import { BandeauDoublons } from "@/components/BandeauDoublons";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -21,8 +22,12 @@ export const Route = createFileRoute("/_authenticated/partenaires/")({
       {
         name: "description",
         content:
-          "Créer les liens de saisie des partenaires et sous-traitants : chaque partenaire saisit ses dossiers et ne voit que les siens.",
+          "Gérer les accès privés et les documents transmis par les partenaires : planning, fiches, suivi des travaux et attachements.",
       },
+      { property: "og:title", content: "Partenaires — Borne de l’Ouest" },
+      { property: "og:description", content: "Accès privés, planning, fiches techniques et suivi des partenaires." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -155,9 +160,9 @@ function PartenairesAdmin() {
             <Handshake className="h-5 w-5 text-primary" /> Partenaires
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Chaque partenaire reçoit un lien privé pour saisir ses dossiers (client, adresse,
-            montant, date ou « rendez-vous à prendre »). Il ne voit que ses propres dossiers, jamais
-            vos devis, factures ou autres chantiers.
+            Chaque donneur d’ordre dispose d’un espace privé pour transmettre ses plannings et fiches,
+            suivre les travaux et consulter ou valider ses attachements. Il peut créer ses nouveaux
+            rendez-vous ou laisser l’intégration à IRVE ; les dossiers des autres partenaires restent privés.
           </p>
           <p className="text-xs text-muted-foreground mt-2">
             Les liens fonctionnent sur le site en ligne (www.irvetechnologie.fr). Après chaque
@@ -165,6 +170,7 @@ function PartenairesAdmin() {
           </p>
         </header>
         <BandeauDoublons type="fiche" />
+        <TransmissionsPartenairesEquipe />
 
         <section className="bg-card border border-border rounded-xl p-5 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2 flex flex-wrap gap-2">

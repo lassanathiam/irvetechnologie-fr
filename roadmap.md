@@ -236,3 +236,11 @@
 
 ## Couleurs des techniciens — 05/12/2026
 - [x] Harmoniser icônes, repères et légendes dans Planning et Accès techniciens ; couleur de Rayen conservée lors de la sélection et du masquage, non affectés gris et correspondance de cinq repères avec leurs icônes vérifiées connecté, sans modifier les affectations.
+
+## Réorganisation de l’accès partenaire — 05/12/2026
+- [x] Réorganiser l’espace donneur d’ordre en vue d’ensemble, planning, imports/fiches, avancement et attachements ; navigation et téléphone vérifiés.
+- [x] Recevoir les fichiers privés et permettre à l’équipe de les télécharger et traiter ; transmission, original téléchargé identique et réponse IRVE relue.
+- [x] Consultation des attachements envoyés, demande de correction et validation par nom/date vérifiées sur un document temporaire ; autres partenaires non exposés, données d’essai retirées.
+- [x] Choix du propriétaire : les deux modes d’import sont proposés ; validation par bouton avec nom/date et demande de correction.
+
+- [x] Imports partenaires : choix IRVE ou création directe, lecture locale gratuite, création et second import sans doublon vérifiés ; rattachement et téléchargement des fiches vérifiés ; 16 tests réussis.

@@ -1,0 +1,1 @@
+ALTER TABLE public.partenaire_transmissions ADD COLUMN mode_integration text NOT NULL DEFAULT 'equipe' CHECK (mode_integration IN ('equipe','direct'));
