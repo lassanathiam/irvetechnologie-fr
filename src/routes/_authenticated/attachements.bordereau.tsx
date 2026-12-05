@@ -11,7 +11,7 @@ import { createBordereauLigne, listBordereau, listDonneurs, updateBordereauLigne
 import { euro } from "@/lib/company";
 
 export const Route = createFileRoute("/_authenticated/attachements/bordereau")({
-  head: () => ({ meta: [{ title: "Bordereau de prix fibre — IRVE Technologie" }, { name: "description", content: "Modifier les prix du bordereau fibre et les donneurs d’ordre." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Bordereau de prix fibre — IRVE Technologie" }, { property: "og:description", content: "Prix du bordereau fibre et donneurs d’ordre." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Clients & bordereau — IRVE Technologie" }, { name: "description", content: "Gérer les clients donneurs d’ordre, leurs coordonnées et le bordereau de prix." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Clients & bordereau — IRVE Technologie" }, { property: "og:description", content: "Clients donneurs d’ordre et prix du bordereau." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: BordereauPage,
 });
 
@@ -46,19 +46,19 @@ function BordereauPage() {
   });
   const saveDonneur = useMutation({
     mutationFn: () => saveDonneurFn({ data: { ...donneur, delai_paiement_jours: Number(donneur.delai_paiement_jours) || 60 } }),
-    onSuccess: () => { setDonneur(vide); setFeedback("Donneur d’ordre enregistré."); void qc.invalidateQueries({ queryKey: ["donneurs-ordre"] }); },
+    onSuccess: () => { setDonneur(vide); setFeedback("Client enregistré."); void qc.invalidateQueries({ queryKey: ["donneurs-ordre"] }); },
     onError: (e) => setError(e instanceof Error ? e.message : "Enregistrement impossible."),
   });
 
   const rows = useMemo(() => (bordereau.data ?? []).filter((l: any) => (l.donneur_ordre ?? "axians") === cle).filter((l: any) => `${l.libelle} ${l.section ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 400), [bordereau.data, search, cle]);
 
   return <ProShell><div className="space-y-6">
-    <header className="flex flex-wrap items-center gap-3"><Link to="/attachements" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="h-4 w-4" /> Attachements</Link><h1 className="text-2xl font-semibold">Bordereau de prix &amp; donneurs d’ordre</h1></header>
+    <header className="flex flex-wrap items-center gap-3"><Link to="/attachements" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="h-4 w-4" /> Attachements</Link><h1 className="text-2xl font-semibold">Clients &amp; bordereau de prix</h1></header>
     {feedback && <p className="text-sm text-primary">{feedback}</p>}{error && <p className="text-sm text-destructive">{error}</p>}
 
     <section className="rounded-md border border-border bg-card p-5 space-y-4">
-      <div><h2 className="text-sm font-bold uppercase text-primary">Donneur d’ordre</h2><p className="text-sm text-muted-foreground">Enregistrez une fois les coordonnées et le chargé d’affaires : elles préremplissent chaque attachement.</p></div>
-      <div className="flex flex-wrap gap-2">{(donneurs.data ?? []).map((d: any) => <Button key={d.id} variant="outline" size="sm" onClick={() => setDonneur({ ...vide, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as any })}><Building2 /> {d.nom}</Button>)}<Button variant="ghost" size="sm" onClick={() => setDonneur(vide)}><Plus /> Nouveau</Button></div>
+      <div><h2 className="text-sm font-bold uppercase text-primary">Clients / donneurs d’ordre</h2><p className="text-sm text-muted-foreground">Ajoutez vos clients professionnels, comme ENSIO : leurs coordonnées et leur chargé d’affaires préremplissent ensuite vos attachements.</p></div>
+      <div className="flex flex-wrap gap-2">{(donneurs.data ?? []).map((d: any) => <Button key={d.id} variant="outline" size="sm" onClick={() => setDonneur({ ...vide, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as any })}><Building2 /> {d.nom}</Button>)}<Button size="sm" onClick={() => { setDonneur(vide); setFeedback(null); setError(null); }}><Plus /> Ajouter un client</Button></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <F label="Nom *" value={donneur.nom} onChange={(v) => setDonneur({ ...donneur, nom: v })} />
         <F label="Raison sociale" value={donneur.raison_sociale} onChange={(v) => setDonneur({ ...donneur, raison_sociale: v })} />
@@ -74,7 +74,7 @@ function BordereauPage() {
       </div>
       <Textarea placeholder="Adresse de livraison / chantier" value={donneur.adresse_livraison} onChange={(e) => setDonneur({ ...donneur, adresse_livraison: e.target.value })} />
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={donneur.autoliquidation} onChange={(e) => setDonneur({ ...donneur, autoliquidation: e.target.checked })} /> Autoliquidation de TVA par défaut</label>
-      <Button disabled={saveDonneur.isPending || donneur.nom.trim().length < 2} onClick={() => saveDonneur.mutate()}>{saveDonneur.isPending && <Loader2 className="animate-spin" />}<Save /> Enregistrer le donneur d’ordre</Button>
+      <Button disabled={saveDonneur.isPending || donneur.nom.trim().length < 2} onClick={() => saveDonneur.mutate()}>{saveDonneur.isPending && <Loader2 className="animate-spin" />}<Save /> Enregistrer le client</Button>
     </section>
 
     <section className="rounded-md border border-border bg-card p-5 space-y-4">
