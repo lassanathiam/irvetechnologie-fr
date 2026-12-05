@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { BORDEREAU_AXIANS } from "@/lib/bordereau-axians";
 import { coordonneesAttachement } from "@/lib/coordonnees-attachement";
+import { chantierAAttacher } from "@/lib/etape-chantier";
 
 /** Bordereau de prix : initialisé depuis les valeurs Axians, puis modifiable dans la plateforme. */
 export const listBordereau = createServerFn({ method: "GET" })
@@ -191,7 +192,7 @@ export const listChantiersAAttacher = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     let q = context.supabase
       .from("rendezvous")
-      .select("id, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, chantier_valide, statut, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire")
+      .select("id, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, chantier_valide, statut, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire, origine")
       .order("date_debut");
     if (data.ids?.length) q = q.in("id", data.ids);
     // Tous donneurs d'ordre : seulement les chantiers réellement terminés (choix du chantier sur une ligne).
@@ -199,8 +200,9 @@ export const listChantiersAAttacher = createServerFn({ method: "POST" })
     else { q = q.lte("date_debut", `${data.au ?? "2999-12-31"}T23:59:59`).ilike("partenaire", `%${data.motcle ?? "ensio"}%`); }
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
-    if (data.ids?.length) return rows ?? [];
-    const ids = (rows ?? []).map((r) => r.id);
+    const candidats = (rows ?? []).filter(chantierAAttacher);
+    if (data.ids?.length) return candidats;
+    const ids = candidats.map((r) => r.id);
     // Règle anti-doublon : un chantier déjà dans un attachement envoyé, accepté ou facturé n'est plus proposé.
     // Seuls les brouillons restent refaisables ; pour refaire un envoyé, l'annuler d'abord (libère ses chantiers).
     const deja = new Set<string>(); const anciens = new Map<string, { id: string; numero: string; statut: string }[]>();
@@ -224,5 +226,5 @@ export const listChantiersAAttacher = createServerFn({ method: "POST" })
         const l = anciens.get(a.rendezvous_id) ?? []; if (!l.some((x) => x.id === a.id)) l.push({ id: a.id, numero: a.numero, statut: a.statut }); anciens.set(a.rendezvous_id, l);
       }
     }
-    return (rows ?? []).filter((r) => !deja.has(r.id) && !/annul/i.test(r.statut ?? "")).map((r) => ({ ...r, anciens_attachements: anciens.get(r.id) ?? [] }));
+    return candidats.filter((r) => !deja.has(r.id) && !/annul/i.test(r.statut ?? "")).map((r) => ({ ...r, anciens_attachements: anciens.get(r.id) ?? [] }));
   });

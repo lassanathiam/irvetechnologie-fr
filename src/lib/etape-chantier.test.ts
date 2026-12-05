@@ -1,5 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { attachementConsulte, attachementEnvoye, doublonsChantier, etapeChantier, ligneReceptionnee, numeroCommandeValide, nomDonneur, receptionnesSansCommande, recuSansCommande, resumeEtapes, totalReceptionnes } from "./etape-chantier";
+import { attachementConsulte, attachementEnvoye, chantierAAttacher, doublonsChantier, etapeChantier, ligneReceptionnee, numeroCommandeValide, nomDonneur, receptionnesSansCommande, recuSansCommande, resumeEtapes, totalReceptionnes } from "./etape-chantier";
+
+describe("attachements réservés à la sous-traitance", () => {
+  it("exclut les clients directs du circuit d'attachement", () => {
+    expect(chantierAAttacher({ origine: "direct" })).toBe(false);
+  });
+  it("conserve les chantiers de sous-traitance à attacher", () => {
+    expect(chantierAAttacher({ origine: "sous_traitance" })).toBe(true);
+  });
+});
 
 const base = { attachement: true, envoye: true, commande: false, receptionne: false, facture: false, depose: false, paye: false };
 

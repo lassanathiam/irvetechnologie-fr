@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { attachementConsulte, attachementEnvoye, etapeChantier, nomDonneur, numeroCommandeValide, recuSansCommande, type LigneSuivi } from "./etape-chantier";
+import { attachementConsulte, attachementEnvoye, chantierAAttacher, etapeChantier, nomDonneur, numeroCommandeValide, recuSansCommande, type LigneSuivi } from "./etape-chantier";
 
 const arrondi = (n: number) => Math.round(n * 100) / 100;
 
@@ -34,7 +34,7 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
     const idsRdv = [...rdvIds];
     const rdvs: any[] = [];
     for (let i = 0; i < idsRdv.length; i += 300) {
-      const { data, error } = await s.from("rendezvous").select("id, client_nom, cp_ville, adresse, date_debut, termine_at, receptionne_at, statut, partenaire, montant_ht").in("id", idsRdv.slice(i, i + 300));
+      const { data, error } = await s.from("rendezvous").select("id, client_nom, cp_ville, adresse, date_debut, termine_at, receptionne_at, statut, partenaire, montant_ht, origine").in("id", idsRdv.slice(i, i + 300));
       if (error) throw new Error(error.message);
       rdvs.push(...(data ?? []));
     }
@@ -91,7 +91,7 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
     for (const id of (termines.data ?? []).map((r: any) => r.id)) {
       if (avecAttachement.has(id)) continue;
       const r = rdv.get(id);
-      if (!r) continue;
+      if (!r || !chantierAAttacher(r)) continue;
       lignes.push({
         cle: `-|${id}`, rdvId: id, attId: null, attNumero: null, ts: false, client: r.client_nom || "Chantier",
         donneur: nomDonneur(r.partenaire), ville: r.cp_ville ?? null, date: r.termine_at ?? r.date_debut, montantHt: arrondi(Number(r.montant_ht ?? 0)),
