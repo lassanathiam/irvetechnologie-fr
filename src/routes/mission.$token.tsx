@@ -26,6 +26,19 @@ import { telLien, wazeLien } from '@/lib/contact-client';
 import { libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 import { estChantierTriphase } from '@/lib/chantier-phase';
 export const Route=createFileRoute('/mission/$token')({head:({params})=>({meta:[{title:'IRVE Tech — Mission chantier'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'IRVE Tech — Mission chantier'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'},{name:'apple-mobile-web-app-title',content:'IRVE Tech'}],links:[{rel:'manifest',href:`/api/public/manifest-mission?token=${params.token}`}]}),component:MissionPage});
+const dateJourSemaine=(d:string)=>new Date(d).toLocaleDateString('fr-CA',{timeZone:'Europe/Paris'});
+function chantiersDeLaSemaine<T extends {date_debut:string;statut:string;termine_at?:string|null}>(liste:T[],ref:number){
+ const base=new Date(ref);
+ const jour=(base.getDay()+6)%7;
+ const lundi=new Date(base);lundi.setHours(0,0,0,0);lundi.setDate(base.getDate()-jour);
+ const dimanche=new Date(lundi);dimanche.setDate(lundi.getDate()+6);dimanche.setHours(23,59,59,999);
+ return liste
+  .filter(m=>m.statut!=='annule'&&!m.termine_at&&!['termine','realise'].includes(m.statut))
+  .filter(m=>{const t=new Date(m.date_debut).getTime();return t>=lundi.getTime()&&t<=dimanche.getTime();})
+  .sort((a,b)=>a.date_debut.localeCompare(b.date_debut));
+}
+const coutCarburant=(km:number)=>Math.round(km*0.14*10)/10;
+const eur=(v:number)=>v.toLocaleString('fr-FR',{minimumFractionDigits:v%1?1:0,maximumFractionDigits:1});
 function MissionPage(){
  const {token}=Route.useParams(),qc=useQueryClient();
  const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
@@ -42,6 +55,8 @@ function MissionPage(){
  const ouvertes=toutes.filter(m=>!estTermine(m)&&m.statut!=='annule');
  const groupes=classerMissionsTerrain(toutes,maintenant);
  const libelleJours=joursMissionTerrain(toutes,maintenant).map(jour=>new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'short'})).join(' et ');
+ const semaine=chantiersDeLaSemaine(toutes,maintenant);
+ const joursSemaine=[...new Set(semaine.map(m=>dateJourSemaine(m.date_debut)))];
  const listeOnglet=groupes[onglet];
  const aujourdHui=new Date(maintenant).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
  const mission=toutes.find(m=>m.id===active)??listeOnglet[0]??null;
@@ -91,7 +106,7 @@ function MissionPage(){
  const retard=mission&&!mission.demarre_at&&new Date(mission.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui?Math.floor((maintenant-new Date(mission.date_debut).getTime())/60_000):0;
  const stMission=mission?styleStatut(mission.statut):null;
  const carte=<InterventionsMap markers={markers} activeId={mission?.id} onSelect={id=>void choisirCarte(id)} height={carteGrande?Math.max(300,window.innerHeight-200):380} positionLive={position} bases={base?[{lat:base.lat,lng:base.lng,label:`${q.data?.nom??'Moi'} · ${base.adresse}`}]:[]} routeCoords={arrivee.data&&!arrivee.data.indisponible?arrivee.data.coords:null} routeLabel={arrivee.data&&!arrivee.data.indisponible?`Départ → chantier · ${arrivee.data.km} km · ${arrivee.data.minutes} min`:undefined} scrollWheelZoom={carteGrande}/>;
- return <main className="pro-shell min-h-screen bg-background text-foreground"><div className="mx-auto max-w-6xl px-4 py-4 space-y-4">
+ return <main className="pro-shell min-h-screen w-full overflow-x-hidden bg-background text-foreground"><div className="mx-auto w-full max-w-6xl px-3 py-3 sm:px-4 sm:py-4 space-y-4">
  <header className="flex items-center justify-between gap-3 border-b border-border pb-4"><div className="flex items-center gap-3 min-w-0"><BrandLogo className="h-12 w-12"/><div><h1 className="font-bold text-xl">Mission chantier</h1><p className="text-sm text-primary font-semibold">{q.data?.nom??e.data?.nom??'Borne de l’Ouest'}</p></div></div><div className="flex gap-1"><ThemeToggle/>{session&&<Button variant="ghost" size="icon" aria-label="Déconnexion terrain" onClick={async()=>{setGeo(false);try{await quitter({data:{token,session}});}catch{}localStorage.removeItem(`mission-session-${token}`);setSession(null);qc.removeQueries({queryKey:['mission-terrain',token]});qc.removeQueries({queryKey:['mission-collegues',token]});}}><LogOut/></Button>}</div></header>
  {!e.error&&<InstallerMission/>}
  {(erreur||e.error||q.error)&&<p role="alert" className="text-destructive border border-destructive rounded-md p-3">{erreur??e.error?.message??q.error?.message}</p>}
@@ -99,8 +114,8 @@ function MissionPage(){
  {session&&q.isPending&&<p>Chargement de vos missions…</p>}
  {session&&q.data&&!q.error&&<MissionAdresse token={token} session={session} adresse={base?.adresse??null}/>}
  {session&&q.data&&!q.error&&base&&<><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{groupes.proches.length} chantier(s) · {libelleJours}</p><Button variant="outline" onClick={()=>setCarteGrande(true)}><Maximize2/>Carte en grand</Button></div>
- <div className="grid lg:grid-cols-2 gap-5"><div className="space-y-4">
- {mission&&stMission?<article className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+ <div className="grid grid-cols-1 lg:grid-cols-2 gap-5"><div className="min-w-0 space-y-4">
+ {mission&&stMission?<article className="mx-auto w-full max-w-3xl min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
  <EnteteMission rdv={{...mission,lat:mission.lat==null?null:Number(mission.lat),lng:mission.lng==null?null:Number(mission.lng)}}/>
  <div className="space-y-0 p-5 sm:p-6">
  <Button variant="outline" className="mb-5 h-auto min-h-12 w-full justify-between whitespace-normal bg-muted/40 px-4 text-left font-bold" aria-expanded={details} onClick={()=>setDetails(v=>!v)}><span>Plus de détails<span className="block text-xs font-normal text-muted-foreground">Affectation, client, documents, à facturer, matériel</span></span><span aria-hidden="true">{details?'⌃':'⌄'}</span></Button>
@@ -127,6 +142,13 @@ function MissionPage(){
  </div>
  </article>:<p className="py-8 text-muted-foreground">Aucun chantier dans cette sélection.</p>}
  <section className="space-y-3">
+ <div className="rounded-xl border border-border bg-card p-3 sm:p-4 space-y-3">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <h2 className="font-bold text-base">Ma semaine ({semaine.length})</h2>
+   <span className="text-xs text-muted-foreground">Du lundi au dimanche</span>
+  </div>
+  {!semaine.length?<p className="text-sm text-muted-foreground">Aucun chantier prévu cette semaine.</p>:<div className="space-y-3">{joursSemaine.map(j=>{const duJour=semaine.filter(m=>dateJourSemaine(m.date_debut)===j);return <div key={j} className="space-y-1.5"><p className="text-xs font-bold uppercase tracking-wide text-primary">{new Date(`${j}T12:00:00Z`).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'short'})} ({duJour.length})</p><div className="space-y-2">{duJour.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>)}</div></div>;})}</div>}
+ </div>
  <h2 className="font-bold">{{proches:libelleJours,a_venir:'Plus tard',retard:'En retard',pause_probleme:'Partiellement réalisés / Problèmes',termines:'Terminés'}[onglet]} ({listeOnglet.length})</h2>
  <details className="border-y border-border py-3" onToggle={ev=>{if(!ev.currentTarget.open){setOnglet('proches');setActive(null);}}}>
  <summary className="cursor-pointer font-semibold">Autres chantiers ({groupes.a_venir.length+groupes.retard.length+groupes.pause_probleme.length+groupes.termines.length})</summary>
@@ -135,12 +157,12 @@ function MissionPage(){
  </div></details>
  {!listeOnglet.length?<p className="py-3 text-sm text-muted-foreground">Aucun chantier dans cette catégorie.</p>:<div className="space-y-2">{listeOnglet.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>)}</div>}
  </section>
- </div><div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Ma tournée</h2><Button variant={geo?'default':'outline'} disabled={!tour} onClick={()=>setGeo(v=>!v)}><LocateFixed/>{geo?'Arrêter le partage':'Partager ma position'}</Button></div>{carte}
+ </div><div className="min-w-0 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Ma tournée</h2><Button variant={geo?'default':'outline'} disabled={!tour} onClick={()=>setGeo(v=>!v)}><LocateFixed/>{geo?'Arrêter le partage':'Partager ma position'}</Button></div>{carte}
  <p className="text-sm font-semibold">{localisees.length} chantier(s) localisé(s) sur {toutes.length} affecté(s)</p>
  {localisees.length<toutes.length&&<details className="border-y border-border py-2"><summary className="cursor-pointer text-sm font-semibold">Adresse à localiser ({toutes.length-localisees.length})</summary>{toutes.filter(m=>!localisees.some(l=>l.id===m.id)).map(m=><Button key={m.id} variant="ghost" className="block h-auto w-full whitespace-normal text-left" onClick={()=>setActive(m.id)}><strong>{m.client_nom}</strong><span className="block text-xs text-muted-foreground">{m.adresse} {m.cp_ville}</span></Button>)}</details>}
  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-blue-600"/>Planifié</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-violet-500"/>En cours</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-500"/>En pause</span><span className="inline-flex items-center gap-1.5"><span className="text-red-600 font-bold leading-none">▲</span>Problématique</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-teal-600"/>Terminé</span></div>
  {arrivee.isFetching&&<p className="text-sm text-muted-foreground">Calcul du trajet depuis mon adresse…</p>}
- {arrivee.data&&!arrivee.data.indisponible&&<p className="border-l-4 border-primary pl-3 font-semibold">Mon départ → {mission?.client_nom} · ≈ {arrivee.data.km} km · {arrivee.data.minutes} min</p>}
+ {arrivee.data&&!arrivee.data.indisponible&&(()=>{const d=arrivee.data;const carbAvec=coutCarburant(d.km);const peage=d.prixPeage??0;const totalAvec=Math.round((carbAvec+peage)*10)/10;const sans=d.sansPeage;const carbSans=sans?coutCarburant(sans.km):null;return <div className="rounded-lg border border-border bg-card p-3 space-y-2 text-sm"><p className="font-bold text-primary">Mon départ → {mission?.client_nom}</p><div className="flex flex-wrap items-center justify-between gap-1 border-l-4 border-primary pl-2.5"><span><strong>{peage>0?'Avec péage':'Trajet conseillé'}</strong> · {d.km} km · {d.minutes} min</span><span className="font-bold">≈ {eur(totalAvec)} €</span></div><p className="text-xs text-muted-foreground pl-3.5">Carburant ≈ {eur(carbAvec)} €{peage>0?` + Péage ≈ ${eur(peage)} € (${d.kmPeage??0} km)`:' · Sans péage'}</p>{sans&&peage>0&&carbSans!=null&&<><div className="flex flex-wrap items-center justify-between gap-1 border-l-4 border-muted-foreground/40 pl-2.5 pt-1"><span><strong>Sans péage</strong> · {sans.km} km · {sans.minutes} min</span><span className="font-bold">≈ {eur(carbSans)} €</span></div><p className="text-xs text-muted-foreground pl-3.5">{totalAvec>carbSans?`Économie ≈ ${eur(Math.round((totalAvec-carbSans)*10)/10)} €`:`Écart ≈ ${eur(Math.round((carbSans-totalAvec)*10)/10)} €`}{sans.minutes>d.minutes?` (+${sans.minutes-d.minutes} min)`:''}</p></>}</div>;})()}
  {(arrivee.error||arrivee.data?.indisponible)&&<p className="text-sm text-muted-foreground">Trajet routier indisponible pour le moment.</p>}
  {trajetInfo&&<p className="border-l-4 border-primary pl-3 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}
  <section className="space-y-2"><h3 className="font-semibold">Collègues de cette tournée</h3>{collegues.error&&<p className="text-sm text-muted-foreground">Positions indisponibles.</p>}{!collegues.data?.length&&<p className="text-sm text-muted-foreground">Aucun collègue ne partage sa position actuellement.</p>}{collegues.data?.map(c=><div key={c.technicien_id} className="border-b border-border py-3 flex flex-wrap justify-between gap-2"><Button variant="ghost" className="h-auto text-left" onClick={()=>void choisirCarte(`tech:${c.technicien_id}`)}><span><strong>{c.nom}</strong><span className="block text-xs">{positionMissionAncienne(c.updated_at,maintenant)?'Position ancienne · ':''}{new Date(c.updated_at).toLocaleTimeString('fr-FR')}</span></span></Button><Button variant="outline" asChild><a href={wazeLien('',null,c.lat,c.lng)} target="_blank" rel="noreferrer"><Navigation/>Rejoindre</a></Button></div>)}</section>

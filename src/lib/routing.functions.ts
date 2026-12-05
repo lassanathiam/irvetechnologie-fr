@@ -359,6 +359,9 @@ export type TrajetEntrePoints = {
   minutes: number;
   coords: [number, number][];
   indisponible: boolean;
+  kmPeage?: number;
+  prixPeage?: number;
+  sansPeage?: { km: number; minutes: number } | null;
 };
 
 /** Itinéraire routier réel entre deux chantiers (jamais à vol d'oiseau). */
@@ -372,9 +375,26 @@ export const trajetEntreDeuxPoints = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }): Promise<TrajetEntrePoints> => {
-    const res = await tronconRoutierReel(data.from, data.to);
-    if (!res) return { km: 0, minutes: 0, coords: [], indisponible: true };
-    return { ...res, indisponible: false };
+    const [avec, sans] = await Promise.all([valhalla(data.from, data.to, false), valhalla(data.from, data.to, true)]);
+    if (!avec) {
+      const res = await tronconRoutierReel(data.from, data.to);
+      if (!res) return { km: 0, minutes: 0, coords: [], indisponible: true };
+      return { ...res, indisponible: false, kmPeage: 0, prixPeage: 0, sansPeage: null };
+    }
+    const kmPeage = Math.round(
+      avec.legs.reduce((s, l) => s + l.maneuvers.filter((m) => m.toll).reduce((a, m) => a + m.length, 0), 0) * 10,
+    ) / 10;
+    return {
+      km: Math.round(avec.summary.length * 10) / 10,
+      minutes: Math.round(avec.summary.time / 60),
+      coords: coordsTrip(avec),
+      indisponible: false,
+      kmPeage,
+      prixPeage: Math.round(kmPeage * TARIF_PEAGE_EUR_KM * 10) / 10,
+      sansPeage: sans
+        ? { km: Math.round(sans.summary.length * 10) / 10, minutes: Math.round(sans.summary.time / 60) }
+        : null,
+    };
   });
 
 export type TronconEnchaine = {
