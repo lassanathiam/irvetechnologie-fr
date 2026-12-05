@@ -38,11 +38,14 @@ function Installer() {
       e.preventDefault();
       setPromptEvent(e as PromptEvent);
     };
-    window.addEventListener("beforeinstallprompt", onPrompt);
+    const w = window as Window & { __irveInvite?: Event | null };
+    if (w.__irveInvite) onPrompt(w.__irveInvite);
+    const recu = () => w.__irveInvite && onPrompt(w.__irveInvite);
+    window.addEventListener("irve-invite", recu);
     window.addEventListener("appinstalled", () => setInstallee(true));
     if (window.matchMedia("(display-mode: standalone)").matches) setInstallee(true);
     setIos(/iPad|iPhone|iPod/.test(navigator.userAgent));
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("irve-invite", recu);
   }, []);
 
   return (

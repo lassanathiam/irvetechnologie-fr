@@ -100,8 +100,11 @@ function InstallerApp() {
       e.preventDefault();
       setPrompt(e as unknown as { prompt: () => Promise<void> });
     };
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    const w = window as Window & { __irveInvite?: Event | null };
+    if (w.__irveInvite) handler(w.__irveInvite);
+    const recu = () => w.__irveInvite && handler(w.__irveInvite);
+    window.addEventListener("irve-invite", recu);
+    return () => window.removeEventListener("irve-invite", recu);
   }, []);
 
   if (installee) return null;

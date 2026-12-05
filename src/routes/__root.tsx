@@ -176,6 +176,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
     ],
     scripts: [
+      // Capte l'invitation d'installation avant l'affichage de React, sinon elle est perdue.
+      { children: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__irveInvite=e;window.dispatchEvent(new Event('irve-invite'))})" },
       {
         type: "application/ld+json",
         children: JSON.stringify({
