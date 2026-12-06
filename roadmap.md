@@ -303,3 +303,10 @@
 ## Centre de contrôle
 - [x] Écran /controle : indicateurs du jour, carte en bornes, avancement, rangement, équipes, opérateurs, prochains rendez-vous, plein écran.
 - [x] 9 tests d'agrégation + vérification ordinateur/téléphone avec données fictives, sans aucune écriture.
+
+## Carte et position — 6 décembre 2026
+- [x] Remettre un fond de carte routière lisible dans toutes les cartes existantes.
+- [x] Fiabiliser le partage volontaire de position et son arrêt, sans élargir la visibilité hors tournée.
+- [x] Restaurer les anciens repères simples (ronds, triangles, pauses), avec les couleurs actuelles.
+- [x] Vérifier carte, partage, arrêt et repères sur ordinateur/téléphone avec des missions fictives.
+- Contrôles réussis : carte routière chargée sur ordinateur/téléphone, partage confirmé et arrêté, refus GPS expliqué, formes et couleurs vérifiées sur compte/données fictifs ; 18 tests réussis. Partage réel entre téléphones à confirmer après publication.

@@ -27,6 +27,7 @@ import { telLien, wazeLien } from '@/lib/contact-client';
 import { libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 import { estChantierTriphase } from '@/lib/chantier-phase';
 import { peutAnnulerDemarrage } from '@/lib/demarrage-chantier';
+import { suivrePosition } from '@/lib/suivi-position';
 export const Route=createFileRoute('/mission/$token')({head:({params})=>({meta:[{title:'IRVE Tech — Mission chantier'},{name:'description',content:'Missions affectées, photos, PV et carte de votre tournée IRVE.'},{property:'og:title',content:'IRVE Tech — Mission chantier'},{property:'og:description',content:'Espace privé du technicien invité.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'},{name:'robots',content:'noindex,nofollow'},{name:'apple-mobile-web-app-title',content:'IRVE Tech'}],links:[{rel:'manifest',href:`/api/public/manifest-mission?token=${params.token}`}]}),component:MissionPage});
 const dateJourSemaine=(d:string)=>new Date(d).toLocaleDateString('fr-CA',{timeZone:'Europe/Paris'});
 function chantiersDeLaSemaine<T extends {date_debut:string;statut:string;termine_at?:string|null}>(liste:T[],ref:number){
@@ -45,7 +46,10 @@ function MissionPage(){
  const {token}=Route.useParams(),qc=useQueryClient();
  const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
  const [session,setSession]=useState<string|null>(null),[hydrate,setHydrate]=useState(false),[pin,setPin]=useState(''),[confirmation,setConfirmation]=useState(''),[erreur,setErreur]=useState<string|null>(null),[busy,setBusy]=useState(false),[active,setActive]=useState<string|null>(null),[onglet,setOnglet]=useState<'proches'|'a_venir'|'retard'|'pause_probleme'|'termines'>('proches'),[photos,setPhotos]=useState(false),[pv,setPv]=useState(false),[carteGrande,setCarteGrande]=useState(false),[geo,setGeo]=useState(false),[position,setPosition]=useState<{lat:number;lng:number}|null>(null),[maintenant,setMaintenant]=useState(Date.now()),[trajetInfo,setTrajetInfo]=useState<{nom:string;km:number;minutes:number;ancien:boolean}|null>(null);
- const dernierePosition=useRef(0);
+ const [partageConfirme,setPartageConfirme]=useState(false);
+ const [tourChoisie,setTourChoisie]=useState<string|null>(null);
+ const partageRef=useRef(partager);partageRef.current=partager;
+ const arretPartageRef=useRef<Promise<unknown>>(Promise.resolve());
  const [dossierModifie,setDossierModifie]=useState(false);
  const [details,setDetails]=useState(false),[autres,setAutres]=useState(false);
  useEffect(()=>{setSession(localStorage.getItem(`mission-session-${token}`));setHydrate(true);},[token]);
@@ -63,7 +67,8 @@ function MissionPage(){
  const aujourdHui=new Date(maintenant).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
  const mission=toutes.find(m=>m.id===active)??listeOnglet[0]??null;
  const missionTerminee=mission?estTermine(mission):false;
- const tour=mission?.tournee_id??null;
+ const tournees=[...new Map(ouvertes.filter(m=>m.tournee_id).map(m=>[m.tournee_id!,m])).values()];
+ const tour=(tourChoisie&&tournees.some(m=>m.tournee_id===tourChoisie)?tourChoisie:null)??(tournees.some(m=>m.tournee_id===mission?.tournee_id)?mission?.tournee_id:null)??tournees[0]?.tournee_id??null;
  const base=q.data?.base??null;
  const arrivee=useQuery({queryKey:['mission-depart',token,mission?.id,base?.lat,base?.lng,mission?.lat,mission?.lng],queryFn:()=>{
   if(!base||mission?.lat==null||mission.lng==null)throw new Error('Trajet indisponible.');
@@ -74,14 +79,15 @@ function MissionPage(){
  useEffect(()=>{
   if(!geo||!session||!tour)return;
   if(!navigator.geolocation){setGeo(false);setErreur('Localisation non disponible sur cet appareil.');return;}
-  let arrete=false;
-  const watch=navigator.geolocation.watchPosition(p=>{
-   if(arrete)return;const pos={lat:p.coords.latitude,lng:p.coords.longitude};setPosition(pos);
-   if(Date.now()-dernierePosition.current<20_000)return;dernierePosition.current=Date.now();
-   void partager({data:{token,session,tournee_id:tour,position:pos}}).catch(e=>{setErreur(e instanceof Error?e.message:'Partage indisponible.');setGeo(false);});
-  },()=>{setErreur('Localisation refusée ou indisponible.');setGeo(false);},{enableHighAccuracy:true,maximumAge:15_000,timeout:20_000});
-  return()=>{arrete=true;navigator.geolocation.clearWatch(watch);void partager({data:{token,session,tournee_id:tour,position:null}}).catch(()=>{});};
- },[geo,session,tour,token,partager]);
+  setPartageConfirme(false);
+  const attenteArret=arretPartageRef.current;
+  const arreter=suivrePosition({gps:navigator.geolocation,
+   envoyer:async position=>{await attenteArret;return partageRef.current({data:{token,session,tournee_id:tour,position}});},
+   afficher:setPosition,confirmer:()=>setPartageConfirme(true),
+   erreur:message=>{setErreur(message);setGeo(false);setPartageConfirme(false);},
+  });
+  return()=>{arretPartageRef.current=arreter();};
+ },[geo,session,tour,token]);
  useEffect(()=>{if(q.error){setGeo(false);setSession(null);localStorage.removeItem(`mission-session-${token}`);}},[q.error,token]);
  async function connexion(){if(!e.data?.code_defini&&pin!==confirmation){setErreur('Les deux codes sont différents.');return;}setBusy(true);setErreur(null);try{const res=await ouvrir({data:{token,pin}});localStorage.setItem(`mission-session-${token}`,res.session);setSession(res.session);setPin('');setConfirmation('');}catch(e){setErreur(e instanceof Error?e.message:'Connexion impossible.');}finally{setBusy(false);}}
  async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'){
@@ -162,7 +168,9 @@ function MissionPage(){
  </div></details>
  {!listeOnglet.length?<p className="py-3 text-sm text-muted-foreground">Aucun chantier dans cette catégorie.</p>:<div className="space-y-2">{listeOnglet.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>)}</div>}
  </section>
- </div><div className="min-w-0 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Ma tournée</h2><Button variant={geo?'default':'outline'} disabled={!tour} onClick={()=>setGeo(v=>!v)}><LocateFixed/>{geo?'Arrêter le partage':'Partager ma position'}</Button></div>{carte}
+ </div><div className="min-w-0 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Ma tournée</h2><Button variant={geo?'default':'outline'} disabled={!tour} onClick={()=>{setErreur(null);setPartageConfirme(false);if(!geo)setTourChoisie(tour);setGeo(v=>!v);}}><LocateFixed/>{geo?'Arrêter le partage':'Partager ma position'}</Button></div>
+ {tournees.length>1&&<label className="block text-sm font-semibold">Tournée partagée<select className="mt-1 block w-full rounded-md border border-border bg-background p-2" value={tour??''} onChange={e=>{setGeo(false);setTourChoisie(e.target.value);}}>{tournees.map(m=><option key={m.tournee_id} value={m.tournee_id??''}>{creneauTexte(m.date_debut)} · {m.client_nom}</option>)}</select></label>}
+ {!tour&&<p className="text-sm text-muted-foreground">Aucune tournée partagée active. L’équipe doit regrouper vos chantiers en tournée pour partager votre position avec ses membres. Le bouton de localisation sur la carte reste disponible pour vous situer.</p>}{carte}
  <p className="text-sm font-semibold">{localisees.length} chantier(s) localisé(s) sur {toutes.length} affecté(s)</p>
  {localisees.length<toutes.length&&<details className="border-y border-border py-2"><summary className="cursor-pointer text-sm font-semibold">Adresse à localiser ({toutes.length-localisees.length})</summary>{toutes.filter(m=>!localisees.some(l=>l.id===m.id)).map(m=><Button key={m.id} variant="ghost" className="block h-auto w-full whitespace-normal text-left" onClick={()=>setActive(m.id)}><strong>{m.client_nom}</strong><span className="block text-xs text-muted-foreground">{m.adresse} {m.cp_ville}</span></Button>)}</details>}
  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-blue-600"/>Planifié</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-violet-500"/>En cours</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-500"/>En pause</span><span className="inline-flex items-center gap-1.5"><span className="text-red-600 font-bold leading-none">▲</span>Problématique</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-teal-600"/>Terminé</span></div>
@@ -171,7 +179,7 @@ function MissionPage(){
  {(arrivee.error||arrivee.data?.indisponible)&&<p className="text-sm text-muted-foreground">Trajet routier indisponible pour le moment.</p>}
  {trajetInfo&&<p className="border-l-4 border-primary pl-3 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}
  <section className="space-y-2"><h3 className="font-semibold">Collègues de cette tournée</h3>{collegues.error&&<p className="text-sm text-muted-foreground">Positions indisponibles.</p>}{!collegues.data?.length&&<p className="text-sm text-muted-foreground">Aucun collègue ne partage sa position actuellement.</p>}{collegues.data?.map(c=><div key={c.technicien_id} className="border-b border-border py-3 flex flex-wrap justify-between gap-2"><Button variant="ghost" className="h-auto text-left" onClick={()=>void choisirCarte(`tech:${c.technicien_id}`)}><span><strong>{c.nom}</strong><span className="block text-xs">{positionMissionAncienne(c.updated_at,maintenant)?'Position ancienne · ':''}{new Date(c.updated_at).toLocaleTimeString('fr-FR')}</span></span></Button><Button variant="outline" asChild><a href={wazeLien('',null,c.lat,c.lng)} target="_blank" rel="noreferrer"><Navigation/>Rejoindre</a></Button></div>)}</section>
- <p className="text-xs text-muted-foreground">{geo?'Position partagée pendant l’activité de l’application.':'Partage de position désactivé.'} Le téléphone peut interrompre le suivi lorsque l’application est fermée.</p>
+ <p role="status" className="text-xs text-muted-foreground">{geo?(partageConfirme?'Position partagée avec les collègues de cette tournée.':'Localisation et confirmation du partage en cours…'):'Partage de position désactivé.'} Le téléphone peut interrompre le suivi lorsque l’application est fermée.</p>
  </div></div>
  {carteGrande&&<div role="dialog" aria-modal="true" aria-label="Carte de ma tournée" className="fixed inset-0 z-[1800] bg-background p-3"><header className="flex justify-between items-center gap-2 mb-3"><h2 className="font-bold">Carte de ma tournée</h2><Button variant="ghost" size="icon" aria-label="Fermer la carte" onClick={()=>setCarteGrande(false)}><X/></Button></header>{carte}{trajetInfo&&<p className="py-2 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}</div>}
  {photos&&mission&&<MissionPhotos token={token} session={session} rdv={mission} onClose={()=>setPhotos(false)}/>}{pv&&mission&&<MissionPv token={token} session={session} id={mission.id} onClose={()=>setPv(false)}/>}

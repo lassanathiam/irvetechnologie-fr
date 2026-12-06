@@ -84,7 +84,7 @@ function TechniciensPage() {
   const zones = [...new Set(base.map(r => zoneChantier(r.cp_ville)))].sort();
   const rdvs = base.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
   const villes = [...new Set(rdvs.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const markers: MapMarker[] = rdvs.flatMap(r => r.lat != null && r.lng != null ? [{ id: r.id, lat: Number(r.lat), lng: Number(r.lng), label: r.client_nom, sub: `${r.adresse} · ${r.cp_ville ?? ''}`, statut: r.statut, date: dateLisible(r.date_debut), technicien: r.mission_technicien_id ? (techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Technicien affecté') : null }] : []);
+  const markers: MapMarker[] = rdvs.flatMap(r => r.lat != null && r.lng != null ? [{ id: r.id, lat: Number(r.lat), lng: Number(r.lng), label: r.client_nom, sub: `${r.adresse} · ${r.cp_ville ?? ''}`, statut: r.statut, probleme: r.probleme, date: dateLisible(r.date_debut), technicien: r.mission_technicien_id ? (techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Technicien affecté') : null }] : []);
   function toggle(id: string) { setSelected(ids => ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]); }
   function selectionner(ids: string[]) { setSelected(avant => [...new Set([...avant, ...ids])]); }
   async function run(fn: () => Promise<unknown>) { setBusy(true); try { await fn(); await qc.invalidateQueries({ queryKey: ['gestion-techniciens'] }); } catch (e) { toast.error(e instanceof Error ? e.message : 'Action impossible.'); } finally { setBusy(false); } }

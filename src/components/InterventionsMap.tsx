@@ -4,6 +4,7 @@ import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { couleurTechnicien } from "@/lib/couleurs-techniciens";
 import { milieuTrace } from "@/lib/ordre-chantiers";
+import { messageErreurLocalisation } from '@/lib/suivi-position';
 
 export type MapMarker = {
   id: string;
@@ -171,6 +172,7 @@ export function InterventionsMap({
   /** Signature des repères déjà cadrés (évite de recadrer à chaque clic). */
   const fitRef = useRef<string>("");
   const [locationPending, setLocationPending] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   // Étiquette jour · heure sous chaque repère (repliable pour éviter la surcharge).
   const [afficherRdv, setAfficherRdv] = useState(true);
   const [afficherTechniciens, setAfficherTechniciens] = useState(true);
@@ -215,14 +217,7 @@ export function InterventionsMap({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [mod, maplibreMod, workerMod] = await Promise.all([
-        import("leaflet"),
-        import("maplibre-gl"),
-        import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"),
-        import("maplibre-gl/dist/maplibre-gl.css"),
-      ]);
-      maplibreMod.setWorkerUrl(workerMod.default);
-      await import("@maplibre/maplibre-gl-leaflet");
+      const mod = await import("leaflet");
       if (cancelled || !el.current || map.current) return;
       L.current = mod.default ?? mod;
       const leaflet = L.current;
@@ -233,8 +228,9 @@ export function InterventionsMap({
         attributionControl: true,
       });
       leaflet
-        .maplibreGL({
-          style: "https://tiles.openfreemap.org/styles/positron",
+        .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
+          maxZoom: 19,
         })
         .addTo(map.current);
       layer.current = leaflet.layerGroup().addTo(map.current);
@@ -290,29 +286,14 @@ export function InterventionsMap({
       ? `box-shadow:0 0 0 6px #2563eb;`
       : `box-shadow:0 0 0 ${active ? 8 : 5}px ${presentationBornes ? color : etat ?? color}55;`;
     const texte = coche ? rang : (n ?? "");
-    const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}"`;
-    if (presentationBornes || couleursTechniciens) {
-      const hauteur = size + 12;
-      const bord = probleme ? COULEUR_PROBLEME : enPause ? "#f59e0b" : "#fff";
-      const badge = probleme
-        ? '<path d="M34 3 41 16H27Z" fill="#dc2626" stroke="#fff" stroke-width="1.5"/><path d="M34 7v4m0 2v.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>'
-        : enPause
-          ? '<rect x="28" y="3" width="13" height="13" rx="3" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/><path d="M32.5 7v5m4-5v5" stroke="#fff" stroke-width="2"/>'
-          : '';
-      return L.current.divIcon({
-        className: "",
-        iconSize: [size, hauteur],
-        iconAnchor: [size / 2, hauteur - 3],
-        html: `<span ${attributs} data-forme="borne" data-selectionne="${coche}" style="display:block;width:${size}px;height:${hauteur}px;filter:drop-shadow(0 2px ${active || coche ? 7 : 3}px ${active || coche ? '#2563eb' : 'rgba(15,23,42,.45)'})"><svg width="${size}" height="${hauteur}" viewBox="0 0 44 56" fill="none" aria-hidden="true"><rect x="8" y="3" width="25" height="46" rx="6" fill="${color}" stroke="${coche ? '#2563eb' : bord}" stroke-width="${active || coche ? 3 : 2}"/><rect x="12" y="8" width="17" height="13" rx="3" fill="#064e3b"/><path d="m22 9-5 7h4l-2 5 7-8h-4l2-4Z" fill="#d1fae5"/><path d="M33 17h3c3 0 4 2 4 5v14c0 5-5 5-5 0v-9" stroke="${color}" stroke-width="3" stroke-linecap="round"/><path d="m34 23 3 3-2 5-3-2Z" fill="${color}" stroke="#fff" stroke-width="1"/><text x="20.5" y="37" fill="#fff" text-anchor="middle" font-family="system-ui" font-weight="800" font-size="13">${texte}</text><path d="M6 51h29" stroke="${bord}" stroke-width="3" stroke-linecap="round"/>${badge}</svg></span>`,
-      });
-    }
+    const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}" data-selectionne="${coche}"`;
     // Triangle rouge = chantier signalé problématique / non conforme.
     if ((!coche || couleursTechniciens || presentationBornes) && probleme) {
       return L.current.divIcon({
         className: "",
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
-        html: `<span ${attributs} style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 6 : 3}px ${color}66)"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="display:block"><polygon points="17,2.5 32,31.5 2,31.5" fill="${color}" stroke="${couleursTechniciens || presentationBornes ? COULEUR_PROBLEME : "#fff"}" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;top:calc(50% + 5px);left:50%;transform:translateX(-50%);color:#fff;font:800 ${active ? 13 : 11}px/1 system-ui">${texte ?? ""}</span></span>`,
+        html: `<span ${attributs} data-forme="triangle" style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 6 : 3}px ${color}66);${coche ? 'outline:3px solid #2563eb;outline-offset:3px;' : ''}"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="display:block"><polygon points="17,2.5 32,31.5 2,31.5" fill="${color}" stroke="${couleursTechniciens || presentationBornes ? COULEUR_PROBLEME : "#fff"}" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;top:calc(50% + 5px);left:50%;transform:translateX(-50%);color:#fff;font:800 ${active ? 13 : 11}px/1 system-ui">${texte ?? ""}</span></span>`,
       });
     }
     // Rectangle à moitié rempli = chantier mis en pause.
@@ -323,7 +304,7 @@ export function InterventionsMap({
         className: "",
         iconSize: [largeur, hauteur],
         iconAnchor: [largeur / 2, hauteur / 2],
-        html: `<span ${attributs} style="display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${color} 0 50%,#fff 50% 100%);border:3px solid ${couleursTechniciens || presentationBornes ? "#f59e0b" : "#fff"};${anneau}color:#fff;text-shadow:0 1px 2px rgba(15,23,42,.55);font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}</span>`,
+        html: `<span ${attributs} data-forme="pause" style="display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${color} 0 50%,#fff 50% 100%);border:3px solid ${couleursTechniciens || presentationBornes ? "#f59e0b" : "#fff"};${anneau}color:#fff;text-shadow:0 1px 2px rgba(15,23,42,.55);font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}</span>`,
       });
     }
     // Cercle habituel pour le planning et les autres statuts.
@@ -331,7 +312,7 @@ export function InterventionsMap({
       className: "",
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
-      html: `<span ${attributs} style="display:grid;place-items:center;width:${size}px;height:${size}px;border-radius:9999px;background:${coche && !couleursTechniciens && !presentationBornes ? "#2563eb" : color};border:3px solid #fff;${anneau}color:#fff;font:800 ${coche ? 18 : active ? 16 : 13}px/1 system-ui">${texte}</span>`,
+      html: `<span ${attributs} data-forme="rond" style="display:grid;place-items:center;width:${size}px;height:${size}px;border-radius:9999px;background:${coche && !couleursTechniciens && !presentationBornes ? "#2563eb" : color};border:3px solid #fff;${anneau}color:#fff;font:800 ${coche ? 18 : active ? 16 : 13}px/1 system-ui">${texte}</span>`,
     });
   }
 
@@ -385,7 +366,7 @@ export function InterventionsMap({
             className: "",
             iconSize: [20, 20],
             iconAnchor: [10, 10],
-            html: `<span style="display:block;width:20px;height:20px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.28)"></span>`,
+            html: `<span data-testid="position-partagee" style="display:block;width:20px;height:20px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.28)"></span>`,
           }),
         })
         .addTo(layer.current)
@@ -640,7 +621,7 @@ export function InterventionsMap({
   useEffect(() => {
     drawMarkers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [markers, selectedIds, selectionMode, basesProp, techniciens, afficherRdv, affectationsVisibles, afficherTechniciens, couleursTechniciens, presentationBornes]);
+   }, [markers, positionLive, selectedIds, selectionMode, basesProp, techniciens, afficherRdv, affectationsVisibles, afficherTechniciens, couleursTechniciens, presentationBornes]);
 
   useEffect(() => {
     const mk = activeId ? byId.current[activeId] : null;
@@ -655,7 +636,9 @@ export function InterventionsMap({
 
   /** Centre la carte sur la position GPS réelle de l'appareil. */
   function maPosition() {
-    if (!navigator.geolocation || !map.current) return;
+    setLocationError(null);
+    if (!navigator.geolocation) { setLocationError('Localisation non disponible sur cet appareil.'); return; }
+    if (!map.current) return;
     setLocationPending(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -685,8 +668,8 @@ export function InterventionsMap({
         map.current.setView(p, pos.coords.accuracy <= 100 ? 15 : 13);
         setLocationPending(false);
       },
-      () => {
-        // Position refusée ou indisponible : la carte reste inchangée.
+      (error) => {
+        setLocationError(messageErreurLocalisation(error.code));
         setLocationPending(false);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
@@ -695,7 +678,8 @@ export function InterventionsMap({
 
   return (
     <div className="relative w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
-      <div ref={el} style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
+      <div ref={el} role="region" aria-label="Carte des interventions" style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
+      {locationError && <p role="alert" className="absolute bottom-16 left-3 right-3 z-[500] rounded-md border border-destructive bg-card p-3 text-sm text-foreground">{locationError}</p>}
       {affectationsVisibles && (
         <div className="absolute top-3 right-3 z-[500]">
           <Button type="button" size="sm" variant={afficherTechniciens ? 'default' : 'secondary'} aria-pressed={afficherTechniciens} onClick={() => setAfficherTechniciens(v => !v)} className="h-9 gap-1.5 rounded-full shadow-md">
