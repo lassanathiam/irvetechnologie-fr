@@ -41,6 +41,36 @@ export function chantiersDuJour<T extends ChantierControle>(rows: T[], ref: Date
   return rows.filter((r) => r.statut !== "annule" && cleJour(r.date_debut) === cle);
 }
 
+export type PeriodeControle = "jour" | "semaine" | "mois" | "tous";
+
+/** Filtre les chantiers selon la période choisie (annulations toujours exclues). */
+export function filtrerPeriodeControle<T extends ChantierControle>(
+  rows: T[],
+  periode: PeriodeControle,
+  ref: Date = new Date(),
+): T[] {
+  const actifs = rows.filter((r) => r.statut !== "annule");
+  if (periode === "tous") return actifs;
+  if (periode === "jour") {
+    const cle = cleJour(ref);
+    return actifs.filter((r) => cleJour(r.date_debut) === cle);
+  }
+  if (periode === "semaine") {
+    const debut = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 0, 0, 0, 0).getTime();
+    const fin = debut + 7 * 86_400_000;
+    return actifs.filter((r) => {
+      const t = new Date(r.date_debut).getTime();
+      return t >= debut && t < fin;
+    });
+  }
+  const annee = ref.getFullYear();
+  const mois = ref.getMonth();
+  return actifs.filter((r) => {
+    const d = new Date(r.date_debut);
+    return d.getFullYear() === annee && d.getMonth() === mois;
+  });
+}
+
 export type AvancementControle = {
   total: number;
   termines: number;

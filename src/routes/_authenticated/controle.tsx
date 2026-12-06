@@ -28,9 +28,11 @@ import {
   compterParCategorie,
   compterParOperateur,
   compterParTechnicien,
+  filtrerPeriodeControle,
   kmDuJour,
   prochainsChantiers,
   type ChantierControle,
+  type PeriodeControle,
 } from "@/lib/centre-controle";
 
 export const Route = createFileRoute("/_authenticated/controle")({
@@ -62,6 +64,13 @@ const dateLongue = (d: Date) =>
   d.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
 const heure = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
+const PERIODES: { id: PeriodeControle; label: string; libelle: string }[] = [
+  { id: "jour", label: "Aujourd'hui", libelle: "aujourd'hui" },
+  { id: "semaine", label: "7 prochains jours", libelle: "sur 7 jours" },
+  { id: "mois", label: "Ce mois", libelle: "ce mois-ci" },
+  { id: "tous", label: "Tous les actifs", libelle: "actifs" },
+];
+
 function ControlePage() {
   const fetchList = useServerFn(listRendezVous);
   const fetchDashboard = useServerFn(getDashboard);
@@ -69,6 +78,7 @@ function ControlePage() {
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
   const [maintenant, setMaintenant] = useState(() => new Date());
   const [pleinEcran, setPleinEcran] = useState(false);
+  const [periodeChoisie, setPeriodeChoisie] = useState<PeriodeControle | null>(null);
 
   useEffect(() => {
     const minute = window.setInterval(() => setMaintenant(new Date()), 30_000);
@@ -87,19 +97,25 @@ function ControlePage() {
   };
 
   const rows = (list.data ?? []) as ChantierControle[];
-  const jour = useMemo(() => chantiersDuJour(rows, maintenant), [rows, maintenant]);
-  const avancement = useMemo(() => avancementJour(jour), [jour]);
-  const categories = useMemo(() => compterParCategorie(jour), [jour]);
-  const equipes = useMemo(() => compterParTechnicien(jour), [jour]);
-  const operateurs = useMemo(() => compterParOperateur(rows), [rows]);
+  const duJour = useMemo(() => chantiersDuJour(rows, maintenant), [rows, maintenant]);
+  const periode: PeriodeControle = periodeChoisie ?? (duJour.length > 0 ? "jour" : "semaine");
+  const periodeInfo = PERIODES.find((p) => p.id === periode) ?? PERIODES[0]!;
+  const selection = useMemo(
+    () => filtrerPeriodeControle(rows, periode, maintenant),
+    [rows, periode, maintenant],
+  );
+  const avancement = useMemo(() => avancementJour(selection), [selection]);
+  const categories = useMemo(() => compterParCategorie(selection), [selection]);
+  const equipes = useMemo(() => compterParTechnicien(selection), [selection]);
+  const operateurs = useMemo(() => compterParOperateur(selection), [selection]);
   const prochains = useMemo(() => prochainsChantiers(rows, maintenant, 5), [rows, maintenant]);
-  const km = useMemo(() => kmDuJour(jour), [jour]);
+  const km = useMemo(() => kmDuJour(selection), [selection]);
   const statsFinances = dash.data?.stats;
   const facturesEnAttente = dash.data?.aEncaisser ?? [];
 
   const markers: MapMarker[] = useMemo(
     () =>
-      jour
+      selection
         .filter((r) => r.lat != null && r.lng != null)
         .map((r) => ({
           id: r.id,
@@ -117,7 +133,7 @@ function ControlePage() {
               ? `${Math.round(Number(r.distance_km))} km`
               : null,
         })),
-    [jour],
+    [selection],
   );
 
   if (list.isLoading) {
@@ -146,6 +162,22 @@ function ControlePage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1 rounded-md border border-dashboard-navy-line bg-dashboard-navy p-1">
+                {PERIODES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPeriodeChoisie(p.id)}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
+                      periode === p.id
+                        ? "bg-dashboard-green text-dashboard-navy"
+                        : "text-dashboard-on-navy-muted hover:text-dashboard-on-navy"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
               <Button asChild variant="outline" size="sm" className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line">
                 <Link to="/planning">
                   <CalendarClock className="h-4 w-4" />
@@ -164,12 +196,12 @@ function ControlePage() {
           </header>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Carte label="Rendez-vous du jour" valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" />
-            <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % de la journée`} accent="green" />
-            <Carte label="Restants" valeur={String(avancement.restants)} detail="à réaliser aujourd'hui" accent="orange" />
+            <Carte label={`Rendez-vous (${periodeInfo.label.toLowerCase()})`} valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" />
+            <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % ${periodeInfo.libelle}`} accent="green" />
+            <Carte label="Restants" valeur={String(avancement.restants)} detail={`à réaliser ${periodeInfo.libelle}`} accent="orange" />
             <Carte
               label="En alerte"
-              valeur={String(jour.filter((r) => r.probleme).length)}
+              valeur={String(selection.filter((r) => r.probleme).length)}
               detail="problèmes signalés"
               accent="alert"
             />
@@ -180,7 +212,7 @@ function ControlePage() {
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-dashboard-navy-line px-4 py-2">
                 <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
                   <MapPin className="h-4 w-4 text-dashboard-green" />
-                  Chantiers du jour
+                  Chantiers — {periodeInfo.label}
                 </h2>
                 <span className="flex shrink-0 items-center gap-3 text-xs text-dashboard-on-navy-muted">
                   <span className="flex items-center gap-1 whitespace-nowrap">
@@ -203,7 +235,7 @@ function ControlePage() {
               ) : (
                 <div className="flex h-72 flex-col items-center justify-center gap-2 text-dashboard-on-navy-muted">
                   <MapPin className="h-7 w-7" />
-                  <p className="text-sm">Aucun chantier géolocalisé aujourd'hui.</p>
+                  <p className="text-sm">Aucun chantier géolocalisé sur cette période.</p>
                 </div>
               )}
             </section>
@@ -211,7 +243,7 @@ function ControlePage() {
             <div className="flex flex-col gap-4">
               <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
                 <h2 className="text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
-                  Avancement de la journée
+                  Avancement — {periodeInfo.label}
                 </h2>
                 <div className="mt-3 flex items-center gap-4">
                   <Anneau pourcentage={avancement.pourcentage} />
@@ -246,14 +278,14 @@ function ControlePage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-sm text-dashboard-on-navy-muted">Rien à ranger aujourd'hui.</p>
+                  <p className="mt-3 text-sm text-dashboard-on-navy-muted">Rien à ranger sur cette période.</p>
                 )}
               </section>
             </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Bloc titre="Équipes du jour" icone={Users}>
+            <Bloc titre={`Équipes — ${periodeInfo.label}`} icone={Users}>
               {equipes.length ? (
                 <ul className="divide-y divide-dashboard-navy-line">
                   {equipes.map((e) => (
@@ -266,7 +298,7 @@ function ControlePage() {
                   ))}
                 </ul>
               ) : (
-                <Vide>Personne n'est affecté aujourd'hui.</Vide>
+                <Vide>Personne n'est affecté sur cette période.</Vide>
               )}
             </Bloc>
 

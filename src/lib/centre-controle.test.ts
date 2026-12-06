@@ -7,6 +7,7 @@ import {
   compterParOperateur,
   compterParTechnicien,
   estAujourdhui,
+  filtrerPeriodeControle,
   kmDuJour,
   prochainsChantiers,
   type ChantierControle,
@@ -129,5 +130,20 @@ describe('opérateurs et prochains rendez-vous', () => {
         rdv({ id: 'c', date_debut: jour(16) }),
       ]),
     ).toBe(60);
+  });
+
+  it('filtre les chantiers par période sans inclure les annulations', () => {
+    const ref = new Date(2026, 11, 6, 12, 0);
+    const rows = [
+      rdv({ id: 'j', date_debut: new Date(2026, 11, 6, 9, 0).toISOString() }),
+      rdv({ id: 's', date_debut: new Date(2026, 11, 9, 9, 0).toISOString() }),
+      rdv({ id: 'm', date_debut: new Date(2026, 11, 20, 9, 0).toISOString() }),
+      rdv({ id: 'autre', date_debut: new Date(2027, 0, 5, 9, 0).toISOString() }),
+      rdv({ id: 'annule', date_debut: new Date(2026, 11, 8, 9, 0).toISOString(), statut: 'annule' }),
+    ];
+    expect(filtrerPeriodeControle(rows, 'jour', ref).map((r) => r.id)).toEqual(['j']);
+    expect(filtrerPeriodeControle(rows, 'semaine', ref).map((r) => r.id)).toEqual(['j', 's']);
+    expect(filtrerPeriodeControle(rows, 'mois', ref).map((r) => r.id)).toEqual(['j', 's', 'm']);
+    expect(filtrerPeriodeControle(rows, 'tous', ref).map((r) => r.id)).toEqual(['j', 's', 'm', 'autre']);
   });
 });
