@@ -10,7 +10,7 @@ import { ReseauClientBadge } from "@/components/ReseauClientBadge";
 import { nomReseauClient } from "@/lib/reseau-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { metrageInclusDefaut } from "@/lib/planning.functions";
-import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -24,6 +24,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Maximize2,
   Package,
   Plus,
   Euro,
@@ -31,8 +32,10 @@ import {
   Activity,
   Upload,
   ArrowRight,
+  X,
 } from "lucide-react";
 import { DocumentsPartenaire } from "@/components/DocumentsPartenaire";
+import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AdresseFields } from "@/components/AdresseFields";
 import { compressImage } from "@/lib/image-compress";
@@ -357,6 +360,8 @@ function EspacePartenaire({
   onDeconnexion: () => void;
 }) {
   const recherche = getRouteApi("/partenaire/$token").useSearch();
+  const navigate = useNavigate();
+  const [carteGrande, setCarteGrande] = useState(false);
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
   const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
@@ -570,6 +575,32 @@ function EspacePartenaire({
   const buckets = splitDossiersByLifecycle(dossiersSuivi);
   const dossiersProblemes = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='probleme');
   const dossiersPartiels = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='partiel');
+  const marqueursCarte: MapMarker[] = dossiersSuivi
+    .filter((d) => d.statut !== "annule" && d.lat != null && d.lng != null)
+    .map((d) => ({
+      id: d.id,
+      lat: Number(d.lat),
+      lng: Number(d.lng),
+      label: d.client_nom || d.titre || "Chantier",
+      sub: [d.adresse, d.cp_ville].filter(Boolean).join(" · ") || null,
+      statut: d.statut,
+      date: d.date_a_confirmer ? "Date à confirmer" : d.date_debut ? new Date(d.date_debut).toLocaleDateString("fr-FR") : null,
+      probleme: Boolean(d.probleme),
+      technicien: d.technicien ? nomEquipeUnifie(d.technicien, carteEquipe, d.technicien) : null,
+      triphase: d.phase_installation === "triphase",
+    }));
+  const ouvrirDossierDepuisCarte = (id: string) => {
+    setCarteGrande(false);
+    navigate({
+      to: "/partenaire/$token",
+      params: { token },
+      search: {
+        rubrique: "suivi",
+        dossier: id,
+        ...(recherche.operateur ? { operateur: recherche.operateur } : {}),
+      },
+    });
+  };
   const correspondAuFiltre = (d: (typeof dossiers)[number]) =>
     dossierCorrespondAuFiltre(d, filtreTexte);
   const dossiersAPlanifier = buckets.aPlanifier.filter(d=>etatIntervention(d)==='planifie').filter(correspondAuFiltre);
@@ -896,6 +927,81 @@ function EspacePartenaire({
 
 
         {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning') && <AgendaPartenaire token={token} dossiers={dossiersOperateur} />}
+
+        {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning' || rubrique==='suivi') && (
+          <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label="Carte des interventions">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2">
+                  <MapPin className="size-4 text-primary" />
+                  Carte des interventions
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {marqueursCarte.length} chantier{marqueursCarte.length > 1 ? "s" : ""} localisé{marqueursCarte.length > 1 ? "s" : ""} — cliquez sur un repère pour ouvrir son dossier.
+                </p>
+              </div>
+              {marqueursCarte.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCarteGrande(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary"
+                >
+                  <Maximize2 className="size-3.5" />
+                  Carte en grand
+                </button>
+              )}
+            </div>
+            {marqueursCarte.length > 0 ? (
+              !carteGrande ? (
+                <InterventionsMap
+                  markers={marqueursCarte}
+                  onSelect={ouvrirDossierDepuisCarte}
+                  height={380}
+                  scrollWheelZoom
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                  Carte affichée en grand écran.
+                </div>
+              )
+            ) : (
+              <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+                Aucun chantier géolocalisé dans cette sélection pour le moment.
+              </p>
+            )}
+          </section>
+        )}
+
+        {carteGrande && marqueursCarte.length > 0 && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Carte des interventions en grand écran"
+            className="fixed inset-0 z-50 flex flex-col gap-3 bg-background/95 p-4 backdrop-blur-sm"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold">
+                Carte des interventions ({marqueursCarte.length} chantier{marqueursCarte.length > 1 ? "s" : ""})
+              </p>
+              <button
+                type="button"
+                onClick={() => setCarteGrande(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold hover:border-primary"
+              >
+                <X className="size-4" />
+                Fermer la carte
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border">
+              <InterventionsMap
+                markers={marqueursCarte}
+                onSelect={ouvrirDossierDepuisCarte}
+                height={760}
+                scrollWheelZoom
+              />
+            </div>
+          </div>
+        )}
 
         {(rubrique==='planning') && (!form ? (
           <button
