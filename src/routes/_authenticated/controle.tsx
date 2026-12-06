@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { ProShell } from "@/components/ProShell";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { getDashboard, listRendezVous } from "@/lib/planning.functions";
 import { basesTechniciens } from "@/lib/mission-terrain.functions";
@@ -498,7 +498,7 @@ function ControlePage() {
                   {dossiers.map(r => {
                     const motif = motifIncidentControle(r);
                     return <li key={r.id}>
-                      <Link to="/planning" search={{rdv:r.id}} className="block rounded-lg border border-border p-3 hover:border-primary">
+                      <Link to="/planning" search={{rdv:r.id}} onClick={() => setConsultation(null)} className="block rounded-lg border border-border p-3 hover:border-primary">
                         <strong className="block">{r.client_nom ?? 'Chantier'}</strong>
                         <span className="block text-sm text-muted-foreground">{creneauTexte(r.date_debut,null,true)} · {r.cp_ville ?? 'Adresse à préciser'}</span>
                         {motif && <span className={`my-2 block rounded-md border p-2 text-sm ${r.probleme ? 'border-dashboard-alert/40 text-dashboard-alert' : 'border-dashboard-orange/40 text-dashboard-orange'}`}>
@@ -512,6 +512,9 @@ function ControlePage() {
                 </ul>}
               </>;
             })()}
+            <DialogFooter>
+              <DialogClose asChild><Button type="button" variant="outline">Fermer</Button></DialogClose>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
         {carteGrande ? (

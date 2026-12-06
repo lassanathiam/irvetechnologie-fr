@@ -681,7 +681,7 @@ export function InterventionsMap({
   }
 
   return (
-    <div className="relative w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
+    <div className="relative isolate w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
       <div ref={el} role="region" aria-label="Carte des interventions" style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
       {locationError && <p role="alert" className="absolute bottom-16 left-3 right-3 z-[500] rounded-md border border-destructive bg-card p-3 text-sm text-foreground">{locationError}</p>}
       {affectationsVisibles && (
