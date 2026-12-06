@@ -11,11 +11,11 @@ import {
   Loader2,
   MapPin,
   Maximize2,
-  Minimize2,
   Receipt,
   Route as RouteIcon,
   TriangleAlert,
   Users,
+  X,
 } from "lucide-react";
 import { ProShell } from "@/components/ProShell";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,7 @@ function ControlePage() {
   const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList() });
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
   const [maintenant, setMaintenant] = useState(() => new Date());
-  const [pleinEcran, setPleinEcran] = useState(false);
+  const [carteGrande, setCarteGrande] = useState(false);
   const [periodeChoisie, setPeriodeChoisie] = useState<PeriodeControle | null>(null);
   const [plage, setPlage] = useState({ debut: "", fin: "" });
   const [joursOuverts, setJoursOuverts] = useState<Record<string, boolean>>({});
@@ -93,17 +93,6 @@ function ControlePage() {
     const minute = window.setInterval(() => setMaintenant(new Date()), 30_000);
     return () => window.clearInterval(minute);
   }, []);
-
-  useEffect(() => {
-    const maj = () => setPleinEcran(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", maj);
-    return () => document.removeEventListener("fullscreenchange", maj);
-  }, []);
-
-  const basculerPleinEcran = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen();
-  };
 
   const rows = (list.data ?? []) as ChantierControle[];
   const duJour = useMemo(() => chantiersDuJour(rows, maintenant), [rows, maintenant]);
@@ -203,14 +192,6 @@ function ControlePage() {
                   Planning
                 </Link>
               </Button>
-              <Button
-                size="sm"
-                onClick={basculerPleinEcran}
-                className="bg-dashboard-green text-dashboard-navy hover:bg-dashboard-green/90"
-              >
-                {pleinEcran ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                {pleinEcran ? "Quitter le plein écran" : "Plein écran"}
-              </Button>
             </div>
           </header>
 
@@ -233,24 +214,40 @@ function ControlePage() {
                   <MapPin className="h-4 w-4 text-dashboard-green" />
                   Chantiers — {periodeInfo.label}
                 </h2>
-                <span className="flex shrink-0 items-center gap-3 text-xs text-dashboard-on-navy-muted">
-                  <span className="flex items-center gap-1 whitespace-nowrap">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_AFFECTE }} />
-                    Affecté
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="flex shrink-0 items-center gap-3 text-xs text-dashboard-on-navy-muted">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_AFFECTE }} />
+                      Affecté
+                    </span>
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_A_AFFECTER }} />
+                      À affecter
+                    </span>
                   </span>
-                  <span className="flex items-center gap-1 whitespace-nowrap">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_A_AFFECTER }} />
-                    À affecter
-                  </span>
-                </span>
+                  {markers.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCarteGrande(true)}
+                      className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                      Carte en grand
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               {markers.length ? (
-                <InterventionsMap
-                  markers={markers}
-                  height={pleinEcran ? 720 : 520}
-                  presentationBornes
-                  scrollWheelZoom
-                />
+                !carteGrande ? (
+                  <InterventionsMap
+                    markers={markers}
+                    height={520}
+                    presentationBornes
+                    scrollWheelZoom
+                  />
+                ) : null
               ) : (
                 <div className="flex h-72 flex-col items-center justify-center gap-2 text-dashboard-on-navy-muted">
                   <MapPin className="h-7 w-7" />
@@ -470,6 +467,39 @@ function ControlePage() {
             </div>
           </section>
         </div>
+        {carteGrande ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Carte des chantiers en grand"
+            className="fixed inset-0 z-50 flex flex-col bg-dashboard-navy p-4"
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+                <MapPin className="h-4 w-4 text-dashboard-green" />
+                Chantiers — {periodeInfo.label}
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCarteGrande(false)}
+                className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line"
+              >
+                <X className="h-4 w-4" />
+                Fermer la carte
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-dashboard-navy-line">
+              <InterventionsMap
+                markers={markers}
+                height={760}
+                presentationBornes
+                scrollWheelZoom
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </ProShell>
   );

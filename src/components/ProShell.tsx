@@ -313,6 +313,7 @@ export function ProShell({
           <div className="flex items-center gap-1.5">
             {visualReference ? (
               <>
+                <ThemeToggle />
                 <Link to="/notifications" aria-label="Notifications" className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-dashboard-on-navy hover:bg-dashboard-navy-raised">
                   <Bell className="h-5 w-5" />
                   {nbNonLues > 0 && <span className="absolute right-0 top-0 h-4 min-w-4 rounded-full bg-dashboard-alert px-1 text-center text-[9px] font-bold leading-4 text-dashboard-on-navy">{nbNonLues}</span>}
