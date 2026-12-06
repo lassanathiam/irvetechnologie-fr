@@ -291,7 +291,7 @@ export function InterventionsMap({
       : `box-shadow:0 0 0 ${active ? 8 : 5}px ${presentationBornes ? color : etat ?? color}55;`;
     const texte = coche ? rang : (n ?? "");
     const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}"`;
-    if (presentationBornes) {
+    if (presentationBornes || couleursTechniciens) {
       const hauteur = size + 12;
       const bord = probleme ? COULEUR_PROBLEME : enPause ? "#f59e0b" : "#fff";
       const badge = probleme

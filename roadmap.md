@@ -290,3 +290,7 @@
 ## Repères Planning — 6 décembre 2026
 - [x] Remettre les chantiers affectés en vert et remplacer les ronds par des bornes ; alertes rouge/orange conservées, Accès techniciens inchangé.
 - [x] Vérifier filtres, carte agrandie et téléphone avec des données fictives uniquement dans le navigateur ; aucun vrai dossier modifié.
+
+## Bornes dans Accès techniciens — 6 décembre 2026
+- [x] Partager les icônes de borne avec Planning, sans modifier les couleurs par technicien ni les affectations.
+- [x] Vérifier jaune/bleu/gris, sélection, carte agrandie et téléphone avec données fictives dans le navigateur uniquement.
