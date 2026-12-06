@@ -145,7 +145,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
   }
   const observations=data.observations??rdv.retour_observations;
-  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
+  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
   // Ne jamais modifier facturation, prix, signatures ou historique depuis le portail.
   const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).is('termine_at',null).select('id').maybeSingle();
   if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');

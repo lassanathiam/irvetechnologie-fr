@@ -36,3 +36,5 @@
 
 - Partner alerts stay in service-only partenaire_notifications; event triggers cover all operational writers, token/PIN handlers recheck current dossier ownership, and the email webhook authenticates a per-event database capability never returned to browsers. Email contacts come only from the partner record and event IDs deduplicate sends (why: no missed write path or cross-partner/private-staff inbox exposure).
 - Initial partner material logistics are set by the database on insertion/operator change, retaining later manual state choices (why: all imports and creation paths share the operator rule).
+- Accidental start cancellation shares demarrage-chantier.ts and its scoped server helper in Planning/Mission; guard accumulated work and concurrent changes (why: never erase real work).
+- Automatic partner emails allow only real-work events in the database and demarrage-chantier.ts; starts/resumes/corrections stay silent, explicit document sends remain separate (why: avoid accidental emails).

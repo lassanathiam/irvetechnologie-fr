@@ -1211,7 +1211,7 @@ export const demarrerChantier = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Mise en pause d'un chantier sur plusieurs jours : aucun email n'est envoyé. */
+/** Mise en pause : le partenaire reçoit l'alerte d'avancement, pas un rapport de fin. */
 export const pauserChantier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((raw: { id: string; pause: boolean }) =>

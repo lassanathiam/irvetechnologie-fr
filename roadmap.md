@@ -275,3 +275,8 @@
 - [x] Corriger le matériel : DKV envoyé chez le client, autres récupérés à l’agence (9 DKV, 48 autres).
 - [x] Ajouter les notifications privées et les emails partenaires ; activation des emails externes après publication.
 - [x] Vérifier les exports (lot de 5 et pause individuelle), mesures PDF, confidentialité, alertes réelles sur dossier fictif sans email ; essais retirés.
+
+## Démarrage accidentel — 6 décembre 2026
+- [x] Annulation avec confirmation dans Planning et Mission technicien, sans email, documents et mesures conservés.
+- [x] Emails automatiques réservés aux fins, pauses, problèmes et interventions non réalisées ; autres alertes conservées dans l’espace.
+- [x] Annulation/rechargement et confirmation vérifiés sur téléphone et ordinateur avec un dossier fictif, supprimé après essai.

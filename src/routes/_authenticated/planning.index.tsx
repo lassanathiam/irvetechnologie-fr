@@ -1,4 +1,5 @@
 import { EtapeMission } from "@/components/EtapeMission";
+import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
 import { correspondPilotage, VUES_PILOTAGE } from "@/lib/pilotage-planning";
 import { EnteteMission } from "@/components/EnteteMission";
@@ -1530,7 +1531,7 @@ function PlanningPage() {
 
                 <EtapeMission titre="Arrivée sur site" detail={missionTerrain.demarre_at ? `Validée à ${new Date(missionTerrain.demarre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : `${creneauTexte(missionTerrain.date_debut, missionTerrain.creneau_fin)} prévu`} etat={missionTerrain.demarre_at ? "termine" : "active"} icone={<MapPin />}>
                   {!missionTerrain.demarre_at && <Button className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal px-2 py-3 text-center text-sm font-bold leading-tight sm:px-4 sm:text-base" onClick={() => demarrer.mutate({ id: missionTerrain.id, demarre: true })} disabled={demarrer.isPending}><Play className="shrink-0" /><span className="min-w-0 break-words">Je suis arrivé — démarrer</span></Button>}
-                  {missionTerrain.demarre_at && !missionTerrain.termine_at && <Button variant="outline" className="mt-3 min-h-11 h-auto w-full min-w-0 whitespace-normal border-destructive/40 px-2 py-3 text-center text-sm leading-tight text-destructive sm:px-4" disabled={demarrer.isPending} onClick={() => { if (window.confirm(`Annuler le démarrage des travaux chez ${missionTerrain.client_nom} ?\n\nÀ utiliser seulement si vous avez démarré par erreur. Le chantier repasse en « confirmé ».`)) demarrer.mutate({ id: missionTerrain.id, demarre: false }); }}><span className="min-w-0 break-words">Annuler les travaux démarrés par erreur</span></Button>}
+                  {peutAnnulerDemarrage(missionTerrain) && <Button variant="outline" className="mt-3 min-h-11 h-auto w-full min-w-0 whitespace-normal border-destructive/40 px-2 py-3 text-center text-sm leading-tight text-destructive sm:px-4" disabled={demarrer.isPending} onClick={() => { if (window.confirm(`Annuler le démarrage des travaux chez ${missionTerrain.client_nom} ?\n\nÀ utiliser seulement si vous avez démarré par erreur. Le chantier repasse en « confirmé », sans email. Les photos et documents sont conservés.`)) demarrer.mutate({ id: missionTerrain.id, demarre: false }); }}><span className="min-w-0 break-words">Annuler les travaux démarrés par erreur — sans email</span></Button>}
                 </EtapeMission>
                 <EtapeMission titre={missionTerrain.type === "maintenance" ? "Maintenance, photos et contrôle" : "Matériel, photos et métrage"} detail={missionTerrain.retour_complete_at ? "Enregistré" : undefined} etat={missionTerrain.retour_complete_at ? "termine" : missionTerrain.demarre_at ? "active" : "attente"} icone={<Camera />}>
                   {missionTerrain.demarre_at && !missionTerrain.termine_at && <Button variant="outline" className="mt-3 h-12 w-full min-w-0 border-blue-300 text-base font-bold" onClick={() => setRetourRdv(missionTerrain as unknown as RetourTravauxRdv)}><Camera /> Photos</Button>}
@@ -3047,20 +3048,17 @@ function PlanningPage() {
                                   >
                                     <Flag className="h-3.5 w-3.5" /> Terminer le chantier
                                   </button>
-                                  <button
+                                  {peutAnnulerDemarrage(r) && <button
                                     type="button"
                                     onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          "Annuler le démarrage des travaux ? Le chantier repasse en « confirmé ».",
-                                        )
-                                      )
+                                      if (window.confirm("Annuler le démarrage par erreur ? Le chantier repasse en « confirmé », sans email. Les photos et documents sont conservés."))
                                         demarrer.mutate({ id: r.id, demarre: false });
                                     }}
+                                    disabled={demarrer.isPending}
                                     className="text-mono text-[11px] text-muted-foreground hover:text-destructive"
                                   >
-                                    Annuler le démarrage
-                                  </button>
+                                    Annuler le démarrage — sans email
+                                  </button>}
                                 </>
                               )}
                               {r.termine_at && (
