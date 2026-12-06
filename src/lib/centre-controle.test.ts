@@ -95,6 +95,19 @@ describe('catégories et équipes du jour', () => {
       { nom: 'À affecter', total: 1, termines: 0 },
     ]);
   });
+
+  it('fusionne prénom seul et nom complet sous un seul technicien', () => {
+    const res = compterParTechnicien([
+      rdv({ id: '1', date_debut: jour(9), technicien: 'Lassana Thiam', statut: 'termine' }),
+      rdv({ id: '2', date_debut: jour(10), technicien: 'LASSANA' }),
+      rdv({ id: '3', date_debut: jour(11), technicien: 'Altaj Mohamed' }),
+      rdv({ id: '4', date_debut: jour(12), technicien: 'ALTAJ' }),
+    ]);
+    expect(res).toEqual([
+      { nom: 'Altaj Mohamed', total: 2, termines: 0 },
+      { nom: 'Lassana Thiam', total: 2, termines: 1 },
+    ]);
+  });
 });
 
 describe('opérateurs et prochains rendez-vous', () => {

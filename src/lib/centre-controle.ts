@@ -108,15 +108,43 @@ export function compterParCategorie<T extends ChantierControle>(rows: T[]) {
   })).filter((c) => c.total > 0);
 }
 
-/** Charge de chaque intervenant du jour ; « À affecter » regroupe les sans-technicien. */
+function cleNom(nom: string): string {
+  return nom
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Charge de chaque intervenant ; fusionne prénom seul (« LASSANA ») et nom complet (« Lassana Thiam »). */
 export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
+  const completParPrenom = new Map<string, string>();
+  for (const r of rows) {
+    const brut = r.technicien?.trim();
+    if (!brut) continue;
+    const parts = cleNom(brut).split(" ");
+    if (parts.length >= 2 && parts[0]) {
+      const existant = completParPrenom.get(parts[0]);
+      if (!existant || brut.length > existant.length) completParPrenom.set(parts[0], brut);
+    }
+  }
+
   const map = new Map<string, { nom: string; total: number; termines: number }>();
   for (const r of rows) {
-    const nom = r.technicien?.trim() || "À affecter";
-    const entree = map.get(nom) ?? { nom, total: 0, termines: 0 };
+    const brut = r.technicien?.trim();
+    let nom = brut || "À affecter";
+    if (brut) {
+      const parts = cleNom(brut).split(" ");
+      if (parts.length === 1 && parts[0] && completParPrenom.has(parts[0])) {
+        nom = completParPrenom.get(parts[0])!;
+      }
+    }
+    const cle = cleNom(nom);
+    const entree = map.get(cle) ?? { nom, total: 0, termines: 0 };
     entree.total += 1;
     if (estTermineControle(r)) entree.termines += 1;
-    map.set(nom, entree);
+    map.set(cle, entree);
   }
   return [...map.values()].sort(
     (a, b) => b.total - a.total || a.nom.localeCompare(b.nom, "fr"),
