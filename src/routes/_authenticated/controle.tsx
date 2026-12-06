@@ -4,11 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
+  Euro,
   Gauge,
   Loader2,
   MapPin,
   Maximize2,
   Minimize2,
+  Receipt,
   Route as RouteIcon,
   TriangleAlert,
   Users,
@@ -16,7 +18,8 @@ import {
 import { ProShell } from "@/components/ProShell";
 import { Button } from "@/components/ui/button";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
-import { listRendezVous } from "@/lib/planning.functions";
+import { getDashboard, listRendezVous } from "@/lib/planning.functions";
+import { euro } from "@/lib/company";
 import { estAffectePlanning } from "@/lib/pilotage-planning";
 import { creneauTexte } from "@/lib/creneau";
 import {
@@ -61,7 +64,9 @@ const heure = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minu
 
 function ControlePage() {
   const fetchList = useServerFn(listRendezVous);
+  const fetchDashboard = useServerFn(getDashboard);
   const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList() });
+  const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
   const [maintenant, setMaintenant] = useState(() => new Date());
   const [pleinEcran, setPleinEcran] = useState(false);
 
@@ -89,6 +94,8 @@ function ControlePage() {
   const operateurs = useMemo(() => compterParOperateur(rows), [rows]);
   const prochains = useMemo(() => prochainsChantiers(rows, maintenant, 5), [rows, maintenant]);
   const km = useMemo(() => kmDuJour(jour), [jour]);
+  const statsFinances = dash.data?.stats;
+  const facturesEnAttente = dash.data?.aEncaisser ?? [];
 
   const markers: MapMarker[] = useMemo(
     () =>
@@ -303,6 +310,75 @@ function ControlePage() {
               )}
             </Bloc>
           </div>
+
+          <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashboard-navy-line pb-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+                <Euro className="h-4 w-4 text-dashboard-green" />
+                Finances
+              </h2>
+              <Button asChild variant="outline" size="sm" className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line">
+                <Link to="/factures">
+                  <Receipt className="h-4 w-4" />
+                  Factures
+                </Link>
+              </Button>
+            </div>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+              <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
+                  Chiffre d’affaires encaissé
+                </p>
+                <p className="mt-2 text-3xl font-extrabold leading-none text-dashboard-green">
+                  {euro(statsFinances?.caEncaisse ?? 0)}
+                </p>
+                <p className="mt-2 text-xs text-dashboard-on-navy-muted">
+                  {euro(statsFinances?.caMois ?? 0)} encaissé ce mois
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
+                  Factures en attente
+                </p>
+                <p className="mt-2 text-3xl font-extrabold leading-none text-dashboard-orange">
+                  {euro(statsFinances?.caEnAttente ?? 0)}
+                </p>
+                <p className="mt-2 text-xs text-dashboard-on-navy-muted">
+                  {facturesEnAttente.length} facture(s) à encaisser
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
+                  Prochaines factures à encaisser
+                </p>
+                {facturesEnAttente.length ? (
+                  <ul className="mt-2 divide-y divide-dashboard-navy-line">
+                    {facturesEnAttente.slice(0, 4).map((f) => (
+                      <li key={f.id} className="py-2">
+                        <Link
+                          to="/factures/$id"
+                          params={{ id: f.id }}
+                          className="flex items-center justify-between gap-3"
+                        >
+                          <span className="min-w-0 truncate text-sm text-dashboard-on-navy">
+                            {f.client_nom} <span className="text-xs text-dashboard-on-navy-muted">· {f.numero}</span>
+                          </span>
+                          <strong className="shrink-0 text-xs font-semibold text-dashboard-green">
+                            {euro(Number(f.total_ttc ?? 0))}
+                          </strong>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-dashboard-on-navy-muted">Aucune facture en attente.</p>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </ProShell>
