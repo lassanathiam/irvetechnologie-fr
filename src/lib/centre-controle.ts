@@ -18,6 +18,8 @@ export type ChantierControle = {
   termine_at?: string | null;
   demarre_at?: string | null;
   probleme?: boolean | null;
+  probleme_note?: string | null;
+  echec_motif?: string | null;
   archive?: boolean | null;
   statut_facturation?: string | null;
   retour_complete_at?: string | null;
@@ -253,7 +255,13 @@ export function kmDuJour<T extends ChantierControle>(rows: T[]): number {
   return Math.round(rows.reduce((t, r) => t + Number(r.distance_km ?? 0), 0));
 }
 
-export type ConsultationControle = { titre: string; type: 'tous' | 'termines' | 'restants' | 'alertes' | 'categorie' | 'equipe' | 'operateur' | 'chantier'; valeur?: string };
+/** Motif enregistré dans le dossier ; une pause simple peut ne pas avoir de note. */
+export function motifIncidentControle(r: ChantierControle): string | null {
+  if (r.statut !== 'en_pause' && !r.probleme) return null;
+  return r.probleme_note?.trim() || r.echec_motif?.trim() || 'Motif non renseigné — à préciser avec l’équipe.';
+}
+
+export type ConsultationControle = { titre: string; type: 'tous' | 'termines' | 'restants' | 'alertes' | 'pauses' | 'categorie' | 'equipe' | 'operateur' | 'chantier'; valeur?: string };
 /** Les dossiers ouverts par un indicateur restent exactement dans sa période et sa règle de comptage. */
 export function dossiersControle<T extends ChantierControle>(rows: T[], choix: ConsultationControle, nomsActifs: string[] = []) {
   const noms = construireCarteNomsEquipe([...nomsActifs,...rows.map(r=>r.technicien)]);
@@ -261,6 +269,7 @@ export function dossiersControle<T extends ChantierControle>(rows: T[], choix: C
     if(choix.type==='termines') return estTermineControle(r);
     if(choix.type==='restants') return !estTermineControle(r);
     if(choix.type==='alertes') return Boolean(r.probleme);
+    if(choix.type==='pauses') return r.statut==='en_pause';
     if(choix.type==='categorie') return categoriePlanning(r)===choix.valeur;
     if(choix.type==='equipe') return cleNomEquipe(nomEquipeUnifie(r.technicien,noms))===cleNomEquipe(choix.valeur??'');
     if(choix.type==='operateur') return operateurTerrain((r.reseau_client??r.partenaire??'').trim())===choix.valeur;

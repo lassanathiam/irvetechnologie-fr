@@ -303,6 +303,7 @@
 ## Centre de contrôle
 - [x] Écran /controle : indicateurs du jour, carte en bornes, avancement, rangement, équipes, opérateurs, prochains rendez-vous, plein écran.
 - [x] 9 tests d'agrégation + vérification ordinateur/téléphone avec données fictives, sans aucune écriture.
+- [x] Cases compactes Chantiers en pause / Chantiers avec problématique, compteurs par période et motifs au clic ; 19 tests réussis, ordinateur/téléphone vérifiés avec accès d’essai et données fictives uniquement dans le navigateur, aucun vrai chantier modifié.
 
 ## Carte et position — 6 décembre 2026
 - [x] Remettre un fond de carte routière lisible dans toutes les cartes existantes.

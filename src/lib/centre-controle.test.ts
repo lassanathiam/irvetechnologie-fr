@@ -203,13 +203,34 @@ describe('enrichissements centre de contrôle', () => {
   });
 });
 
-import { dossiersControle } from './centre-controle';
+import { dossiersControle, motifIncidentControle } from './centre-controle';
 it('les raccourcis du Centre ouvrent exactement les dossiers comptés, sans sortir de la sélection', () => {
   const rows=[{id:'1',date_debut:'2026-12-07T09:00:00Z',statut:'confirme',technicien:'LASSANA',reseau_client:'50FIVE'}, {id:'2',date_debut:'2026-12-08T09:00:00Z',statut:'termine',technicien:'Lassana Thiam',reseau_client:'50five'}, {id:'3',date_debut:'2026-12-09T09:00:00Z',statut:'en_pause',technicien:'Rayen',reseau_client:'DKV',probleme:true}];
   expect(dossiersControle(rows,{titre:'Terminé',type:'termines'}).map(r=>r.id)).toEqual(['2']);
   expect(dossiersControle(rows,{titre:'Restant',type:'restants'}).map(r=>r.id)).toEqual(['1','3']);
   expect(dossiersControle(rows,{titre:'Alertes',type:'alertes'}).map(r=>r.id)).toEqual(['3']);
+  expect(dossiersControle(rows,{titre:'Pauses',type:'pauses'}).map(r=>r.id)).toEqual(['3']);
   expect(dossiersControle(rows,{titre:'Équipe',type:'equipe',valeur:'Lassana Thiam'}).map(r=>r.id)).toEqual(['1','2']);
   expect(dossiersControle(rows,{titre:'Opérateur',type:'operateur',valeur:'50FIVE'}).map(r=>r.id)).toEqual(['1','2']);
   expect(dossiersControle(rows,{titre:'Problèmes',type:'categorie',valeur:'problemes'}).map(r=>r.id)).toEqual(['3']);
+});
+
+it('sépare les pauses des problématiques tout en conservant les dossiers ayant les deux', () => {
+  const rows = [
+    rdv({id:'pause', date_debut:jour(9), statut:'en_pause'}),
+    rdv({id:'probleme', date_debut:jour(10), probleme:true}),
+    rdv({id:'deux', date_debut:jour(11), statut:'en_pause', probleme:true}),
+    rdv({id:'normal', date_debut:jour(12)}),
+  ];
+  expect(dossiersControle(rows,{titre:'Pauses',type:'pauses'}).map(r=>r.id)).toEqual(['pause','deux']);
+  expect(dossiersControle(rows,{titre:'Problématiques',type:'alertes'}).map(r=>r.id)).toEqual(['probleme','deux']);
+  const selection = filtrerPeriodeControle(rows,'dates',new Date(),{debut:'2026-12-07',fin:'2026-12-08'});
+  expect(dossiersControle(selection,{titre:'Pauses',type:'pauses'})).toEqual([]);
+});
+
+it('montre le motif enregistré ou indique son absence sans inventer de raison', () => {
+  expect(motifIncidentControle(rdv({id:'p',date_debut:jour(9),statut:'en_pause',probleme_note:' Attente de matériel '}))).toBe('Attente de matériel');
+  expect(motifIncidentControle(rdv({id:'e',date_debut:jour(9),probleme:true,probleme_note:' ',echec_motif:'Client absent'}))).toBe('Client absent');
+  expect(motifIncidentControle(rdv({id:'vide',date_debut:jour(9),statut:'en_pause'}))).toBe('Motif non renseigné — à préciser avec l’équipe.');
+  expect(motifIncidentControle(rdv({id:'normal',date_debut:jour(9),probleme_note:'Ancienne note'}))).toBeNull();
 });

@@ -39,6 +39,7 @@ import {
   nomEquipeUnifie,
   construireCarteNomsEquipe,
   dossiersControle,
+  motifIncidentControle,
   type ConsultationControle,
   type ChantierControle,
   type PeriodeControle,
@@ -202,16 +203,23 @@ function ControlePage() {
             </div>
           </header>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             <Carte label={`Rendez-vous (${periodeInfo.label.toLowerCase()})`} valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" onClick={()=>setConsultation({titre:'Rendez-vous',type:'tous'})} />
             <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % ${periodeInfo.libelle}`} accent="green" onClick={()=>setConsultation({titre:'Chantiers terminés',type:'termines'})} />
             <Carte label="Restants" valeur={String(avancement.restants)} detail={`à réaliser ${periodeInfo.libelle}`} accent="orange" onClick={()=>setConsultation({titre:'Chantiers restants',type:'restants'})} />
             <Carte
-              label="En alerte"
-              valeur={String(selection.filter((r) => r.probleme).length)}
-              detail="problèmes signalés"
+              label="Chantiers en pause"
+              valeur={String(dossiersControle(selection, {titre:'Pauses',type:'pauses'}).length)}
+              detail="voir les motifs de pause"
+              accent="orange"
+              onClick={()=>setConsultation({titre:'Chantiers en pause',type:'pauses'})}
+            />
+            <Carte
+              label="Chantiers avec problématique"
+              valeur={String(dossiersControle(selection, {titre:'Problématiques',type:'alertes'}).length)}
+              detail="voir les problèmes signalés"
               accent="alert"
-              onClick={()=>setConsultation({titre:'Chantiers en alerte',type:'alertes'})}
+              onClick={()=>setConsultation({titre:'Chantiers avec problématique',type:'alertes'})}
             />
           </div>
 
@@ -478,7 +486,34 @@ function ControlePage() {
             </div>
           </section>
         </div>
-        <Dialog open={Boolean(consultation)} onOpenChange={ouvert=>{if(!ouvert)setConsultation(null);}}><DialogContent className="pro-shell max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{consultation?.titre}</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">{periodeInfo.label} · Consultation uniquement</p>{consultation&&(()=>{const dossiers=dossiersControle(selection,consultation,(basesTech.data??[]).map(t=>t.nom));return <><p className="font-semibold">{dossiers.length} chantier(s)</p>{!dossiers.length?<p>Aucun chantier dans cette sélection.</p>:<ul className="space-y-2">{dossiers.map(r=><li key={r.id}><Link to="/planning" search={{rdv:r.id}} className="block rounded-lg border border-border p-3 hover:border-primary"><strong className="block">{r.client_nom??'Chantier'}</strong><span className="block text-sm text-muted-foreground">{creneauTexte(r.date_debut,null,true)} · {r.cp_ville??'Adresse à préciser'}</span><span className="block text-xs text-primary">{nomEquipeUnifie(r.technicien,nomsEquipe)} · Ouvrir le dossier</span></Link></li>)}</ul>}</>;})()}</DialogContent></Dialog>
+        <Dialog open={Boolean(consultation)} onOpenChange={ouvert=>{if(!ouvert)setConsultation(null);}}>
+          <DialogContent className="pro-shell max-h-[85vh] overflow-y-auto">
+            <DialogHeader><DialogTitle>{consultation?.titre}</DialogTitle></DialogHeader>
+            <p className="text-sm text-muted-foreground">{periodeInfo.label} · Consultation uniquement</p>
+            {consultation && (() => {
+              const dossiers = dossiersControle(selection, consultation, (basesTech.data ?? []).map(t => t.nom));
+              return <>
+                <p className="font-semibold">{dossiers.length} chantier(s)</p>
+                {!dossiers.length ? <p>Aucun chantier dans cette sélection.</p> : <ul className="space-y-2">
+                  {dossiers.map(r => {
+                    const motif = motifIncidentControle(r);
+                    return <li key={r.id}>
+                      <Link to="/planning" search={{rdv:r.id}} className="block rounded-lg border border-border p-3 hover:border-primary">
+                        <strong className="block">{r.client_nom ?? 'Chantier'}</strong>
+                        <span className="block text-sm text-muted-foreground">{creneauTexte(r.date_debut,null,true)} · {r.cp_ville ?? 'Adresse à préciser'}</span>
+                        {motif && <span className={`my-2 block rounded-md border p-2 text-sm ${r.probleme ? 'border-dashboard-alert/40 text-dashboard-alert' : 'border-dashboard-orange/40 text-dashboard-orange'}`}>
+                          <span className="block font-semibold">{[r.statut === 'en_pause' ? 'En pause' : null, r.probleme ? 'Problématique' : null].filter(Boolean).join(' · ')}</span>
+                          <span className="block whitespace-pre-wrap break-words">{motif}</span>
+                        </span>}
+                        <span className="block text-xs text-primary">{nomEquipeUnifie(r.technicien,nomsEquipe)} · Ouvrir le dossier</span>
+                      </Link>
+                    </li>;
+                  })}
+                </ul>}
+              </>;
+            })()}
+          </DialogContent>
+        </Dialog>
         {carteGrande ? (
           <div
             role="dialog"
@@ -539,9 +574,9 @@ function Carte({
     alert: "text-dashboard-alert",
   }[accent];
   return (
-    <button type="button" aria-label={`Consulter ${label}`} onClick={onClick} className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4 text-left hover:border-dashboard-green focus-visible:outline-2 focus-visible:outline-dashboard-green">
-      <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">{label}</p>
-      <p className={`mt-2 text-4xl font-extrabold leading-none ${teinte}`}>{valeur}</p>
+    <button type="button" aria-label={`Consulter ${label}`} onClick={onClick} className="min-w-0 rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-3 text-left hover:border-dashboard-green focus-visible:outline-2 focus-visible:outline-dashboard-green">
+      <p className="min-h-8 text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">{label}</p>
+      <p className={`mt-1 text-3xl font-extrabold leading-none ${teinte}`}>{valeur}</p>
       <p className="mt-2 text-xs text-dashboard-on-navy-muted">{detail}</p>
     </button>
   );
