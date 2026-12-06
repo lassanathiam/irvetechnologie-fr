@@ -294,3 +294,8 @@
 ## Bornes dans Accès techniciens — 6 décembre 2026
 - [x] Partager les icônes de borne avec Planning, sans modifier les couleurs par technicien ni les affectations.
 - [x] Vérifier jaune/bleu/gris, sélection, carte agrandie et téléphone avec données fictives dans le navigateur uniquement.
+
+## Carte en haut — Accès techniciens
+- [x] Grande carte pleine largeur avant les rendez-vous ; affectations à côté des dossiers et ouverture en grand conservées.
+- [x] Dates réellement affichées et masquables ; étiquettes séparées, couleurs conservées au masquage.
+- [x] Vérification ordinateur/téléphone et sélection avec données fictives navigateur, sans changement des vrais dossiers.

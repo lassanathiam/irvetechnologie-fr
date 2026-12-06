@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useServerFn } from '@tanstack/react-start';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Check, Copy, Link2, MapPin, Maximize2, RotateCcw, Search, ShieldOff, UserPlus, Users, X } from 'lucide-react';
@@ -30,6 +31,7 @@ const dateLisible = (date: string) => {
 };
 
 function TechniciensPage() {
+  const isMobile = useIsMobile();
   const lire = useServerFn(gestionTechniciens), inviter = useServerFn(inviterTechnicien), affecter = useServerFn(affecterMission), revoquer = useServerFn(revoquerTechnicien), qc = useQueryClient();
   const q = useQuery({ queryKey: ['gestion-techniciens'], queryFn: () => lire() });
   const [nom, setNom] = useState(''), [tel, setTel] = useState(''), [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ function TechniciensPage() {
       toast.success('Affectations enregistrées.');
     });
   }
-  const carte = <InterventionsMap markers={markers} height={carteGrande ? 650 : 460} couleursTechniciens affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
+  const carte = <InterventionsMap markers={markers} height={carteGrande ? (isMobile ? 520 : 760) : (isMobile ? 420 : 620)} couleursTechniciens affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
 
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
@@ -90,7 +92,9 @@ function TechniciensPage() {
       <div className="flex flex-wrap gap-2"><Button variant={zone === '' ? 'secondary' : 'outline'} size="sm" onClick={() => setZone('')}>Toutes les zones · {base.length}</Button>{zones.map(z => <Button key={z} size="sm" variant={zone === z ? 'secondary' : 'outline'} aria-pressed={zone === z} onClick={() => setZone(z)}><MapPin className="size-3.5" />{z === 'sans-zone' ? 'Zone à préciser' : `Département ${z}`} · {base.filter(r => zoneChantier(r.cp_ville) === z).length}</Button>)}{(jour || techFiltre || recherche || zone) && <Button size="sm" variant="ghost" onClick={() => { setJour(''); setTechFiltre(''); setRecherche(''); setZone(''); }}><X />Effacer les filtres</Button>}</div>
     </section>
 
-    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <section aria-label="Carte des chantiers et affectations" className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">Carte des chantiers</h2><Button variant="outline" size="sm" onClick={() => setCarteGrande(true)}><Maximize2 />Carte en grand</Button></div>{!carteGrande && carte}<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{actifs.map(t => <span key={t.id}><span aria-hidden="true" style={{ color: couleurTechnicien(t.nom) }}>● </span>{t.nom}</span>)}<span>● Gris : À affecter</span><span>Bord rouge : problème</span><span>Bord orange : en pause</span></div>{rdvs.length > markers.length && <p className="text-xs text-muted-foreground">{rdvs.length - markers.length} adresse(s) sans position sur la carte</p>}</section>
+
+    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <section className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{rdvs.length} rendez-vous</h2><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || !rdvs.length} onClick={() => selectionner(rdvs.map(r => r.id))}><Check />Sélectionner la zone</Button>{selected.length > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected([])}>Tout désélectionner</Button>}</div></div>
         {q.isPending && <p className="text-muted-foreground">Chargement des chantiers…</p>}
@@ -104,7 +108,7 @@ function TechniciensPage() {
         </section>; })}
       </section>
       <aside className="min-w-0 space-y-5 xl:sticky xl:top-5">
-        <section className="space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">Carte des chantiers</h2><Button variant="outline" size="sm" onClick={() => setCarteGrande(true)}><Maximize2 />Carte en grand</Button></div>{!carteGrande && carte}<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{actifs.map(t => <span key={t.id}><span aria-hidden="true" style={{ color: couleurTechnicien(t.nom) }}>● </span>{t.nom}</span>)}<span>● Gris : À affecter</span><span>△ Bord rouge : problème</span><span>▰ Bord orange : en pause</span></div>{rdvs.length > markers.length && <p className="text-xs text-muted-foreground">{rdvs.length - markers.length} adresse(s) sans position sur la carte</p>}</section>
+
         <section className="space-y-3 border-y border-border py-4"><h2 className="text-lg font-bold text-primary">{selected.length} chantier(s) sélectionné(s)</h2><label className="block text-sm font-semibold">Affecter à<select aria-label="Technicien à affecter" value={affectation} onChange={e => setAffectation(e.target.value)} className="mt-1 block w-full min-w-0 rounded-md border border-border bg-background p-3"><option value="">Retirer l’affectation terrain</option>{actifs.map(t => <option value={t.id} key={t.id}>{t.nom}</option>)}</select></label><label className="block text-sm font-semibold">Tournée<select aria-label="Tournée d’affectation" value={tour} onChange={e => setTour(e.target.value)} className="mt-1 block w-full min-w-0 rounded-md border border-border bg-background p-3"><option value="nouvelle">Nouvelle tournée commune</option><option value="conserver">Conserver les tournées existantes</option>{tours.map((t, i) => { const r = tous.find(r => r.tournee_id === t); return <option key={t} value={t}>Tournée {i + 1} · {r ? dateLisible(r.date_debut) : ''} · {r?.client_nom}</option>; })}</select></label><Button className="w-full whitespace-normal" disabled={busy || !selected.length} onClick={() => void enregistrer()}><Check />{busy ? 'Enregistrement…' : `Affecter ${selected.length} rendez-vous`}</Button><TelechargerDossierRetour className="w-full whitespace-normal" disabled={busy || !selected.length} chantiers={tous.filter(r => selected.includes(r.id)).map(r => ({ id: r.id, client_nom: r.client_nom, adresse: r.adresse, cp_ville: r.cp_ville, date_debut: r.date_debut, statut: r.statut, partenaire: r.partenaire, reseau_client: r.reseau_client, technicien: techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? r.technicien }))} label={`Télécharger ${selected.length} dossier${selected.length > 1 ? 's' : ''}`} /></section>
       </aside>
     </div>

@@ -428,7 +428,7 @@ export function InterventionsMap({
           })
           .addTo(layer.current);
       }
-      const rdv = afficherRdv && !selectionMode ? rdvCourt(m.date) : null;
+      const rdv = afficherRdv && (!selectionMode || couleursTechniciens) ? rdvCourt(m.date) : null;
       if (rdv) {
         leaflet
           .marker([m.lat, m.lng], {
@@ -450,7 +450,7 @@ export function InterventionsMap({
           icon: leaflet.divIcon({
             className: "",
             iconSize: [0, 0],
-            iconAnchor: [0, -22],
+            iconAnchor: [0, rdv ? -42 : -22],
             html: `<span class="rdv-map-heure">${escapeHtml(m.technicien ? `Affecté : ${m.technicien}` : 'À affecter')}</span>`,
           }),
         }).addTo(layer.current);
