@@ -162,9 +162,13 @@ export function nomEquipeUnifie(
 }
 
 /** Charge de chaque intervenant ; fusionne prénom seul (« LASSANA ») et nom complet (« Lassana Thiam »). */
-export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
-  const completParPrenom = construireCarteNomsEquipe(rows.map((r) => r.technicien));
+export function compterParTechnicien<T extends ChantierControle>(rows: T[], nomsActifs: string[] = []) {
+  const completParPrenom = construireCarteNomsEquipe([...nomsActifs, ...rows.map((r) => r.technicien)]);
   const map = new Map<string, { nom: string; total: number; termines: number; jours: Set<string> }>();
+  for (const brut of nomsActifs) {
+    const nom = nomEquipeUnifie(brut, completParPrenom);
+    map.set(cleNomEquipe(nom), { nom, total: 0, termines: 0, jours: new Set<string>() });
+  }
   for (const r of rows) {
     const nom = nomEquipeUnifie(r.technicien, completParPrenom, "À affecter");
     const cle = cleNomEquipe(nom);

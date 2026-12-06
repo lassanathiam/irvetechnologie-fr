@@ -84,6 +84,7 @@ export function EspaceSousTraitant({
       label: m.client_nom,
       sub: [m.adresse, m.cp_ville].filter(Boolean).join(", "),
       statut: m.statut,
+      probleme: m.probleme,
       date: m.date_debut,
       trajet: m.trajet ? `${m.trajet.distance_km} km · ${dureeFr(m.trajet.duree_trajet_min)}` : null,
       couleur: STATUT_COLORS[m.statut] ?? null,

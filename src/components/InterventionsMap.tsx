@@ -279,8 +279,10 @@ export function InterventionsMap({
     probleme?: boolean | null,
     enPause?: boolean,
     technicien?: string | null,
+    enCours?: boolean,
   ) {
     const coche = rang != null;
+    if (probleme && !couleursTechniciens) color = COULEUR_PROBLEME;
     const size = coche ? 48 : active ? 44 : 34;
     const anneau = coche
       ? `box-shadow:0 0 0 6px #2563eb;`
@@ -288,7 +290,7 @@ export function InterventionsMap({
     const texte = coche ? rang : (n ?? "");
     const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}" data-selectionne="${coche}"`;
     // Triangle rouge = chantier signalé problématique / non conforme.
-    if ((!coche || couleursTechniciens || presentationBornes) && probleme) {
+    if (probleme) {
       return L.current.divIcon({
         className: "",
         iconSize: [size, size],
@@ -296,15 +298,17 @@ export function InterventionsMap({
         html: `<span ${attributs} data-forme="triangle" style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 6 : 3}px ${color}66);${coche ? 'outline:3px solid #2563eb;outline-offset:3px;' : ''}"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="display:block"><polygon points="17,2.5 32,31.5 2,31.5" fill="${color}" stroke="${couleursTechniciens || presentationBornes ? COULEUR_PROBLEME : "#fff"}" stroke-width="2.5" stroke-linejoin="round"/></svg><span style="position:absolute;top:calc(50% + 5px);left:50%;transform:translateX(-50%);color:#fff;font:800 ${active ? 13 : 11}px/1 system-ui">${texte ?? ""}</span></span>`,
       });
     }
-    // Rectangle à moitié rempli = chantier mis en pause.
-    if ((!coche || couleursTechniciens || presentationBornes) && enPause) {
+    // Même ancien rectangle à moitié rempli en cours/en pause ; jaune en pilotage,
+    // couleur d’affectation conservée dans les accès techniciens.
+    if (enPause || enCours) {
       const largeur = size;
       const hauteur = Math.round(size * 0.78);
+      const remplissage = couleursTechniciens ? color : "#facc15";
       return L.current.divIcon({
         className: "",
         iconSize: [largeur, hauteur],
         iconAnchor: [largeur / 2, hauteur / 2],
-        html: `<span ${attributs} data-forme="pause" style="display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${color} 0 50%,#fff 50% 100%);border:3px solid ${couleursTechniciens || presentationBornes ? "#f59e0b" : "#fff"};${anneau}color:#fff;text-shadow:0 1px 2px rgba(15,23,42,.55);font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}</span>`,
+        html: `<span ${attributs} data-forme="${enPause ? 'pause' : 'en_cours'}" data-remplissage="${remplissage}" style="position:relative;display:grid;place-items:center;width:${largeur}px;height:${hauteur}px;border-radius:7px;background:linear-gradient(to top,${remplissage} 0 50%,#fff 50% 100%);border:3px solid ${enPause ? '#f59e0b' : remplissage};${anneau}color:#0f172a;font:800 ${active ? 15 : 12}px/1 system-ui">${texte ?? ""}${enPause ? '<span style="position:absolute;top:-10px;right:-9px;background:#f59e0b;color:#0f172a;border-radius:3px;padding:0 2px;font:800 11px/1.3 system-ui">Ⅱ</span>' : ''}</span>`,
       });
     }
     // Cercle habituel pour le planning et les autres statuts.
@@ -392,7 +396,7 @@ export function InterventionsMap({
       const rang = idx >= 0 ? idx + 1 : null;
       const mk = leaflet
         .marker([m.lat, m.lng], {
-          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause", m.technicien),
+          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause", m.technicien, m.statut === "en_cours"),
         })
         .addTo(layer.current);
       if (m.triphase) {

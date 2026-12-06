@@ -110,6 +110,15 @@ describe('catégories et équipes du jour', () => {
       { nom: 'Lassana Thiam', total: 2, termines: 1, cadence: 1 },
     ]);
   });
+  it('conserve Rayen dans l’équipe même sans rendez-vous sur la période choisie', () => {
+    const res = compterParTechnicien([rdv({ id: '1', date_debut: jour(9), technicien: 'LASSANA' })], ['Lassana Thiam', 'Rayen']);
+    expect(res).toEqual([
+      { nom: 'Lassana Thiam', total: 1, termines: 0, cadence: 0 },
+      { nom: 'Rayen', total: 0, termines: 0, cadence: 0 },
+    ]);
+    const semaine = filtrerPeriodeControle([rdv({ id: 'rayen', date_debut: lendemain(8), technicien: 'Rayen' })], 'semaine', new Date(2026, 11, 6));
+    expect(compterParTechnicien(semaine, ['Rayen'])).toEqual([{ nom: 'Rayen', total: 1, termines: 0, cadence: 0 }]);
+  });
 });
 
 describe('opérateurs et prochains rendez-vous', () => {

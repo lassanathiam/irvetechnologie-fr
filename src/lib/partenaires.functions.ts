@@ -424,7 +424,7 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
       const { data: rows } = await supabaseAdmin
         .from("rendezvous")
         .select(
-          "id, titre, designation, type, client_nom, client_telephone, adresse, cp_ville, lat, lng, date_debut, date_a_confirmer, statut, montant_sous_traitant_ht, notes, metrage_m, metrage_reel_m, puissance_borne, phase_installation, type_pose, nature_dossier, materiel_fourni, demarre_at, termine_at, retour_observations",
+          "id, titre, designation, type, client_nom, client_telephone, adresse, cp_ville, lat, lng, date_debut, date_a_confirmer, statut, probleme, montant_sous_traitant_ht, notes, metrage_m, metrage_reel_m, puissance_borne, phase_installation, type_pose, nature_dossier, materiel_fourni, demarre_at, termine_at, retour_observations",
         )
         .eq("sous_traitant_id", partenaire.id)
         .eq("archive", false)

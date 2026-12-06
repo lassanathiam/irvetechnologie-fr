@@ -310,3 +310,9 @@
 - [x] Restaurer les anciens repères simples (ronds, triangles, pauses), avec les couleurs actuelles.
 - [x] Vérifier carte, partage, arrêt et repères sur ordinateur/téléphone avec des missions fictives.
 - Contrôles réussis : carte routière chargée sur ordinateur/téléphone, partage confirmé et arrêté, refus GPS expliqué, formes et couleurs vérifiées sur compte/données fictifs ; 18 tests réussis. Partage réel entre téléphones à confirmer après publication.
+
+## Rayen et avancement des cartes
+- [x] Relier le Centre de contrôle aux départs enregistrés des techniciens et conserver leur visibilité avec les compteurs de période.
+- [x] Afficher les problèmes en triangles et les chantiers en cours/pauses à moitié remplis en jaune, couleurs techniciens conservées.
+- [x] Vérifier Rayen, compteurs et repères sur ordinateur/téléphone sans changer les rendez-vous.
+- Centre et Accès techniciens vérifiés sur compte/données d’essai ; données du rendez-vous Rayen confirmées en lecture seule. Planning, Mission terrain et sous-traitants relus : mêmes repères partagés ; signalement manquant ajouté à la carte sous-traitant. Aucun statut, rendez-vous, paiement ni droit modifié. 30 tests réussis.

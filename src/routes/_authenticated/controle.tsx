@@ -21,6 +21,7 @@ import { ProShell } from "@/components/ProShell";
 import { Button } from "@/components/ui/button";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { getDashboard, listRendezVous } from "@/lib/planning.functions";
+import { basesTechniciens } from "@/lib/mission-terrain.functions";
 import { euro } from "@/lib/company";
 import { estAffectePlanning } from "@/lib/pilotage-planning";
 import { creneauTexte } from "@/lib/creneau";
@@ -80,7 +81,9 @@ const PERIODES: { id: PeriodeControle; label: string; libelle: string }[] = [
 function ControlePage() {
   const fetchList = useServerFn(listRendezVous);
   const fetchDashboard = useServerFn(getDashboard);
-  const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList() });
+  const fetchTechniciens = useServerFn(basesTechniciens);
+  const basesTech = useQuery({ queryKey: ["bases-techniciens"], queryFn: () => fetchTechniciens(), refetchInterval: 30_000 });
+  const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList(), refetchInterval: 30_000 });
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
   const [maintenant, setMaintenant] = useState(() => new Date());
   const [carteGrande, setCarteGrande] = useState(false);
@@ -104,7 +107,7 @@ function ControlePage() {
   );
   const avancement = useMemo(() => avancementJour(selection), [selection]);
   const categories = useMemo(() => compterParCategorie(selection), [selection]);
-  const equipes = useMemo(() => compterParTechnicien(selection), [selection]);
+  const equipes = useMemo(() => compterParTechnicien(selection, (basesTech.data ?? []).map(t => t.nom)), [selection, basesTech.data]);
   const operateurs = useMemo(() => compterParOperateur(selection), [selection]);
   const prochains = useMemo(() => prochainsParJour(rows, maintenant, 7), [rows, maintenant]);
   const nomsEquipe = useMemo(() => construireCarteNomsEquipe(rows.map((r) => r.technicien)), [rows]);
@@ -244,6 +247,7 @@ function ControlePage() {
                   <InterventionsMap
                     markers={markers}
                     height={520}
+                    techniciens={basesTech.data}
                     presentationBornes
                     scrollWheelZoom
                   />
@@ -309,6 +313,7 @@ function ControlePage() {
                       <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{e.nom}</span>
                       <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
                         {e.termines}/{e.total} terminé(s)
+                        {!e.total ? <span className="block">Aucun RDV sur cette période</span> : null}
                         {e.cadence ? <> · <strong className="text-dashboard-green">{e.cadence.toLocaleString("fr-FR")}/jour</strong></> : null}
                       </span>
                     </li>
@@ -493,6 +498,7 @@ function ControlePage() {
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-dashboard-navy-line">
               <InterventionsMap
                 markers={markers}
+                techniciens={basesTech.data}
                 height={760}
                 presentationBornes
                 scrollWheelZoom
