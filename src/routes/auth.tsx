@@ -29,7 +29,7 @@ function AuthPage() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/espace" });
+      if (data.session) navigate({ to: "/controle" });
     });
   }, [navigate]);
 
@@ -42,7 +42,7 @@ function AuthPage() {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        navigate({ to: "/espace" });
+        navigate({ to: "/controle" });
       } else {
         const { error } = await supabase.auth.signUp({
           email,

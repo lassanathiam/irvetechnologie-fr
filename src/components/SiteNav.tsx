@@ -65,7 +65,7 @@ export function SiteNav() {
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
-              to="/espace"
+              to="/controle"
               aria-label="Espace pro"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-slate-300 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 sm:px-3"
             >

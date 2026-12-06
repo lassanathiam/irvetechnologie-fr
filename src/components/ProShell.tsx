@@ -53,39 +53,44 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
   {
     label: "Pilotage",
     links: [
-      { to: "/espace", label: "Tableau de bord", icon: LayoutDashboard },
       { to: "/controle", label: "Centre de contrôle", icon: MonitorPlay },
       { to: "/notifications", label: "Notifications", icon: Bell },
     ],
   },
   {
-    label: "Chantiers",
+    label: "Planning & Terrain",
     links: [
       { to: "/planning", label: "Planning", icon: CalendarClock },
+      { to: "/techniciens", label: "Accès techniciens", icon: Users },
       { to: "/suivi", label: "Suivi administratif", icon: ListChecks },
-      { to: "/attachements", label: "Attachements", icon: ClipboardList },
-      { to: "/factures", label: "Factures", icon: Receipt },
+      { to: "/stock", label: "Stock matériel", icon: Package },
+      { to: "/realisations", label: "Photos", icon: Images },
     ],
   },
   {
-    label: "Commercial",
+    label: "Clients & Partenaires",
     links: [
       { to: "/demandes", label: "Demandes", icon: Inbox },
       { to: "/prospects", label: "Prospects", icon: Target },
+      { to: "/partenaires", label: "Partenaires", icon: Handshake },
       { to: "/devis", label: "Devis", icon: FileText },
     ],
   },
   {
-    label: "Outils & Réglages",
+    label: "Finances",
     links: [
-      { to: "/techniciens", label: "Accès techniciens", icon: Users },
-      { to: "/partenaires", label: "Partenaires", icon: Handshake },
-      { to: "/stock", label: "Stock matériel", icon: Package },
+      { to: "/attachements", label: "Attachements", icon: ClipboardList },
+      { to: "/factures", label: "Factures", icon: Receipt },
+      { to: "/catalogue-commercial", label: "Catalogue et tarifs", icon: Calculator },
+    ],
+  },
+  {
+    label: "Administration",
+    links: [
+      { to: "/espace", label: "Ancien tableau de bord", icon: LayoutDashboard },
       { to: "/signatures", label: "Signatures", icon: PenLine },
       { to: "/rapports", label: "Rapports", icon: ClipboardCheck },
       { to: "/documents", label: "Documents", icon: FolderLock },
-      { to: "/realisations", label: "Photos", icon: Images },
-      { to: "/catalogue-commercial", label: "Catalogue et tarifs", icon: Calculator },
       { to: "/bornes-catalogue", label: "Bornes du site", icon: Zap },
       { to: "/tarifs-site", label: "Tarifs du site", icon: Settings },
       { to: "/calculateur-irve", label: "Calculateur IRVE", icon: Calculator, externe: true },
