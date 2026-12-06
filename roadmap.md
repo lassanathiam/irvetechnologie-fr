@@ -286,3 +286,7 @@
 - [x] Carte Planning grise par affectation ; clôturés retirés de la carte sans suppression.
 - [x] Filtres, catégories, ouverture de dossier et téléphone vérifiés connecté ; 10 tests réussis, aucune donnée réelle modifiée.
 - [ ] Ajouter ERANOSSIAN Stéphane, Freshmile, 13h00, 18 Rue du Niagara 44470 Carquefou, 06 85 30 54 01, mise en service : coordonnées et référence 10S00560 confirmées ; attend uniquement le jour du rendez-vous, toujours non indiqué.
+
+## Repères Planning — 6 décembre 2026
+- [x] Remettre les chantiers affectés en vert et remplacer les ronds par des bornes ; alertes rouge/orange conservées, Accès techniciens inchangé.
+- [x] Vérifier filtres, carte agrandie et téléphone avec des données fictives uniquement dans le navigateur ; aucun vrai dossier modifié.

@@ -1068,7 +1068,7 @@ function PlanningPage() {
           statut: r.statut,
           probleme: (r as { probleme?: boolean | null }).probleme ?? false,
           triphase: estChantierTriphase(r as { phase_installation?: string | null }),
-          couleur: estAffectePlanning(r) ? "#64748b" : "#f59e0b",
+          couleur: estAffectePlanning(r) ? "#16a34a" : "#f59e0b",
           date: `${dayKey(r.date_debut)} · ${creneauTexte(r.date_debut, r.creneau_fin, true)}`,
           technicien: r.technicien ?? (r.mission_technicien_id ? "Technicien affecté" : null),
           trajet:
@@ -2413,10 +2413,10 @@ function PlanningPage() {
               </Button>
             </div>
             <div className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-semibold text-muted-foreground sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
-              <Legende color="#64748b" label="Affecté" />
+              <Legende color="#16a34a" label="Affecté" />
               <Legende color="#f59e0b" label="À affecter" />
-              <span>△ Bord rouge : problème</span>
-              <span>▰ Bord orange : en pause</span>
+              <span>Bord rouge : problème</span>
+              <span>Bord orange : en pause</span>
             </div>
           </div>
           <div className="w-full min-w-0 max-w-full p-2.5 sm:p-4">
@@ -2427,7 +2427,7 @@ function PlanningPage() {
               </p>
             )}
             <InterventionsMap
-              presentationGrise
+              presentationBornes
               markers={points}
               activeId={active}
               onSelect={choisirDepuisCarte}
@@ -4367,7 +4367,7 @@ function PlanningPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border">
             <InterventionsMap
-              presentationGrise
+              presentationBornes
               markers={points}
               activeId={active}
               onSelect={(id) => {
