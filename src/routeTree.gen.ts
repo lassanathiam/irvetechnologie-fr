@@ -26,6 +26,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ZonesInterventionRouteImport } from './routes/zones-intervention'
 import { Route as AuthenticatedBornesCatalogueRouteImport } from './routes/_authenticated/bornes-catalogue'
 import { Route as AuthenticatedCatalogueCommercialRouteImport } from './routes/_authenticated/catalogue-commercial'
+import { Route as AuthenticatedControleRouteImport } from './routes/_authenticated/controle'
 import { Route as AuthenticatedDoublonsRouteImport } from './routes/_authenticated/doublons'
 import { Route as AuthenticatedProspectsRouteImport } from './routes/_authenticated/prospects'
 import { Route as AuthenticatedSuiviRouteImport } from './routes/_authenticated/suivi'
@@ -172,6 +173,11 @@ const AuthenticatedCatalogueCommercialRoute =
     path: '/catalogue-commercial',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedControleRoute = AuthenticatedControleRouteImport.update({
+  id: '/controle',
+  path: '/controle',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDoublonsRoute = AuthenticatedDoublonsRouteImport.update({
   id: '/doublons',
   path: '/doublons',
@@ -505,6 +511,7 @@ export interface FileRoutesByFullPath {
   '/zones-intervention': typeof ZonesInterventionRoute
   '/bornes-catalogue': typeof AuthenticatedBornesCatalogueRoute
   '/catalogue-commercial': typeof AuthenticatedCatalogueCommercialRoute
+  '/controle': typeof AuthenticatedControleRoute
   '/doublons': typeof AuthenticatedDoublonsRoute
   '/prospects': typeof AuthenticatedProspectsRoute
   '/suivi': typeof AuthenticatedSuiviRoute
@@ -580,6 +587,7 @@ export interface FileRoutesByTo {
   '/zones-intervention': typeof ZonesInterventionRoute
   '/bornes-catalogue': typeof AuthenticatedBornesCatalogueRoute
   '/catalogue-commercial': typeof AuthenticatedCatalogueCommercialRoute
+  '/controle': typeof AuthenticatedControleRoute
   '/doublons': typeof AuthenticatedDoublonsRoute
   '/prospects': typeof AuthenticatedProspectsRoute
   '/suivi': typeof AuthenticatedSuiviRoute
@@ -657,6 +665,7 @@ export interface FileRoutesById {
   '/zones-intervention': typeof ZonesInterventionRoute
   '/_authenticated/bornes-catalogue': typeof AuthenticatedBornesCatalogueRoute
   '/_authenticated/catalogue-commercial': typeof AuthenticatedCatalogueCommercialRoute
+  '/_authenticated/controle': typeof AuthenticatedControleRoute
   '/_authenticated/doublons': typeof AuthenticatedDoublonsRoute
   '/_authenticated/prospects': typeof AuthenticatedProspectsRoute
   '/_authenticated/suivi': typeof AuthenticatedSuiviRoute
@@ -734,6 +743,7 @@ export interface FileRouteTypes {
     | '/zones-intervention'
     | '/bornes-catalogue'
     | '/catalogue-commercial'
+    | '/controle'
     | '/doublons'
     | '/prospects'
     | '/suivi'
@@ -809,6 +819,7 @@ export interface FileRouteTypes {
     | '/zones-intervention'
     | '/bornes-catalogue'
     | '/catalogue-commercial'
+    | '/controle'
     | '/doublons'
     | '/prospects'
     | '/suivi'
@@ -885,6 +896,7 @@ export interface FileRouteTypes {
     | '/zones-intervention'
     | '/_authenticated/bornes-catalogue'
     | '/_authenticated/catalogue-commercial'
+    | '/_authenticated/controle'
     | '/_authenticated/doublons'
     | '/_authenticated/prospects'
     | '/_authenticated/suivi'
@@ -1106,6 +1118,13 @@ declare module '@tanstack/react-router' {
       path: '/catalogue-commercial'
       fullPath: '/catalogue-commercial'
       preLoaderRoute: typeof AuthenticatedCatalogueCommercialRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/controle': {
+      id: '/_authenticated/controle'
+      path: '/controle'
+      fullPath: '/controle'
+      preLoaderRoute: typeof AuthenticatedControleRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/doublons': {
@@ -1513,6 +1532,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedBornesCatalogueRoute: typeof AuthenticatedBornesCatalogueRoute
   AuthenticatedCatalogueCommercialRoute: typeof AuthenticatedCatalogueCommercialRoute
+  AuthenticatedControleRoute: typeof AuthenticatedControleRoute
   AuthenticatedDoublonsRoute: typeof AuthenticatedDoublonsRoute
   AuthenticatedProspectsRoute: typeof AuthenticatedProspectsRoute
   AuthenticatedSuiviRoute: typeof AuthenticatedSuiviRoute
@@ -1550,6 +1570,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBornesCatalogueRoute: AuthenticatedBornesCatalogueRoute,
   AuthenticatedCatalogueCommercialRoute: AuthenticatedCatalogueCommercialRoute,
+  AuthenticatedControleRoute: AuthenticatedControleRoute,
   AuthenticatedDoublonsRoute: AuthenticatedDoublonsRoute,
   AuthenticatedProspectsRoute: AuthenticatedProspectsRoute,
   AuthenticatedSuiviRoute: AuthenticatedSuiviRoute,
