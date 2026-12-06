@@ -41,16 +41,30 @@ export function chantiersDuJour<T extends ChantierControle>(rows: T[], ref: Date
   return rows.filter((r) => r.statut !== "annule" && cleJour(r.date_debut) === cle);
 }
 
-export type PeriodeControle = "jour" | "semaine" | "mois" | "tous";
+export type PeriodeControle = "jour" | "semaine" | "mois" | "tous" | "dates";
+
+/** Plage choisie à la main (AAAA-MM-JJ, bornes incluses). */
+export type PlageControle = { debut: string; fin: string };
 
 /** Filtre les chantiers selon la période choisie (annulations toujours exclues). */
 export function filtrerPeriodeControle<T extends ChantierControle>(
   rows: T[],
   periode: PeriodeControle,
   ref: Date = new Date(),
+  plage?: PlageControle | null,
 ): T[] {
   const actifs = rows.filter((r) => r.statut !== "annule");
   if (periode === "tous") return actifs;
+  if (periode === "dates") {
+    if (!plage?.debut && !plage?.fin) return actifs;
+    const a = plage.debut || "0000-01-01";
+    const b = plage.fin || "9999-12-31";
+    const [min, max] = a <= b ? [a, b] : [b, a];
+    return actifs.filter((r) => {
+      const c = cleJour(r.date_debut);
+      return c >= min && c <= max;
+    });
+  }
   if (periode === "jour") {
     const cle = cleJour(ref);
     return actifs.filter((r) => cleJour(r.date_debut) === cle);
@@ -150,32 +164,43 @@ export function nomEquipeUnifie(
 /** Charge de chaque intervenant ; fusionne prénom seul (« LASSANA ») et nom complet (« Lassana Thiam »). */
 export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
   const completParPrenom = construireCarteNomsEquipe(rows.map((r) => r.technicien));
-  const map = new Map<string, { nom: string; total: number; termines: number }>();
+  const map = new Map<string, { nom: string; total: number; termines: number; jours: Set<string> }>();
   for (const r of rows) {
     const nom = nomEquipeUnifie(r.technicien, completParPrenom, "À affecter");
     const cle = cleNomEquipe(nom);
-    const entree = map.get(cle) ?? { nom, total: 0, termines: 0 };
+    const entree = map.get(cle) ?? { nom, total: 0, termines: 0, jours: new Set<string>() };
     entree.total += 1;
-    if (estTermineControle(r)) entree.termines += 1;
+    if (estTermineControle(r)) {
+      entree.termines += 1;
+      entree.jours.add(cleJour(r.date_debut));
+    }
     map.set(cle, entree);
   }
-  return [...map.values()].sort(
+  return [...map.values()].map(({ jours, ...e }) => ({
+    ...e,
+    /** Cadence : chantiers terminés par jour travaillé (jours ayant au moins un chantier terminé). */
+    cadence: jours.size ? Math.round((e.termines / jours.size) * 10) / 10 : 0,
+  })).sort(
     (a, b) => b.total - a.total || a.nom.localeCompare(b.nom, "fr"),
   );
 }
 
 /** Opérateurs du jour, orthographes ramenées au libellé officiel. */
 export function compterParOperateur<T extends ChantierControle>(rows: T[]) {
-  const map = new Map<string, number>();
+  const map = new Map<string, { nom: string; total: number; enCours: number; termines: number }>();
   for (const r of rows) {
     const brut = (r.reseau_client ?? r.partenaire ?? "").trim();
     if (!brut) continue;
     const nom = operateurTerrain(brut);
-    map.set(nom, (map.get(nom) ?? 0) + 1);
+    const e = map.get(nom) ?? { nom, total: 0, enCours: 0, termines: 0 };
+    e.total += 1;
+    if (estTermineControle(r)) e.termines += 1;
+    else e.enCours += 1;
+    map.set(nom, e);
   }
-  return [...map.entries()]
-    .map(([nom, total]) => ({ nom, total }))
-    .sort((a, b) => b.total - a.total || a.nom.localeCompare(b.nom, "fr"));
+  return [...map.values()].sort(
+    (a, b) => b.enCours - a.enCours || b.total - a.total || a.nom.localeCompare(b.nom, "fr"),
+  );
 }
 
 /** Prochains rendez-vous à venir, avec un tolérance de 30 min de retard. */
@@ -189,6 +214,34 @@ export function prochainsChantiers<T extends ChantierControle>(
     .filter((r) => r.statut !== "annule" && new Date(r.date_debut).getTime() >= maintenant - 30 * 60e3)
     .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime())
     .slice(0, limite);
+}
+
+/** Département (2 premiers chiffres du code postal) lu dans « CP Ville ». */
+export function departementChantier(cpVille?: string | null): string | null {
+  const m = (cpVille ?? "").match(/\b(\d{2})\d{3}\b/);
+  return m ? m[1]! : null;
+}
+
+/** Rendez-vous à venir sur N jours (par défaut une semaine), regroupés par jour. */
+export function prochainsParJour<T extends ChantierControle>(
+  rows: T[],
+  ref: Date = new Date(),
+  jours = 7,
+): { jour: string; items: T[] }[] {
+  const maintenant = ref.getTime();
+  const fin = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + jours).getTime();
+  const groupes = new Map<string, T[]>();
+  rows
+    .filter((r) => {
+      const t = new Date(r.date_debut).getTime();
+      return r.statut !== "annule" && !estTermineControle(r) && t >= maintenant - 30 * 60e3 && t < fin;
+    })
+    .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime())
+    .forEach((r) => {
+      const c = cleJour(r.date_debut);
+      groupes.set(c, [...(groupes.get(c) ?? []), r]);
+    });
+  return [...groupes.entries()].map(([jour, items]) => ({ jour, items }));
 }
 
 /** Kilomètres planifiés du jour (allers enregistrés). */

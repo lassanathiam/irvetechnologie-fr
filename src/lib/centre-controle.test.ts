@@ -10,6 +10,8 @@ import {
   filtrerPeriodeControle,
   kmDuJour,
   prochainsChantiers,
+  prochainsParJour,
+  departementChantier,
   type ChantierControle,
 } from './centre-controle';
 
@@ -91,8 +93,8 @@ describe('catégories et équipes du jour', () => {
 
   it('regroupe les sans-technicien sous « À affecter »', () => {
     expect(compterParTechnicien(rows)).toEqual([
-      { nom: 'Lassana Thiam', total: 2, termines: 0 },
-      { nom: 'À affecter', total: 1, termines: 0 },
+      { nom: 'Lassana Thiam', total: 2, termines: 0, cadence: 0 },
+      { nom: 'À affecter', total: 1, termines: 0, cadence: 0 },
     ]);
   });
 
@@ -104,8 +106,8 @@ describe('catégories et équipes du jour', () => {
       rdv({ id: '4', date_debut: jour(12), technicien: 'ALTAJ' }),
     ]);
     expect(res).toEqual([
-      { nom: 'Altaj Mohamed', total: 2, termines: 0 },
-      { nom: 'Lassana Thiam', total: 2, termines: 1 },
+      { nom: 'Altaj Mohamed', total: 2, termines: 0, cadence: 0 },
+      { nom: 'Lassana Thiam', total: 2, termines: 1, cadence: 1 },
     ]);
   });
 });
@@ -119,8 +121,8 @@ describe('opérateurs et prochains rendez-vous', () => {
       rdv({ id: 'd', date_debut: jour(12), reseau_client: '   ' }),
     ]);
     expect(compte).toEqual([
-      { nom: 'TIME2PLUG', total: 2 },
-      { nom: 'TotalEnergies', total: 1 },
+      { nom: 'TIME2PLUG', total: 2, enCours: 2, termines: 0 },
+      { nom: 'TotalEnergies', total: 1, enCours: 1, termines: 0 },
     ]);
   });
 
@@ -158,5 +160,36 @@ describe('opérateurs et prochains rendez-vous', () => {
     expect(filtrerPeriodeControle(rows, 'semaine', ref).map((r) => r.id)).toEqual(['j', 's']);
     expect(filtrerPeriodeControle(rows, 'mois', ref).map((r) => r.id)).toEqual(['j', 's', 'm']);
     expect(filtrerPeriodeControle(rows, 'tous', ref).map((r) => r.id)).toEqual(['j', 's', 'm', 'autre']);
+  });
+});
+
+describe('enrichissements centre de contrôle', () => {
+  it('opérateurs : sépare en cours et terminés', () => {
+    const c = compterParOperateur([
+      rdv({ id: '1', date_debut: jour(9), reseau_client: 'BUMP' }),
+      rdv({ id: '2', date_debut: jour(10), reseau_client: 'BUMP', statut: 'termine' }),
+    ]);
+    expect(c[0]).toEqual({ nom: 'BUMP', total: 2, enCours: 1, termines: 1 });
+  });
+  it('plage de dates saisie, bornes incluses', () => {
+    const rows = [
+      rdv({ id: '1', date_debut: new Date(2026, 11, 7, 9).toISOString() }),
+      rdv({ id: '2', date_debut: new Date(2026, 11, 10, 9).toISOString() }),
+    ];
+    const r = filtrerPeriodeControle(rows, 'dates', new Date(2026, 11, 6), { debut: '2026-12-07', fin: '2026-12-08' });
+    expect(r.map((x) => x.id)).toEqual(['1']);
+  });
+  it('prochains rendez-vous sur une semaine, sans terminés', () => {
+    const ref = new Date(2026, 11, 6, 8);
+    const g = prochainsParJour([
+      rdv({ id: '1', date_debut: new Date(2026, 11, 8, 9).toISOString() }),
+      rdv({ id: '2', date_debut: new Date(2026, 11, 20, 9).toISOString() }),
+      rdv({ id: '3', date_debut: new Date(2026, 11, 8, 10).toISOString(), statut: 'termine' }),
+    ], ref);
+    expect(g.flatMap((x) => x.items.map((i) => i.id))).toEqual(['1']);
+  });
+  it('département lu dans le code postal', () => {
+    expect(departementChantier('44522 Mésanger')).toBe('44');
+    expect(departementChantier('Nantes')).toBeNull();
   });
 });

@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
   Euro,
   Gauge,
   Loader2,
@@ -30,7 +32,10 @@ import {
   compterParTechnicien,
   filtrerPeriodeControle,
   kmDuJour,
-  prochainsChantiers,
+  prochainsParJour,
+  departementChantier,
+  nomEquipeUnifie,
+  construireCarteNomsEquipe,
   type ChantierControle,
   type PeriodeControle,
 } from "@/lib/centre-controle";
@@ -69,6 +74,7 @@ const PERIODES: { id: PeriodeControle; label: string; libelle: string }[] = [
   { id: "semaine", label: "7 prochains jours", libelle: "sur 7 jours" },
   { id: "mois", label: "Ce mois", libelle: "ce mois-ci" },
   { id: "tous", label: "Tous les actifs", libelle: "actifs" },
+  { id: "dates", label: "Dates choisies", libelle: "sur les dates choisies" },
 ];
 
 function ControlePage() {
@@ -79,6 +85,9 @@ function ControlePage() {
   const [maintenant, setMaintenant] = useState(() => new Date());
   const [pleinEcran, setPleinEcran] = useState(false);
   const [periodeChoisie, setPeriodeChoisie] = useState<PeriodeControle | null>(null);
+  const [plage, setPlage] = useState({ debut: "", fin: "" });
+  const [joursOuverts, setJoursOuverts] = useState<Record<string, boolean>>({});
+  const [toutesFactures, setToutesFactures] = useState(false);
 
   useEffect(() => {
     const minute = window.setInterval(() => setMaintenant(new Date()), 30_000);
@@ -101,14 +110,15 @@ function ControlePage() {
   const periode: PeriodeControle = periodeChoisie ?? (duJour.length > 0 ? "jour" : "semaine");
   const periodeInfo = PERIODES.find((p) => p.id === periode) ?? PERIODES[0]!;
   const selection = useMemo(
-    () => filtrerPeriodeControle(rows, periode, maintenant),
-    [rows, periode, maintenant],
+    () => filtrerPeriodeControle(rows, periode, maintenant, plage),
+    [rows, periode, maintenant, plage],
   );
   const avancement = useMemo(() => avancementJour(selection), [selection]);
   const categories = useMemo(() => compterParCategorie(selection), [selection]);
   const equipes = useMemo(() => compterParTechnicien(selection), [selection]);
   const operateurs = useMemo(() => compterParOperateur(selection), [selection]);
-  const prochains = useMemo(() => prochainsChantiers(rows, maintenant, 5), [rows, maintenant]);
+  const prochains = useMemo(() => prochainsParJour(rows, maintenant, 7), [rows, maintenant]);
+  const nomsEquipe = useMemo(() => construireCarteNomsEquipe(rows.map((r) => r.technicien)), [rows]);
   const km = useMemo(() => kmDuJour(selection), [selection]);
   const statsFinances = dash.data?.stats;
   const facturesEnAttente = dash.data?.aEncaisser ?? [];
@@ -178,6 +188,15 @@ function ControlePage() {
                   </button>
                 ))}
               </div>
+              {periode === "dates" ? (
+                <div className="flex items-center gap-1 text-xs text-dashboard-on-navy-muted">
+                  <label className="sr-only" htmlFor="ctrl-debut">Du</label>
+                  <input id="ctrl-debut" type="date" value={plage.debut} onChange={(e) => setPlage((p) => ({ ...p, debut: e.target.value }))} className="rounded border border-dashboard-navy-line bg-dashboard-navy px-2 py-1 text-dashboard-on-navy [color-scheme:dark]" />
+                  au
+                  <label className="sr-only" htmlFor="ctrl-fin">Au</label>
+                  <input id="ctrl-fin" type="date" value={plage.fin} onChange={(e) => setPlage((p) => ({ ...p, fin: e.target.value }))} className="rounded border border-dashboard-navy-line bg-dashboard-navy px-2 py-1 text-dashboard-on-navy [color-scheme:dark]" />
+                </div>
+              ) : null}
               <Button asChild variant="outline" size="sm" className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line">
                 <Link to="/planning">
                   <CalendarClock className="h-4 w-4" />
@@ -293,6 +312,7 @@ function ControlePage() {
                       <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{e.nom}</span>
                       <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
                         {e.termines}/{e.total} terminé(s)
+                        {e.cadence ? <> · <strong className="text-dashboard-green">{e.cadence.toLocaleString("fr-FR")}/jour</strong></> : null}
                       </span>
                     </li>
                   ))}
@@ -308,7 +328,9 @@ function ControlePage() {
                   {operateurs.slice(0, 6).map((o) => (
                     <li key={o.nom} className="flex items-center justify-between gap-3 py-2.5">
                       <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{o.nom}</span>
-                      <strong className="shrink-0 text-dashboard-green">{o.total}</strong>
+                      <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
+                        <strong className="text-sm text-dashboard-orange">{o.enCours}</strong> en cours · {o.termines} terminé(s)
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -317,28 +339,57 @@ function ControlePage() {
               )}
             </Bloc>
 
-            <Bloc titre="Prochains rendez-vous" icone={CalendarClock}>
+            <Bloc titre="Prochains rendez-vous — 7 jours" icone={CalendarClock}>
               {prochains.length ? (
-                <ul className="divide-y divide-dashboard-navy-line">
-                  {prochains.map((r) => (
-                    <li key={r.id} className="py-2.5">
-                      <Link
-                        to="/planning"
-                        search={{ rdv: r.id }}
-                        className="flex items-center justify-between gap-3"
-                      >
-                        <span className="min-w-0 truncate text-sm text-dashboard-on-navy">
-                          {r.client_nom ?? "Chantier"}
-                        </span>
-                        <span className="shrink-0 text-xs font-semibold text-dashboard-green">
-                          {creneauTexte(r.date_debut, null, true)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                <div className="divide-y divide-dashboard-navy-line">
+                  {prochains.map((g, i) => {
+                    const ouvert = joursOuverts[g.jour] ?? i === 0;
+                    const libelle = new Date(`${g.jour}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "2-digit" });
+                    return (
+                      <div key={g.jour} className="py-1.5">
+                        <button
+                          type="button"
+                          aria-expanded={ouvert}
+                          onClick={() => setJoursOuverts((o) => ({ ...o, [g.jour]: !ouvert }))}
+                          className="flex w-full items-center justify-between gap-2 py-1 text-left"
+                        >
+                          <span className="flex items-center gap-1 text-sm font-semibold capitalize text-dashboard-on-navy">
+                            {ouvert ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                            {libelle}
+                          </span>
+                          <span className="shrink-0 text-xs text-dashboard-green">{g.items.length} RDV</span>
+                        </button>
+                        {ouvert ? (
+                          <ul className="mt-1 space-y-1.5 pl-5">
+                            {g.items.map((r) => {
+                              const dep = departementChantier(r.cp_ville);
+                              const tech = r.technicien?.trim() ? nomEquipeUnifie(r.technicien, nomsEquipe, "À affecter") : r.mission_technicien_id ? "Technicien affecté" : "À affecter";
+                              return (
+                                <li key={r.id}>
+                                  <Link to="/planning" search={{ rdv: r.id }} className="block">
+                                    <span className="flex items-center justify-between gap-2">
+                                      <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{r.client_nom ?? "Chantier"}</span>
+                                      <span className="shrink-0 text-xs font-semibold text-dashboard-green">
+                                        {new Date(r.date_debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                                      </span>
+                                    </span>
+                                    <span className="block truncate text-xs text-dashboard-on-navy-muted">
+                                      {tech === "À affecter" ? <span className="text-dashboard-orange">À affecter</span> : tech}
+                                      {dep ? ` · Dép. ${dep}` : ""}
+                                      {r.cp_ville ? ` · ${r.cp_ville}` : ""}
+                                    </span>
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
-                <Vide>Plus de rendez-vous à venir.</Vide>
+                <Vide>Aucun rendez-vous sur les 7 prochains jours.</Vide>
               )}
             </Bloc>
           </div>
@@ -387,8 +438,8 @@ function ControlePage() {
                   Prochaines factures à encaisser
                 </p>
                 {facturesEnAttente.length ? (
-                  <ul className="mt-2 divide-y divide-dashboard-navy-line">
-                    {facturesEnAttente.slice(0, 4).map((f) => (
+                  <ul className="mt-2 max-h-80 divide-y divide-dashboard-navy-line overflow-y-auto">
+                    {(toutesFactures ? facturesEnAttente : facturesEnAttente.slice(0, 4)).map((f) => (
                       <li key={f.id} className="py-2">
                         <Link
                           to="/factures/$id"
@@ -408,6 +459,13 @@ function ControlePage() {
                 ) : (
                   <p className="mt-3 text-sm text-dashboard-on-navy-muted">Aucune facture en attente.</p>
                 )}
+                {facturesEnAttente.length > 4 ? (
+                  <button type="button" aria-expanded={toutesFactures} onClick={() => setToutesFactures((v) => !v)} className="mt-2 flex items-center gap-1 text-xs font-semibold text-dashboard-green hover:underline">
+                    {toutesFactures ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    {toutesFactures ? "Replier" : `Voir les ${facturesEnAttente.length} factures`}
+                  </button>
+                ) : null}
+
               </div>
             </div>
           </section>
