@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Building2,
   type LucideIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -17,7 +18,6 @@ import {
   Handshake,
   Images,
   Inbox,
-  LayoutDashboard,
   LogOut,
   Bell,
   Menu,
@@ -87,7 +87,6 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
   {
     label: "Administration",
     links: [
-      { to: "/espace", label: "Ancien tableau de bord", icon: LayoutDashboard },
       { to: "/signatures", label: "Signatures", icon: PenLine },
       { to: "/rapports", label: "Rapports", icon: ClipboardCheck },
       { to: "/documents", label: "Documents", icon: FolderLock },
@@ -109,6 +108,20 @@ export function ProShell({
   referenceStyle?: boolean;
 }) {
   const [menuOuvert, setMenuOuvert] = useState(false);
+  const { pathname } = useLocation();
+  const [polesOuverts, setPolesOuverts] = useState<Record<string, boolean>>({
+    Pilotage: true,
+  });
+  useEffect(() => {
+    const actif = NAVIGATION_GROUPS.find((g) =>
+      g.links.some((l) => !l.externe && (pathname === l.to || pathname.startsWith(`${l.to}/`))),
+    );
+    if (actif) {
+      setPolesOuverts((prev) => (prev[actif.label] ? prev : { ...prev, [actif.label]: true }));
+    }
+  }, [pathname]);
+  const basculerPole = (label: string) =>
+    setPolesOuverts((prev) => ({ ...prev, [label]: !prev[label] }));
   // Bouton arrière mobile : revient à la page précédente.
   const [peutRevenir, setPeutRevenir] = useState(false);
   useEffect(() => {
@@ -167,51 +180,62 @@ export function ProShell({
           </Button>
         </div>
 
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Navigation de l’espace professionnel">
-          {NAVIGATION_GROUPS.map((group) => (
-            <div key={group.label} className="space-y-1">
-              {!reduit && (
-                <h3 className="px-3 text-[10px] font-bold uppercase tracking-wider text-sidebar-muted/80">
-                  {group.label}
-                </h3>
-              )}
-              <div className="space-y-1">
-                {group.links.map(({ to, label, icon: Icon, externe }) =>
-                  externe ? (
-                    <a
-                      key={`${to}-${label}`}
-                      href={to}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={reduit ? label : undefined}
-                      className={`pro-nav-link flex min-h-10 items-center gap-3 rounded-lg border border-transparent px-3 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-sidebar-title ${reduit ? "justify-center" : ""}`}
-                    >
-                      <Icon className="h-5 w-5 shrink-0" />
-                      {!reduit && <span className="flex-1">{label}</span>}
-                      {!reduit && <span className="text-[10px] text-sidebar-muted">↗</span>}
-                    </a>
-                  ) : (
-                    <Link
-                      key={`${to}-${label}`}
-                      to={to}
-                      onClick={() => setMenuOuvert(false)}
-                      title={reduit ? label : undefined}
-                      className={`pro-nav-link flex min-h-10 items-center rounded-lg border border-transparent px-3 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-sidebar-title ${reduit ? "justify-center" : "gap-3"}`}
-                      activeProps={{ className: "pro-nav-active" }}
-                    >
-                      <Icon className="h-5 w-5 shrink-0" />
-                      {!reduit && <span>{label}</span>}
-                      {to === "/notifications" && nbNonLues > 0 && (
-                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-[11px] font-bold text-sidebar">
-                          {nbNonLues > 99 ? "99+" : nbNonLues}
-                        </span>
-                      )}
-                    </Link>
-                  ),
+        <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-4" aria-label="Navigation de l’espace professionnel">
+          {NAVIGATION_GROUPS.map((group) => {
+            const ouvert = reduit || Boolean(polesOuverts[group.label]);
+            return (
+              <div key={group.label} className="space-y-1">
+                {!reduit && (
+                  <button
+                    type="button"
+                    onClick={() => basculerPole(group.label)}
+                    aria-expanded={ouvert}
+                    className="flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-[11px] font-bold uppercase tracking-wider text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-title"
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown className={`h-4 w-4 transition-transform ${ouvert ? "rotate-180" : ""}`} />
+                  </button>
+                )}
+                {ouvert && (
+                  <div className="space-y-1">
+                    {group.links.map(({ to, label, icon: Icon, externe }) =>
+                      externe ? (
+                        <a
+                          key={`${to}-${label}`}
+                          href={to}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={reduit ? label : undefined}
+                          className={`pro-nav-link flex min-h-10 items-center gap-3 rounded-lg border border-transparent px-3 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-sidebar-title ${reduit ? "justify-center" : ""}`}
+                        >
+                          <Icon className="h-5 w-5 shrink-0" />
+                          {!reduit && <span className="flex-1">{label}</span>}
+                          {!reduit && <span className="text-[10px] text-sidebar-muted">↗</span>}
+                        </a>
+                      ) : (
+                        <Link
+                          key={`${to}-${label}`}
+                          to={to}
+                          onClick={() => setMenuOuvert(false)}
+                          title={reduit ? label : undefined}
+                          className={`pro-nav-link flex min-h-10 items-center rounded-lg border border-transparent px-3 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-sidebar-title ${reduit ? "justify-center" : "gap-3"}`}
+                          activeProps={{ className: "pro-nav-active" }}
+                        >
+                          <Icon className="h-5 w-5 shrink-0" />
+                          {!reduit && <span>{label}</span>}
+                          {to === "/notifications" && nbNonLues > 0 && (
+                            <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-[11px] font-bold text-sidebar">
+                              {nbNonLues > 99 ? "99+" : nbNonLues}
+                            </span>
+                          )}
+                        </Link>
+                      ),
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="border-t border-sidebar-line p-3">
