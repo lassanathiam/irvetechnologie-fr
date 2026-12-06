@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { filtrerAgenda, jourParis, etatIntervention, type InterventionAgenda } from '@/lib/agenda-partenaire';
+import { filtrerAgenda, jourParis, etatIntervention, listerTechniciensAgenda, type InterventionAgenda } from '@/lib/agenda-partenaire';
 import { nomReseauClient } from '@/lib/reseau-client';
 import { ResponsableDossierPartenaire } from './ResponsableDossierPartenaire';
 
@@ -10,7 +10,7 @@ export function AgendaPartenaire({dossiers,token}:{dossiers:Dossier[];token:stri
  const periode=['mois','tous'].includes(recherche.periode??'') ? recherche.periode! : 'semaine';
  const date=recherche.date_agenda || jourParis(new Date().toISOString());
  const etat=recherche.etat_agenda || 'demarres'; const technicien=recherche.technicien || '';
- const techniciens=[...new Set(dossiers.map(d=>d.technicien?.trim() || 'Non affecté'))].sort((a,b)=>a.localeCompare(b,'fr'));
+ const techniciens=listerTechniciensAgenda(dossiers);
  const visibles=filtrerAgenda(dossiers,{periode,date,etat,technicien});
  const changer=(valeurs:Record<string,string>)=>void navigate({search:prev=>({...prev,...valeurs})});
  return <section aria-label="Agenda des interventions" className="rounded-xl border border-border bg-card p-4 space-y-4">

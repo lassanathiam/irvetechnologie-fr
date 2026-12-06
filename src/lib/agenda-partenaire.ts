@@ -1,4 +1,5 @@
 import { isDossierTermine } from './partenaireDossierBuckets';
+import { cleNomEquipe, construireCarteNomsEquipe, nomEquipeUnifie } from './centre-controle';
 
 export type InterventionAgenda = {
   date_debut: string; date_a_confirmer?: boolean | null; demarre_at?: string | null;
@@ -17,6 +18,17 @@ export function etatIntervention(d: InterventionAgenda): 'termine'|'probleme'|'p
   if (d.demarre_at || d.statut === 'en_cours') return 'encours';
   return 'planifie';
 }
+export function listerTechniciensAgenda<T extends Pick<InterventionAgenda, 'technicien'>>(dossiers: T[]): string[] {
+  const carte = construireCarteNomsEquipe(dossiers.map((d) => d.technicien));
+  const uniques = new Map<string, string>();
+  for (const d of dossiers) {
+    const nom = nomEquipeUnifie(d.technicien, carte, 'Non affecté');
+    const cle = cleNomEquipe(nom);
+    if (!uniques.has(cle)) uniques.set(cle, nom);
+  }
+  return [...uniques.values()].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
 export function filtrerAgenda<T extends InterventionAgenda>(dossiers:T[], filtre:{periode:string;date:string;technicien:string;etat:string}):T[] {
   const ancre = /^\d{4}-\d{2}-\d{2}$/.test(filtre.date) ? filtre.date : jourParis(new Date().toISOString());
   const lundi = new Date(`${ancre}T12:00:00Z`);
@@ -24,9 +36,11 @@ export function filtrerAgenda<T extends InterventionAgenda>(dossiers:T[], filtre
   const debut = lundi.toISOString().slice(0,10);
   const dimanche = new Date(lundi); dimanche.setUTCDate(dimanche.getUTCDate()+6);
   const fin = dimanche.toISOString().slice(0,10);
+  const carte = construireCarteNomsEquipe(dossiers.map((d) => d.technicien));
+  const cibleTech = filtre.technicien ? cleNomEquipe(nomEquipeUnifie(filtre.technicien, carte, 'Non affecté')) : '';
   return dossiers.filter(d => {
     if (d.statut === 'annule') return false;
-    if (filtre.technicien && (d.technicien?.trim() || 'Non affecté') !== filtre.technicien) return false;
+    if (cibleTech && cleNomEquipe(nomEquipeUnifie(d.technicien, carte, 'Non affecté')) !== cibleTech) return false;
     const etat = etatIntervention(d);
     if (filtre.etat === 'demarres' && !d.demarre_at) return false;
     if (['termine','probleme','partiel','planifie','encours'].includes(filtre.etat) && etat !== filtre.etat) return false;

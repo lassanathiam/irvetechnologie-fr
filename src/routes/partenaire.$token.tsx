@@ -3,6 +3,7 @@ import { Bell } from "lucide-react";
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
 import { dossierPartenaireTelechargeable } from "@/lib/dossier-partenaire";
 import { AgendaPartenaire } from "@/components/AgendaPartenaire";
+import { cleNomEquipe, construireCarteNomsEquipe, nomEquipeUnifie } from "@/lib/centre-controle";
 import { ResponsableDossierPartenaire } from "@/components/ResponsableDossierPartenaire";
 import { etatIntervention } from "@/lib/agenda-partenaire";
 import { ReseauClientBadge } from "@/components/ReseauClientBadge";
@@ -563,7 +564,9 @@ function EspacePartenaire({
   const dossiers = espace.data?.dossiers ?? [];
   const operateurs = [...new Set(dossiers.map(d => nomReseauClient(d.reseau_client)).filter((nom): nom is string => Boolean(nom)))].sort((a,b) => a.localeCompare(b,"fr"));
   const dossiersOperateur = dossiers.filter(d => !recherche.operateur || nomReseauClient(d.reseau_client) === nomReseauClient(recherche.operateur));
-  const dossiersSuivi = dossiersOperateur.filter(d => (!recherche.technicien || (d.technicien?.trim() || 'Non affecté')===recherche.technicien) && (!recherche.dossier || d.id===recherche.dossier));
+  const carteEquipe = construireCarteNomsEquipe(dossiersOperateur.map(d => d.technicien));
+  const cibleTechSuivi = recherche.technicien ? cleNomEquipe(nomEquipeUnifie(recherche.technicien, carteEquipe, 'Non affecté')) : '';
+  const dossiersSuivi = dossiersOperateur.filter(d => (!cibleTechSuivi || cleNomEquipe(nomEquipeUnifie(d.technicien, carteEquipe, 'Non affecté'))===cibleTechSuivi) && (!recherche.dossier || d.id===recherche.dossier));
   const buckets = splitDossiersByLifecycle(dossiersSuivi);
   const dossiersProblemes = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='probleme');
   const dossiersPartiels = dossiersSuivi.filter(d=>d.statut!=='annule' && etatIntervention(d)==='partiel');

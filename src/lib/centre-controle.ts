@@ -108,7 +108,7 @@ export function compterParCategorie<T extends ChantierControle>(rows: T[]) {
   })).filter((c) => c.total > 0);
 }
 
-function cleNom(nom: string): string {
+export function cleNomEquipe(nom: string): string {
   return nom
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -117,30 +117,43 @@ function cleNom(nom: string): string {
     .trim();
 }
 
-/** Charge de chaque intervenant ; fusionne prénom seul (« LASSANA ») et nom complet (« Lassana Thiam »). */
-export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
+/** Associe chaque prénom au nom complet le plus précis présent dans la liste. */
+export function construireCarteNomsEquipe(noms: Array<string | null | undefined>): Map<string, string> {
   const completParPrenom = new Map<string, string>();
-  for (const r of rows) {
-    const brut = r.technicien?.trim();
+  for (const brutRaw of noms) {
+    const brut = brutRaw?.trim();
     if (!brut) continue;
-    const parts = cleNom(brut).split(" ");
+    const parts = cleNomEquipe(brut).split(" ");
     if (parts.length >= 2 && parts[0]) {
       const existant = completParPrenom.get(parts[0]);
       if (!existant || brut.length > existant.length) completParPrenom.set(parts[0], brut);
     }
   }
+  return completParPrenom;
+}
 
+/** Ramène un prénom seul (« LASSANA ») au nom complet (« Lassana Thiam ») si connu. */
+export function nomEquipeUnifie(
+  brutRaw: string | null | undefined,
+  completParPrenom: Map<string, string>,
+  defaut = "À affecter",
+): string {
+  const brut = brutRaw?.trim();
+  if (!brut) return defaut;
+  const parts = cleNomEquipe(brut).split(" ");
+  if (parts.length === 1 && parts[0] && completParPrenom.has(parts[0])) {
+    return completParPrenom.get(parts[0])!;
+  }
+  return brut;
+}
+
+/** Charge de chaque intervenant ; fusionne prénom seul (« LASSANA ») et nom complet (« Lassana Thiam »). */
+export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
+  const completParPrenom = construireCarteNomsEquipe(rows.map((r) => r.technicien));
   const map = new Map<string, { nom: string; total: number; termines: number }>();
   for (const r of rows) {
-    const brut = r.technicien?.trim();
-    let nom = brut || "À affecter";
-    if (brut) {
-      const parts = cleNom(brut).split(" ");
-      if (parts.length === 1 && parts[0] && completParPrenom.has(parts[0])) {
-        nom = completParPrenom.get(parts[0])!;
-      }
-    }
-    const cle = cleNom(nom);
+    const nom = nomEquipeUnifie(r.technicien, completParPrenom, "À affecter");
+    const cle = cleNomEquipe(nom);
     const entree = map.get(cle) ?? { nom, total: 0, termines: 0 };
     entree.total += 1;
     if (estTermineControle(r)) entree.termines += 1;
