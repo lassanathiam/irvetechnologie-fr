@@ -2,9 +2,13 @@ export const VUES_PILOTAGE = [
   { id: 'tous', label: 'Tous les chantiers' },
   { id: 'a_planifier', label: 'À planifier' },
   { id: 'affectes', label: 'Affectés' },
+  { id: 'a_affecter', label: 'À affecter' },
+  { id: 'programmes', label: 'Programmés' },
   { id: 'en_cours', label: 'Travaux en cours' },
   { id: 'problemes', label: 'Problèmes / pauses' },
+  { id: 'partiels', label: 'En pause / partiellement réalisés' },
   { id: 'termines', label: 'Travaux terminés' },
+  { id: 'clotures', label: 'Clôturés / archives' },
 ] as const;
 
 type ChantierPilotage = {
@@ -15,12 +19,60 @@ type ChantierPilotage = {
   mission_technicien_id?: string | null;
   termine_at?: string | null;
   probleme?: boolean | null;
+  demarre_at?: string | null;
+  statut_facturation?: string | null;
+  retour_complete_at?: string | null;
+  chantier_valide?: boolean | null;
 };
+
+/** Existing archive presentation, without writing billing or work status. */
+export function estCloturePlanning(r: ChantierPilotage): boolean {
+  return Boolean(r.archive) || ['facture', 'paye'].includes(r.statut_facturation ?? '') ||
+    ((Boolean(r.termine_at) || ['termine', 'realise'].includes(r.statut)) && Boolean(r.retour_complete_at) && Boolean(r.chantier_valide));
+}
+
+export function estAffectePlanning(r: ChantierPilotage): boolean {
+  return Boolean(r.mission_technicien_id || r.technicien?.trim());
+}
+
+export const CATEGORIES_PLANNING = [
+  { id: 'problemes', label: 'Problématiques' },
+  { id: 'partiels', label: 'En pause / partiellement réalisés' },
+  { id: 'en_cours', label: 'Travaux en cours' },
+  { id: 'a_planifier', label: 'À planifier' },
+  { id: 'a_affecter', label: 'À affecter' },
+  { id: 'programmes', label: 'Programmés / affectés' },
+  { id: 'termines', label: 'Travaux terminés' },
+  { id: 'clotures', label: 'Clôturés / archives' },
+  { id: 'annules', label: 'Annulés' },
+] as const;
+
+/** One exclusive category per dossier; alerts never reopen closed records. */
+export function categoriePlanning(r: ChantierPilotage): typeof CATEGORIES_PLANNING[number]['id'] {
+  if (r.statut === 'annule') return 'annules';
+  if (estCloturePlanning(r)) return 'clotures';
+  if (r.probleme) return 'problemes';
+  if (r.termine_at || ['termine', 'realise'].includes(r.statut)) return 'termines';
+  if (r.statut === 'en_pause' || r.statut === 'non_realise' || (r.demarre_at && r.statut !== 'en_cours')) return 'partiels';
+  if (r.statut === 'en_cours') return 'en_cours';
+  if (r.date_a_confirmer) return 'a_planifier';
+  return estAffectePlanning(r) ? 'programmes' : 'a_affecter';
+}
+
+export function visibleCartePlanning(r: ChantierPilotage): boolean {
+  return !estCloturePlanning(r) && !r.termine_at && ['planifie', 'confirme', 'en_cours', 'en_pause', 'non_realise'].includes(r.statut);
+}
+
+export function correspondAffectationPlanning(r: ChantierPilotage, filtre: string): boolean {
+  return filtre === 'affectes' ? estAffectePlanning(r) : filtre === 'non_affectes' ? !estAffectePlanning(r) : true;
+}
 
 /** Read-only operational views: billing never determines completion. */
 export function correspondPilotage(r: ChantierPilotage, vue: string): boolean {
   if (vue === 'tous') return true;
   if (r.statut === 'annule') return false;
+  if (vue === 'clotures') return estCloturePlanning(r);
+  if (vue === 'partiels' || vue === 'programmes' || vue === 'a_affecter') return categoriePlanning(r) === vue;
   const termine = Boolean(r.termine_at) || ['termine', 'realise'].includes(r.statut);
   if (vue === 'termines') return termine;
   if (vue === 'problemes') return Boolean(r.probleme) || (!termine && r.statut === 'en_pause');

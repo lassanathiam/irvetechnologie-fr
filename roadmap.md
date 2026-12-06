@@ -280,3 +280,9 @@
 - [x] Annulation avec confirmation dans Planning et Mission technicien, sans email, documents et mesures conservés.
 - [x] Emails automatiques réservés aux fins, pauses, problèmes et interventions non réalisées ; autres alertes conservées dans l’espace.
 - [x] Annulation/rechargement et confirmation vérifiés sur téléphone et ordinateur avec un dossier fictif, supprimé après essai.
+
+## Organisation Planning — 6 décembre 2026
+- [x] Catégories repliables par avancement, recherche globale et filtres affecté/non affecté.
+- [x] Carte Planning grise par affectation ; clôturés retirés de la carte sans suppression.
+- [x] Filtres, catégories, ouverture de dossier et téléphone vérifiés connecté ; 10 tests réussis, aucune donnée réelle modifiée.
+- [ ] Ajouter ERANOSSIAN Stéphane, Freshmile, 13h00, 18 Rue du Niagara 44470 Carquefou, 06 85 30 54 01, mise en service : coordonnées et référence 10S00560 confirmées ; attend uniquement le jour du rendez-vous, toujours non indiqué.

@@ -1,7 +1,7 @@
 import { EtapeMission } from "@/components/EtapeMission";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
-import { correspondPilotage, VUES_PILOTAGE } from "@/lib/pilotage-planning";
+import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning } from "@/lib/pilotage-planning";
 import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
 import { detecterRetardChantier, prochainChantierTournee, type PositionGps } from "@/lib/suivi-tournee";
@@ -102,7 +102,6 @@ import {
   MATERIEL_LABELS,
 } from "@/lib/partenaires.functions";
 import { ProShell } from "@/components/ProShell";
-import { couleurTechnicien } from "@/lib/couleurs-techniciens";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { affecterMission, basesTechniciens } from "@/lib/mission-terrain.functions";
 import {
@@ -139,10 +138,12 @@ import { libelleTypeChantier } from "@/lib/planning-styles";
 
 
 export const Route = createFileRoute("/_authenticated/planning/")({
-  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string; affectation?: string; q?: string } => ({
     rdv: typeof search.rdv === "string" ? search.rdv : undefined,
     vue: search.vue === "realises" ? "realises" : undefined,
     pilotage: typeof search.pilotage === "string" ? search.pilotage : undefined,
+    affectation: typeof search.affectation === "string" ? search.affectation : undefined,
+    q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
     meta: [
@@ -348,7 +349,8 @@ function PlanningPage() {
   const voirie = useQuery({ queryKey: ["voirie"], queryFn: () => fetchVoirie() });
   const recherche = Route.useSearch();
   const navigate = Route.useNavigate();
-  const vuePilotage = VUES_PILOTAGE.some((v) => v.id === recherche.pilotage) ? recherche.pilotage : 'tous';
+  const vuePilotage = [...VUES_PILOTAGE, ...CATEGORIES_PLANNING].some((v) => v.id === recherche.pilotage) ? recherche.pilotage : 'tous';
+  const filtreAffectation = ['affectes', 'non_affectes'].includes(recherche.affectation ?? '') ? recherche.affectation! : 'tous';
   const [active, setActive] = useState<string | null>(recherche.rdv ?? null);
   const [dossierCarte, setDossierCarte] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -705,36 +707,35 @@ function PlanningPage() {
 
   const toutes = list.data ?? [];
   /** Clôturé = rangé à la main, facturé, ou terminé + rapport/retour complet + validé (automatique). */
-  const estArchiveLogique = (r: (typeof toutes)[number]) =>
-    Boolean(r.archive) ||
-    r.statut_facturation === "facture" ||
-    r.statut_facturation === "paye" ||
-    (Boolean(r.termine_at || r.statut === "termine" || r.statut === "realise") &&
-      Boolean(r.retour_complete_at) &&
-      Boolean(r.chantier_valide));
+  const estArchiveLogique = estCloturePlanning;
   /** Onglet d'un rendez-vous : annulé en priorité, puis clôturé, sinon en cours. */
   const ongletDe = (r: (typeof toutes)[number]) =>
     r.statut === "annule" ? "annules" : estArchiveLogique(r) ? "clotures" : "encours";
   const nbArchives = toutes.filter((r) => ongletDe(r) === "clotures").length;
   const nbAnnules = toutes.filter((r) => ongletDe(r) === "annules").length;
   const nbEnCours = toutes.length - nbArchives - nbAnnules;
-  const [rechercheArchives, setRechercheArchives] = useState("");
+  const rechercheArchives = recherche.q ?? "";
+  const setRechercheArchives = (valeur: string | ((actuel: string) => string)) => {
+    void navigate({ search: (prev) => ({ ...prev, q: typeof valeur === 'function' ? valeur(prev.q ?? '') : valeur }) , replace: true });
+  };
   const rows = useMemo(
     () => {
       const q = rechercheArchives.trim().toLowerCase();
-      const rechercheGlobale = vueListe === "recherche";
+      const rechercheGlobale = Boolean(q);
+      const normaliser = (texte: string) => texte.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       return toutes
-        .filter((r) => correspondPilotage(r, vuePilotage ?? 'tous'))
-        .filter((r) => rechercheGlobale || ongletDe(r) === vueListe)
+        .filter((r) => rechercheGlobale || vuePilotage === 'tous' || (vuePilotage === 'affectes' ? correspondPilotage(r, 'affectes') : categoriePlanning(r) === vuePilotage))
+        .filter((r) => rechercheGlobale || correspondAffectationPlanning(r, filtreAffectation))
+        .filter((r) => rechercheGlobale || vueListe === "recherche" || ongletDe(r) === vueListe)
         .filter((r) => rechercheGlobale || filtreStatut === "tous" || r.statut === filtreStatut)
         // « Tous » : les chantiers en pause restent uniquement dans leur onglet.
         .filter((r) => rechercheGlobale || vueListe !== "encours" || filtreStatut !== "tous" || r.statut !== "en_pause")
-        .filter((r) => !filtreProbleme || Boolean((r as { probleme?: boolean | null }).probleme))
+        .filter((r) => rechercheGlobale || !filtreProbleme || Boolean((r as { probleme?: boolean | null }).probleme))
         .filter((r) => {
-          if (!(rechercheGlobale || vueListe === "clotures") || !q) return true;
-          const texte = [r.client_nom, r.cp_ville, r.adresse, r.partenaire, r.reseau_client, operateurTerrain(r.reseau_client), r.type, r.designation, r.titre]
-            .filter(Boolean).join(" ").toLowerCase();
-          return q.split(/\s+/).every((m) => (/^\d{2}$/.test(m) ? departement(r.cp_ville) === m : texte.includes(m)));
+          if (!q) return true;
+          const texte = [r.client_nom, r.cp_ville, r.adresse, r.partenaire, r.reseau_client, operateurTerrain(r.reseau_client), r.type, r.designation, r.titre, r.technicien]
+            .filter(Boolean).join(" ");
+          return normaliser(q).split(/\s+/).every((m) => (/^\d{2}$/.test(m) ? departement(r.cp_ville) === m : normaliser(texte).includes(m)));
         })
         .sort((a, b) => {
           // Point client et chantiers terminés / clôturés : le plus récent toujours en haut.
@@ -745,7 +746,7 @@ function PlanningPage() {
         });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives, vuePilotage],
+    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives, vuePilotage, filtreAffectation],
   );
   /** Chantiers en cours : toujours remontés en tête de page. */
   const enCours = useMemo(
@@ -1020,24 +1021,15 @@ function PlanningPage() {
   const groups = useMemo(() => {
     const map = new Map<string, typeof rows>();
     const choisi = toutes.find((r) => r.id === dossierCarte);
-    /** Chantiers terminés/clôturés : regroupés par partenaire pour retrouver vite chaque donneur d'ordre. */
-    const parPartenaire = vueListe === "clotures";
-    /** Point client : regroupé par état du chantier pour répondre vite au donneur d'ordre. */
-    const parEtat = vueListe === "recherche";
-    const etiquetteEtat = (r: (typeof rows)[number]) =>
-      r.statut === "annule" ? "Annulés" : estArchiveLogique(r) ? "Clôturés / facturés" : r.termine_at || r.statut === "termine" || r.statut === "realise" ? "Terminés" : "En cours / à venir";
-    const cleDe = (r: (typeof rows)[number]) =>
-      parEtat ? etiquetteEtat(r) : parPartenaire ? (r.partenaire?.trim() || "Sans partenaire") : dayKey(r.date_debut);
+    const cleDe = (r: (typeof rows)[number]) => CATEGORIES_PLANNING.find((c) => c.id === categoriePlanning(r))!.label;
     for (const r of rows) {
       if (r.id === choisi?.id) continue;
       const k = cleDe(r);
       map.set(k, [...(map.get(k) ?? []), r]);
     }
     let groupes = [...map.entries()];
-    if (parEtat) {
-      const ordre = ["En cours / à venir", "Terminés", "Clôturés / facturés", "Annulés"];
-      groupes.sort((a, b) => ordre.indexOf(a[0]) - ordre.indexOf(b[0]));
-    }
+    const ordre: string[] = CATEGORIES_PLANNING.map((c) => c.label);
+    groupes.sort((a, b) => ordre.indexOf(a[0]) - ordre.indexOf(b[0]));
     // Groupes dans l'ordre des chantiers (le plus récent en premier).
     return choisi ? [[`${cleDe(choisi)} · Dossier sélectionné`, [choisi]] as [string, typeof rows], ...groupes] : groupes;
   }, [rows, toutes, dossierCarte, vueListe]);
@@ -1065,8 +1057,7 @@ function PlanningPage() {
           (r) =>
             r.lat != null &&
             r.lng != null &&
-            r.statut !== "annule" &&
-            ["planifie", "confirme", "en_cours", "en_pause"].includes(r.statut),
+            visibleCartePlanning(r) && rows.some((visible) => visible.id === r.id),
         )
         .map((r) => ({
           id: r.id,
@@ -1077,16 +1068,16 @@ function PlanningPage() {
           statut: r.statut,
           probleme: (r as { probleme?: boolean | null }).probleme ?? false,
           triphase: estChantierTriphase(r as { phase_installation?: string | null }),
-          couleur: couleurPartenaire(r.partenaire),
+          couleur: estAffectePlanning(r) ? "#64748b" : "#f59e0b",
           date: `${dayKey(r.date_debut)} · ${creneauTexte(r.date_debut, r.creneau_fin, true)}`,
-          technicien: r.technicien ?? null,
+          technicien: r.technicien ?? (r.mission_technicien_id ? "Technicien affecté" : null),
           trajet:
             r.distance_km != null
               ? `${Math.round(Number(r.distance_km))} km · ${dureeFr(Number(r.duree_trajet_min ?? 0))}`
               : null,
         })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [toutes, partenaires.data],
+    [toutes, rows],
   );
 
   /** Chantiers à venir non annulés : base de la tournée optimisée. */
@@ -1899,52 +1890,64 @@ function PlanningPage() {
       </div>
 
       <section aria-label="Vue globale des chantiers" className="mb-6 space-y-3">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-          {VUES_PILOTAGE.map((v) => (
-            <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, pilotage: v.id })}
-              onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setRechercheArchives(''); setVueBilan(false); }}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {[{ id: "tous", label: "Tous les chantiers" }, ...CATEGORIES_PLANNING].map((v) => (
+            <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, pilotage: v.id, q: '' })}
+              onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setVueBilan(false); }}
               aria-current={vuePilotage === v.id ? 'page' : undefined}
               className={`min-w-0 rounded-xl border p-4 transition ${vuePilotage === v.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:border-primary/50'}`}>
-              <span className="block text-3xl font-extrabold text-primary">{list.isLoading ? '…' : toutes.filter((r) => correspondPilotage(r, v.id)).length}</span>
+              <span className="block text-3xl font-extrabold text-primary">{list.isLoading ? '…' : toutes.filter((r) => correspondAffectationPlanning(r, filtreAffectation) && (v.id === 'tous' || categoriePlanning(r) === v.id)).length}</span>
               <span className="mt-1 block text-sm font-semibold">{v.label}</span>
             </Link>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">Tous les historiques sont conservés. Un chantier affecté peut aussi être en cours ou signalé : ces indicateurs ne s’additionnent pas.</p>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
-          <span className="min-w-0 flex-1">Après les travaux : les attachements décrivent ce qui est facturé ; le suivi administratif contrôle commande, facture, réception et dépôt.</span>
+        <p className="text-xs text-muted-foreground">Chaque dossier est rangé dans une seule catégorie. Dépliez une catégorie, puis cliquez sur le dossier. Les clôturés restent consultables, mais ne sont plus sur la carte.</p>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+          <label className="grid gap-1 text-xs font-semibold">Affectation
+            <select aria-label="Filtrer par affectation" value={filtreAffectation} onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, affectation: e.target.value }) }); }} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
+              <option value="tous">Toute l’équipe</option><option value="affectes">Affectés</option><option value="non_affectes">Non affectés / à affecter</option>
+            </select>
+          </label>
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">La carte et les catégories suivent les mêmes filtres. La recherche retrouve les dossiers dans tous les historiques.</p>
+        </div>
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-3 text-sm sm:flex sm:flex-wrap sm:items-center">
+          <span className="min-w-0 sm:flex-1">Après les travaux : les attachements décrivent ce qui est facturé ; le suivi administratif contrôle commande, facture, réception et dépôt.</span>
           <Button variant="outline" size="sm" asChild><Link to="/suivi">Suivi administratif</Link></Button>
           <Button variant="outline" size="sm" asChild><Link to="/attachements">Attachements</Link></Button>
         </div>
       </section>
 
-      {vuePilotage === 'tous' && toutes.some((r) => correspondPilotage(r, 'en_cours')) && (
-        <div className={`mb-6 rounded-xl border border-violet-400/60 bg-violet-50 p-4 dark:bg-violet-500/10 ${modeIntervention ? "hidden md:block" : ""}`}>
-          <p className="text-mono text-xs font-bold uppercase tracking-[0.14em] text-violet-700 dark:text-violet-300">
-            Travaux en cours
-          </p>
-          <ul className="mt-2 grid gap-2">
-            {toutes.filter((r) => correspondPilotage(r, 'en_cours')).map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActive(r.id);
-                    setDossier(r.id);
-                  }}
-                  className="w-full text-left rounded-lg bg-card/70 px-3 py-3 text-base font-semibold hover:text-primary"
-                >
-                  {r.client_nom}
-                  <span className="font-normal text-muted-foreground">
-                    {" "}
-                    · {r.cp_ville || r.adresse}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+          {(
+            <div className="space-y-2">
+              <input
+                type="search"
+                aria-label="Rechercher dans tous les dossiers"
+                value={rechercheArchives}
+                onChange={(e) => setRechercheArchives(e.target.value)}
+                placeholder={vueListe === "recherche" ? "Point client : nom du client, ville, donneur d'ordre (ENSIO, BUMP…), type d'intervention…" : "Rechercher : nom du client, département (ex. 44), BUMP, CAP BORNES, 50FIVE…"}
+                className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm"
+              />
+              <div className="flex flex-wrap gap-2">
+                {[...new Set(toutes.filter((r) => vueListe === "recherche" || ongletDe(r) === "clotures").map((r) => r.reseau_client ? operateurTerrain(r.reseau_client) : null).filter(Boolean) as string[])]
+                  .sort((a, b) => a.localeCompare(b, "fr"))
+                  .map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setRechercheArchives((q) => (q.toLowerCase() === n.toLowerCase() ? "" : n))}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${rechercheArchives.toLowerCase() === n.toLowerCase() ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                {rechercheArchives && (
+                  <button type="button" onClick={() => setRechercheArchives("")} className="rounded-full border border-border px-3 py-1.5 text-xs">
+                    Effacer ({rows.length} trouvé{rows.length > 1 ? "s" : ""})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
       {vueBilan && (
         <div className="mb-8 bg-card border border-border rounded-xl p-5 shadow-sm">
@@ -2410,8 +2413,8 @@ function PlanningPage() {
               </Button>
             </div>
             <div className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-semibold text-muted-foreground sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
-              {[...new Set(points.map(p => p.technicien).filter((nom): nom is string => !!nom))].map(nom => <Legende key={nom} color={couleurTechnicien(nom)} label={nom} />)}
-              <Legende color={couleurTechnicien(null)} label="À affecter" />
+              <Legende color="#64748b" label="Affecté" />
+              <Legende color="#f59e0b" label="À affecter" />
               <span>△ Bord rouge : problème</span>
               <span>▰ Bord orange : en pause</span>
             </div>
@@ -2424,7 +2427,7 @@ function PlanningPage() {
               </p>
             )}
             <InterventionsMap
-              couleursTechniciens
+              presentationGrise
               markers={points}
               activeId={active}
               onSelect={choisirDepuisCarte}
@@ -2563,88 +2566,11 @@ function PlanningPage() {
               <CalendarClock className="h-4 w-4 text-primary" />
               {vueListe === "recherche" ? (VUES_PILOTAGE.find((v) => v.id === vuePilotage)?.label ?? 'Tous les chantiers') : vueListe === "clotures" ? "Chantiers clôturés" : vueListe === "annules" ? "Rendez-vous annulés" : "Rendez-vous programmés"}
             </h2>
-            <div className="ml-auto inline-flex flex-wrap rounded-xl border border-border p-0.5" onClick={() => { void navigate({ search: (prev) => ({ ...prev, pilotage: 'tous' }) }); }}>
-              <button
-                type="button"
-                onClick={() => { setVueListe("encours"); setFiltreStatut("tous"); }}
-                className={`text-[11px] px-3 py-1.5 rounded-full transition ${
-                  vueListe === "encours" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                À faire ({nbEnCours})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setVueListe("annules"); setFiltreStatut("tous"); }}
-                className={`text-[11px] px-3 py-1.5 rounded-full transition ${
-                  vueListe === "annules" ? "bg-destructive text-destructive-foreground" : "text-muted-foreground hover:text-destructive"
-                }`}
-              >
-                Annulés ({nbAnnules})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setVueListe("clotures"); setFiltreStatut("tous"); }}
-                className={`text-[11px] px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 transition ${
-                  vueListe === "clotures" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                <Archive className="h-3.5 w-3.5" /> Chantiers clôturés ({nbArchives})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setVueListe("recherche"); setFiltreStatut("tous"); setFiltreProbleme(false); }}
-                className={`text-[11px] px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 transition ${
-                  vueListe === "recherche" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                <Search className="h-3.5 w-3.5" /> Tous les historiques
-              </button>
-            </div>
+            <span className="ml-auto text-xs text-muted-foreground">{rows.length} dossier{rows.length > 1 ? 's' : ''}</span>
           </div>
 
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <div className="flex min-w-max items-center gap-2">
-            {[
-              { v: "tous", l: vueListe === "encours" ? "Tous sauf partiels" : "Tous", point: "bg-muted-foreground" },
-              ...STATUTS.filter((s) => (vueListe === "annules" ? false : s.v !== "annule")).map((s) => ({ v: s.v, l: s.l, point: styleStatut(s.v).point })),
-            ].map((f) => {
-              const nb =
-                f.v === "tous"
-                  ? toutes.filter((r) => ongletDe(r) === vueListe && (vueListe !== "encours" || r.statut !== "en_pause")).length
-                  : toutes.filter(
-                      (r) => ongletDe(r) === vueListe && r.statut === f.v,
-                    )
-                      .length;
-              const on = filtreStatut === f.v;
-              // Un état vide ne s'affiche pas : moins de chiffres à lire.
-              if (f.v !== "tous" && nb === 0 && !on) return null;
-              return (
-                <button
-                  key={f.v}
-                  type="button"
-                  onClick={() => setFiltreStatut(f.v)}
-                  className={`shrink-0 text-mono text-[11px] px-3 py-1.5 rounded-full border inline-flex items-center gap-1.5 transition ${
-                    on
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border text-muted-foreground hover:border-primary/60"
-                  }`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${f.point}`} /> {f.l} ({nb})
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setFiltreProbleme((v) => !v)}
-              className={`shrink-0 text-mono text-[11px] px-3 py-1.5 rounded-full border inline-flex items-center gap-1.5 transition ${
-                filtreProbleme
-                  ? "border-red-600 bg-red-600/15 text-red-700 dark:text-red-300"
-                  : "border-border text-muted-foreground hover:border-red-600/60 hover:text-red-700 dark:hover:text-red-300"
-              }`}
-            >
-              <TriangleAlert className="h-3.5 w-3.5" /> Problématiques ({toutes.filter((r) => ongletDe(r) === vueListe && Boolean((r as { probleme?: boolean | null }).probleme)).length})
-            </button>
             <button
               type="button"
               onClick={() => setMontantsVisibles((v) => !v)}
@@ -2674,36 +2600,6 @@ function PlanningPage() {
             );
           })()}
 
-          {(vueArchives || vueListe === "recherche") && (
-            <div className="space-y-2">
-              <input
-                type="search"
-                value={rechercheArchives}
-                onChange={(e) => setRechercheArchives(e.target.value)}
-                placeholder={vueListe === "recherche" ? "Point client : nom du client, ville, donneur d'ordre (ENSIO, BUMP…), type d'intervention…" : "Rechercher : nom du client, département (ex. 44), BUMP, CAP BORNES, 50FIVE…"}
-                className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm"
-              />
-              <div className="flex flex-wrap gap-2">
-                {[...new Set(toutes.filter((r) => vueListe === "recherche" || ongletDe(r) === "clotures").map((r) => r.reseau_client ? operateurTerrain(r.reseau_client) : null).filter(Boolean) as string[])]
-                  .sort((a, b) => a.localeCompare(b, "fr"))
-                  .map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setRechercheArchives((q) => (q.toLowerCase() === n.toLowerCase() ? "" : n))}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${rechercheArchives.toLowerCase() === n.toLowerCase() ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                {rechercheArchives && (
-                  <button type="button" onClick={() => setRechercheArchives("")} className="rounded-full border border-border px-3 py-1.5 text-xs">
-                    Effacer ({rows.length} trouvé{rows.length > 1 ? "s" : ""})
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
           {list.isLoading ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           ) : !groups.length ? (
@@ -2721,9 +2617,9 @@ function PlanningPage() {
           ) : (
 
             groups.map(([day, items]) => (
-              <div key={day}>
-                <h2 className="text-mono text-xs text-primary uppercase mb-3">{day}</h2>
-                <ul className="grid gap-3 xl:grid-cols-2">
+              <details key={day} open={Boolean(rechercheArchives.trim()) || day.includes('Dossier sélectionné') || vuePilotage !== 'tous'} className="rounded-xl border border-border bg-card p-3" data-testid="categorie-planning">
+                <summary className="cursor-pointer text-sm font-bold text-foreground"><span className="ml-2">{day}</span><span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">{items.length}</span></summary>
+                <ul className="mt-3 grid gap-3 xl:grid-cols-2">
 
                   {items.map((r) => {
                     const v = voirieByRdv.get(r.id);
@@ -2802,7 +2698,7 @@ function PlanningPage() {
                               {r.receptionne_at && <span className="ml-2 text-emerald-600">· Réceptionné</span>}
                             </p>
                             {/* Réception validée par l'équipe (point client ENSIO en direct). */}
-                            {(r.statut === "termine" || r.statut === "realise" || r.receptionne_at) && (<div><button
+                            {toutOuvert && (r.statut === "termine" || r.statut === "realise" || r.receptionne_at) && (<div><button
                               type="button"
                               disabled={majOptions.isPending}
                               onClick={() => majOptions.mutate({ id: r.id, receptionne: !r.receptionne_at }, { onSuccess: () => toast.success(r.receptionne_at ? "Réception retirée" : "Chantier marqué réceptionné") })}
@@ -4112,7 +4008,7 @@ function PlanningPage() {
                     );
                   })}
                 </ul>
-              </div>
+              </details>
             ))
           )}
         </section>
@@ -4471,7 +4367,7 @@ function PlanningPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border">
             <InterventionsMap
-              couleursTechniciens
+              presentationGrise
               markers={points}
               activeId={active}
               onSelect={(id) => {

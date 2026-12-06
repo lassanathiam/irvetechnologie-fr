@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { correspondPilotage } from './pilotage-planning';
+import { correspondPilotage, categoriePlanning, visibleCartePlanning, correspondAffectationPlanning } from './pilotage-planning';
 
 describe('pilotage opérationnel sans changement des historiques', () => {
   it('conserve tous les historiques dans la vue globale', () => {
@@ -27,5 +27,34 @@ describe('pilotage opérationnel sans changement des historiques', () => {
     expect(correspondPilotage({ statut: 'planifie', technicien: 'Lassana' }, 'affectes')).toBe(true);
     expect(correspondPilotage({ statut: 'planifie', technicien: '' }, 'affectes')).toBe(false);
     expect(correspondPilotage({ statut: 'annule', technicien: 'Lassana' }, 'affectes')).toBe(false);
+  });
+});
+
+describe('classement du Planning de gestion', () => {
+  it('range les problèmes et les pauses dans des catégories distinctes', () => {
+    expect(categoriePlanning({ statut: 'en_pause', probleme: true })).toBe('problemes');
+    expect(categoriePlanning({ statut: 'en_pause' })).toBe('partiels');
+    expect(categoriePlanning({ statut: 'confirme', demarre_at: '2026-12-01' })).toBe('partiels');
+    expect(categoriePlanning({ statut: 'en_cours', demarre_at: '2026-12-01' })).toBe('en_cours');
+  });
+  it('distingue terminé et clôturé sans perdre les archives', () => {
+    expect(categoriePlanning({ statut: 'termine' })).toBe('termines');
+    expect(categoriePlanning({ statut: 'termine', archive: true, probleme: true })).toBe('clotures');
+    expect(categoriePlanning({ statut: 'termine', retour_complete_at: '2026-12-01', chantier_valide: true })).toBe('clotures');
+    expect(categoriePlanning({ statut: 'annule', archive: true })).toBe('annules');
+  });
+  it('ne garde aucun clôturé ou terminé sur la carte', () => {
+    expect(visibleCartePlanning({ statut: 'planifie', archive: true })).toBe(false);
+    expect(visibleCartePlanning({ statut: 'planifie', statut_facturation: 'paye' })).toBe(false);
+    expect(visibleCartePlanning({ statut: 'planifie', termine_at: '2026-12-01' })).toBe(false);
+    expect(visibleCartePlanning({ statut: 'termine' })).toBe(false);
+    expect(visibleCartePlanning({ statut: 'en_pause', probleme: true })).toBe(true);
+  });
+  it('filtre les affectations explicites sans modifier les droits', () => {
+    expect(correspondAffectationPlanning({ statut: 'planifie', mission_technicien_id: 'rayen' }, 'affectes')).toBe(true);
+    expect(correspondAffectationPlanning({ statut: 'planifie', technicien: '   ' }, 'non_affectes')).toBe(true);
+    expect(correspondAffectationPlanning({ statut: 'planifie', technicien: 'Altaj' }, 'non_affectes')).toBe(false);
+    expect(categoriePlanning({ statut: 'planifie', technicien: 'Altaj' })).toBe('programmes');
+    expect(categoriePlanning({ statut: 'planifie' })).toBe('a_affecter');
   });
 });
