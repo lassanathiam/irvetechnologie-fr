@@ -1,1 +1,2 @@
 - `/ma-borne-maison` (paid-social quiz, noindex): zone and lead level only from browser-safe `src/lib/questionnaire-borne.ts`, saved as a notes summary via `submitDemande` (why: qualified leads without schema change).
+- `/controle` (centre de contrôle, noindex) aggregates the day read-only via browser-safe `src/lib/centre-controle.ts`; it never writes assignment, billing or status (why: a presentation screen must not change records).

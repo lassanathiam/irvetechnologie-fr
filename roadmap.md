@@ -299,3 +299,7 @@
 - [x] Grande carte pleine largeur avant les rendez-vous ; affectations à côté des dossiers et ouverture en grand conservées.
 - [x] Dates réellement affichées et masquables ; étiquettes séparées, couleurs conservées au masquage.
 - [x] Vérification ordinateur/téléphone et sélection avec données fictives navigateur, sans changement des vrais dossiers.
+
+## Centre de contrôle
+- [x] Écran /controle : indicateurs du jour, carte en bornes, avancement, rangement, équipes, opérateurs, prochains rendez-vous, plein écran.
+- [x] 9 tests d'agrégation + vérification ordinateur/téléphone avec données fictives, sans aucune écriture.

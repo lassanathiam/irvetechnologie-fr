@@ -895,6 +895,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   padding: 0.25rem;
 }
 
+/* Centre de contrôle : le fond sombre occupe toute la largeur de l'écran, téléphone compris. */
+.pro-main:has(.controle-page) { padding: 0; background: var(--dashboard-navy); }
+
 /* Garde-fou téléphone : rien ne doit dépasser la largeur de l'écran dans l'espace pro. */
 @media (max-width: 640px) {
   html, body { width: 100%; max-width: 100%; overflow-x: hidden; }

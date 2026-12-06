@@ -1,0 +1,126 @@
+/** Centre de contrôle : agrégations de lecture seule pour l'écran de pilotage. */
+import { CATEGORIES_PLANNING, categoriePlanning } from "@/lib/pilotage-planning";
+import { operateurTerrain } from "@/lib/planning-terrain";
+
+export type ChantierControle = {
+  id: string;
+  date_debut: string;
+  statut: string;
+  client_nom?: string | null;
+  cp_ville?: string | null;
+  technicien?: string | null;
+  mission_technicien_id?: string | null;
+  reseau_client?: string | null;
+  partenaire?: string | null;
+  lat?: number | string | null;
+  lng?: number | string | null;
+  distance_km?: number | string | null;
+  termine_at?: string | null;
+  demarre_at?: string | null;
+  probleme?: boolean | null;
+  archive?: boolean | null;
+  statut_facturation?: string | null;
+  retour_complete_at?: string | null;
+  chantier_valide?: boolean | null;
+  date_a_confirmer?: boolean | null;
+};
+
+/** Clé de journée en heure locale (jamais UTC : un chantier de 20 h change de jour sinon). */
+export function cleJour(valeur: string | Date): string {
+  const d = valeur instanceof Date ? valeur : new Date(valeur);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function estAujourdhui(valeur: string | Date, ref: Date = new Date()): boolean {
+  return cleJour(valeur) === cleJour(ref);
+}
+
+/** Rendez-vous du jour, annulations exclues. */
+export function chantiersDuJour<T extends ChantierControle>(rows: T[], ref: Date = new Date()): T[] {
+  const cle = cleJour(ref);
+  return rows.filter((r) => r.statut !== "annule" && cleJour(r.date_debut) === cle);
+}
+
+export type AvancementControle = {
+  total: number;
+  termines: number;
+  restants: number;
+  pourcentage: number;
+};
+
+/** Un chantier terminé = date de fin enregistrée ou statut de fin ; jamais la facturation. */
+export function estTermineControle(r: ChantierControle): boolean {
+  return Boolean(r.termine_at) || ["termine", "realise"].includes(r.statut);
+}
+
+export function avancementJour<T extends ChantierControle>(rows: T[]): AvancementControle {
+  const total = rows.length;
+  const termines = rows.filter((r) => estTermineControle(r)).length;
+  return {
+    total,
+    termines,
+    restants: total - termines,
+    pourcentage: total ? Math.round((termines / total) * 100) : 0,
+  };
+}
+
+/** Compteurs par catégorie de rangement, dans l'ordre du Planning, vides retirés. */
+export function compterParCategorie<T extends ChantierControle>(rows: T[]) {
+  const comptes = new Map<string, number>();
+  for (const r of rows) {
+    const cle = categoriePlanning(r);
+    comptes.set(cle, (comptes.get(cle) ?? 0) + 1);
+  }
+  return CATEGORIES_PLANNING.map(({ id, label }) => ({
+    id,
+    label,
+    total: comptes.get(id) ?? 0,
+  })).filter((c) => c.total > 0);
+}
+
+/** Charge de chaque intervenant du jour ; « À affecter » regroupe les sans-technicien. */
+export function compterParTechnicien<T extends ChantierControle>(rows: T[]) {
+  const map = new Map<string, { nom: string; total: number; termines: number }>();
+  for (const r of rows) {
+    const nom = r.technicien?.trim() || "À affecter";
+    const entree = map.get(nom) ?? { nom, total: 0, termines: 0 };
+    entree.total += 1;
+    if (estTermineControle(r)) entree.termines += 1;
+    map.set(nom, entree);
+  }
+  return [...map.values()].sort(
+    (a, b) => b.total - a.total || a.nom.localeCompare(b.nom, "fr"),
+  );
+}
+
+/** Opérateurs du jour, orthographes ramenées au libellé officiel. */
+export function compterParOperateur<T extends ChantierControle>(rows: T[]) {
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    const brut = (r.reseau_client ?? r.partenaire ?? "").trim();
+    if (!brut) continue;
+    const nom = operateurTerrain(brut);
+    map.set(nom, (map.get(nom) ?? 0) + 1);
+  }
+  return [...map.entries()]
+    .map(([nom, total]) => ({ nom, total }))
+    .sort((a, b) => b.total - a.total || a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Prochains rendez-vous à venir, avec un tolérance de 30 min de retard. */
+export function prochainsChantiers<T extends ChantierControle>(
+  rows: T[],
+  ref: Date = new Date(),
+  limite = 4,
+): T[] {
+  const maintenant = ref.getTime();
+  return rows
+    .filter((r) => r.statut !== "annule" && new Date(r.date_debut).getTime() >= maintenant - 30 * 60e3)
+    .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime())
+    .slice(0, limite);
+}
+
+/** Kilomètres planifiés du jour (allers enregistrés). */
+export function kmDuJour<T extends ChantierControle>(rows: T[]): number {
+  return Math.round(rows.reduce((t, r) => t + Number(r.distance_km ?? 0), 0));
+}

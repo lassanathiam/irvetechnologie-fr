@@ -21,6 +21,7 @@ import {
   LogOut,
   Bell,
   Menu,
+  MonitorPlay,
   Receipt,
   Sparkles,
   PenLine,
@@ -53,6 +54,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     label: "Pilotage",
     links: [
       { to: "/espace", label: "Tableau de bord", icon: LayoutDashboard },
+      { to: "/controle", label: "Centre de contrôle", icon: MonitorPlay },
       { to: "/notifications", label: "Notifications", icon: Bell },
     ],
   },

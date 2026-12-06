@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'bun:test';
+import {
+  avancementJour,
+  chantiersDuJour,
+  cleJour,
+  compterParCategorie,
+  compterParOperateur,
+  compterParTechnicien,
+  estAujourdhui,
+  kmDuJour,
+  prochainsChantiers,
+  type ChantierControle,
+} from './centre-controle';
+
+const jour = (heure: number, minute = 0) => new Date(2026, 11, 6, heure, minute).toISOString();
+const lendemain = (heure: number) => new Date(2026, 11, 7, heure).toISOString();
+
+const rdv = (sur: Partial<ChantierControle> & { id: string; date_debut: string }): ChantierControle => ({
+  statut: 'planifie',
+  client_nom: null,
+  cp_ville: null,
+  technicien: null,
+  mission_technicien_id: null,
+  reseau_client: null,
+  partenaire: null,
+  lat: null,
+  lng: null,
+  distance_km: null,
+  termine_at: null,
+  demarre_at: null,
+  probleme: null,
+  archive: null,
+  statut_facturation: null,
+  retour_complete_at: null,
+  chantier_valide: null,
+  date_a_confirmer: null,
+  ...sur,
+});
+
+describe('clé de journée du centre de contrôle', () => {
+  it('range un chantier tardif dans sa journée locale', () => {
+    expect(cleJour(jour(20))).toBe('2026-12-06');
+    expect(estAujourdhui(jour(20), new Date(2026, 11, 6, 23, 30))).toBe(true);
+    expect(estAujourdhui(lendemain(1), new Date(2026, 11, 6, 23, 30))).toBe(false);
+  });
+});
+
+describe('rendez-vous du jour', () => {
+  const rows = [
+    rdv({ id: 'a', date_debut: jour(9), client_nom: 'Dupont' }),
+    rdv({ id: 'b', date_debut: jour(14) }),
+    rdv({ id: 'c', date_debut: jour(16), statut: 'annule' }),
+    rdv({ id: 'd', date_debut: lendemain(9) }),
+  ];
+  const ref = new Date(2026, 11, 6, 12, 0);
+
+  it('garde la journée et retire les annulations', () => {
+    expect(chantiersDuJour(rows, ref).map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('compte les terminés sur la date de fin, jamais sur la facturation', () => {
+    const avance = avancementJour([
+      rdv({ id: 'a', date_debut: jour(9), termine_at: jour(10) }),
+      rdv({ id: 'b', date_debut: jour(14), statut_facturation: 'facture' }),
+      rdv({ id: 'c', date_debut: jour(16), statut: 'realise' }),
+    ]);
+    expect(avance).toEqual({ total: 3, termines: 2, restants: 1, pourcentage: 67 });
+  });
+
+  it('ne divise pas par zéro sur une journée vide', () => {
+    expect(avancementJour([])).toEqual({ total: 0, termines: 0, restants: 0, pourcentage: 0 });
+  });
+});
+
+describe('catégories et équipes du jour', () => {
+  const rows = [
+    rdv({ id: 'a', date_debut: jour(9), probleme: true, technicien: 'Lassana Thiam' }),
+    rdv({ id: 'b', date_debut: jour(10), technicien: 'Lassana Thiam' }),
+    rdv({ id: 'c', date_debut: jour(14) }),
+  ];
+
+  it('place un chantier signalé en problématique et retire les catégories vides', () => {
+    const categories = compterParCategorie(rows);
+    expect(categories.map((c) => [c.id, c.total])).toEqual([
+      ['problemes', 1],
+      ['a_affecter', 1],
+      ['programmes', 1],
+    ]);
+  });
+
+  it('regroupe les sans-technicien sous « À affecter »', () => {
+    expect(compterParTechnicien(rows)).toEqual([
+      { nom: 'Lassana Thiam', total: 2, termines: 0 },
+      { nom: 'À affecter', total: 1, termines: 0 },
+    ]);
+  });
+});
+
+describe('opérateurs et prochains rendez-vous', () => {
+  it('ramène les orthographes au libellé officiel', () => {
+    const compte = compterParOperateur([
+      rdv({ id: 'a', date_debut: jour(9), reseau_client: 'time to plug' }),
+      rdv({ id: 'b', date_debut: jour(10), reseau_client: 'TIME2PLUG' }),
+      rdv({ id: 'c', date_debut: jour(11), reseau_client: 'TOTAL ENERGIES' }),
+      rdv({ id: 'd', date_debut: jour(12), reseau_client: '   ' }),
+    ]);
+    expect(compte).toEqual([
+      { nom: 'TIME2PLUG', total: 2 },
+      { nom: 'TotalEnergies', total: 1 },
+    ]);
+  });
+
+  it('conserve un retard de moins de trente minutes puis le laisse passer', () => {
+    const ref = new Date(2026, 11, 6, 12, 0);
+    const rows = [
+      rdv({ id: 'retard', date_debut: jour(11, 45) }),
+      rdv({ id: 'loin', date_debut: jour(11, 0) }),
+      rdv({ id: 'suivant', date_debut: jour(14) }),
+      rdv({ id: 'annule', date_debut: jour(15), statut: 'annule' }),
+    ];
+    expect(prochainsChantiers(rows, ref, 2).map((r) => r.id)).toEqual(['retard', 'suivant']);
+  });
+
+  it('additionne les kilomètres enregistrés du jour', () => {
+    expect(
+      kmDuJour([
+        rdv({ id: 'a', date_debut: jour(9), distance_km: 42 }),
+        rdv({ id: 'b', date_debut: jour(14), distance_km: '18.4' }),
+        rdv({ id: 'c', date_debut: jour(16) }),
+      ]),
+    ).toBe(60);
+  });
+});

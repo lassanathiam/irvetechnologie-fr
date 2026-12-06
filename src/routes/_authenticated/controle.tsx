@@ -1,0 +1,382 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import {
+  CalendarClock,
+  Gauge,
+  Loader2,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  Route as RouteIcon,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
+import { ProShell } from "@/components/ProShell";
+import { Button } from "@/components/ui/button";
+import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
+import { listRendezVous } from "@/lib/planning.functions";
+import { estAffectePlanning } from "@/lib/pilotage-planning";
+import { creneauTexte } from "@/lib/creneau";
+import {
+  avancementJour,
+  chantiersDuJour,
+  compterParCategorie,
+  compterParOperateur,
+  compterParTechnicien,
+  kmDuJour,
+  prochainsChantiers,
+  type ChantierControle,
+} from "@/lib/centre-controle";
+
+export const Route = createFileRoute("/_authenticated/controle")({
+  head: () => ({
+    meta: [
+      { title: "Centre de contrôle — Espace pro Borne de l'Ouest" },
+      {
+        name: "description",
+        content:
+          "Écran de pilotage : chantiers du jour, carte, avancée par catégorie, charge des équipes et opérateurs.",
+      },
+      { name: "robots", content: "noindex" },
+      { property: "og:title", content: "Centre de contrôle — Borne de l'Ouest" },
+      {
+        property: "og:description",
+        content: "Une seule écran pour voir la journée : chantiers, carte, équipes et opérateurs.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: ControlePage,
+});
+
+const COULEUR_AFFECTE = "#16a34a";
+const COULEUR_A_AFFECTER = "#f59e0b";
+
+const dateLongue = (d: Date) =>
+  d.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+const heure = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+function ControlePage() {
+  const fetchList = useServerFn(listRendezVous);
+  const list = useQuery({ queryKey: ["rendezvous"], queryFn: () => fetchList() });
+  const [maintenant, setMaintenant] = useState(() => new Date());
+  const [pleinEcran, setPleinEcran] = useState(false);
+
+  useEffect(() => {
+    const minute = window.setInterval(() => setMaintenant(new Date()), 30_000);
+    return () => window.clearInterval(minute);
+  }, []);
+
+  useEffect(() => {
+    const maj = () => setPleinEcran(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", maj);
+    return () => document.removeEventListener("fullscreenchange", maj);
+  }, []);
+
+  const basculerPleinEcran = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen();
+  };
+
+  const rows = (list.data ?? []) as ChantierControle[];
+  const jour = useMemo(() => chantiersDuJour(rows, maintenant), [rows, maintenant]);
+  const avancement = useMemo(() => avancementJour(jour), [jour]);
+  const categories = useMemo(() => compterParCategorie(jour), [jour]);
+  const equipes = useMemo(() => compterParTechnicien(jour), [jour]);
+  const operateurs = useMemo(() => compterParOperateur(rows), [rows]);
+  const prochains = useMemo(() => prochainsChantiers(rows, maintenant, 5), [rows, maintenant]);
+  const km = useMemo(() => kmDuJour(jour), [jour]);
+
+  const markers: MapMarker[] = useMemo(
+    () =>
+      jour
+        .filter((r) => r.lat != null && r.lng != null)
+        .map((r) => ({
+          id: r.id,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          label: r.client_nom ?? "Chantier",
+          sub: r.cp_ville ?? null,
+          statut: r.statut,
+          probleme: r.probleme ?? false,
+          couleur: estAffectePlanning(r) ? COULEUR_AFFECTE : COULEUR_A_AFFECTER,
+          date: `${creneauTexte(r.date_debut, null, true)}`,
+          technicien: r.technicien ?? (r.mission_technicien_id ? "Technicien affecté" : null),
+          trajet:
+            r.distance_km != null
+              ? `${Math.round(Number(r.distance_km))} km`
+              : null,
+        })),
+    [jour],
+  );
+
+  if (list.isLoading) {
+    return (
+      <ProShell dashboardReference>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-dashboard-green" />
+        </div>
+      </ProShell>
+    );
+  }
+
+  return (
+    <ProShell dashboardReference>
+      <div className="dashboard-reference controle-page min-h-[calc(100vh-4rem)] bg-dashboard-navy p-3 sm:p-5 lg:p-6">
+        <div className="mx-auto flex max-w-[1700px] flex-col gap-4">
+          <header className="flex flex-col gap-3 rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-dashboard-on-navy sm:text-3xl">
+                <Gauge className="h-6 w-6 text-dashboard-green" />
+                Centre de contrôle
+              </h1>
+              <p className="mt-1 text-sm text-dashboard-on-navy-muted">
+                <span className="first-letter:uppercase">{dateLongue(maintenant)}</span> ·{" "}
+                <span className="font-semibold text-dashboard-green">{heure(maintenant)}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline" size="sm" className="border-dashboard-navy-line bg-transparent text-dashboard-on-navy hover:bg-dashboard-navy-line">
+                <Link to="/planning">
+                  <CalendarClock className="h-4 w-4" />
+                  Planning
+                </Link>
+              </Button>
+              <Button
+                size="sm"
+                onClick={basculerPleinEcran}
+                className="bg-dashboard-green text-dashboard-navy hover:bg-dashboard-green/90"
+              >
+                {pleinEcran ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                {pleinEcran ? "Quitter le plein écran" : "Plein écran"}
+              </Button>
+            </div>
+          </header>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Carte label="Rendez-vous du jour" valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" />
+            <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % de la journée`} accent="green" />
+            <Carte label="Restants" valeur={String(avancement.restants)} detail="à réaliser aujourd'hui" accent="orange" />
+            <Carte
+              label="En alerte"
+              valeur={String(jour.filter((r) => r.probleme).length)}
+              detail="problèmes signalés"
+              accent="alert"
+            />
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,.85fr)]">
+            <section className="overflow-hidden rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-dashboard-navy-line px-4 py-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+                  <MapPin className="h-4 w-4 text-dashboard-green" />
+                  Chantiers du jour
+                </h2>
+                <span className="flex shrink-0 items-center gap-3 text-xs text-dashboard-on-navy-muted">
+                  <span className="flex items-center gap-1 whitespace-nowrap">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_AFFECTE }} />
+                    Affecté
+                  </span>
+                  <span className="flex items-center gap-1 whitespace-nowrap">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: COULEUR_A_AFFECTER }} />
+                    À affecter
+                  </span>
+                </span>
+              </div>
+              {markers.length ? (
+                <InterventionsMap
+                  markers={markers}
+                  height={pleinEcran ? 720 : 520}
+                  presentationBornes
+                  scrollWheelZoom
+                />
+              ) : (
+                <div className="flex h-72 flex-col items-center justify-center gap-2 text-dashboard-on-navy-muted">
+                  <MapPin className="h-7 w-7" />
+                  <p className="text-sm">Aucun chantier géolocalisé aujourd'hui.</p>
+                </div>
+              )}
+            </section>
+
+            <div className="flex flex-col gap-4">
+              <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+                  Avancement de la journée
+                </h2>
+                <div className="mt-3 flex items-center gap-4">
+                  <Anneau pourcentage={avancement.pourcentage} />
+                  <div className="min-w-0 text-dashboard-on-navy">
+                    <p className="text-3xl font-extrabold leading-none">{avancement.pourcentage} %</p>
+                    <p className="mt-1 text-xs text-dashboard-on-navy-muted">
+                      {avancement.termines} terminé(s) sur {avancement.total}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+                  Rangement des chantiers
+                </h2>
+                {categories.length ? (
+                  <ul className="mt-3 space-y-2">
+                    {categories.map((c) => (
+                      <li key={c.id} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs text-dashboard-on-navy">
+                          <span className="truncate">{c.label}</span>
+                          <strong>{c.total}</strong>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-dashboard-navy-line">
+                          <div
+                            className="h-full rounded-full bg-dashboard-green"
+                            style={{ width: `${Math.round((c.total / Math.max(avancement.total, 1)) * 100)}%` }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-dashboard-on-navy-muted">Rien à ranger aujourd'hui.</p>
+                )}
+              </section>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Bloc titre="Équipes du jour" icone={Users}>
+              {equipes.length ? (
+                <ul className="divide-y divide-dashboard-navy-line">
+                  {equipes.map((e) => (
+                    <li key={e.nom} className="flex items-center justify-between gap-3 py-2.5">
+                      <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{e.nom}</span>
+                      <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
+                        {e.termines}/{e.total} terminé(s)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Vide>Personne n'est affecté aujourd'hui.</Vide>
+              )}
+            </Bloc>
+
+            <Bloc titre="Opérateurs" icone={RouteIcon}>
+              {operateurs.length ? (
+                <ul className="divide-y divide-dashboard-navy-line">
+                  {operateurs.slice(0, 6).map((o) => (
+                    <li key={o.nom} className="flex items-center justify-between gap-3 py-2.5">
+                      <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{o.nom}</span>
+                      <strong className="shrink-0 text-dashboard-green">{o.total}</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Vide>Aucun opérateur rattaché.</Vide>
+              )}
+            </Bloc>
+
+            <Bloc titre="Prochains rendez-vous" icone={CalendarClock}>
+              {prochains.length ? (
+                <ul className="divide-y divide-dashboard-navy-line">
+                  {prochains.map((r) => (
+                    <li key={r.id} className="py-2.5">
+                      <Link
+                        to="/planning"
+                        search={{ rdv: r.id }}
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <span className="min-w-0 truncate text-sm text-dashboard-on-navy">
+                          {r.client_nom ?? "Chantier"}
+                        </span>
+                        <span className="shrink-0 text-xs font-semibold text-dashboard-green">
+                          {creneauTexte(r.date_debut, null, true)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Vide>Plus de rendez-vous à venir.</Vide>
+              )}
+            </Bloc>
+          </div>
+        </div>
+      </div>
+    </ProShell>
+  );
+}
+
+function Carte({
+  label,
+  valeur,
+  detail,
+  accent,
+}: {
+  label: string;
+  valeur: string;
+  detail: string;
+  accent: "blue" | "green" | "orange" | "alert";
+}) {
+  const teinte = {
+    blue: "text-dashboard-blue",
+    green: "text-dashboard-green",
+    orange: "text-dashboard-orange",
+    alert: "text-dashboard-alert",
+  }[accent];
+  return (
+    <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">{label}</p>
+      <p className={`mt-2 text-4xl font-extrabold leading-none ${teinte}`}>{valeur}</p>
+      <p className="mt-2 text-xs text-dashboard-on-navy-muted">{detail}</p>
+    </div>
+  );
+}
+
+function Anneau({ pourcentage }: { pourcentage: number }) {
+  const p = Math.max(0, Math.min(100, pourcentage));
+  return (
+    <div
+      className="grid h-20 w-20 shrink-0 place-items-center rounded-full"
+      style={{
+        background: `conic-gradient(var(--dashboard-green) ${p}%, var(--dashboard-navy-line) ${p}% 100%)`,
+      }}
+      aria-hidden="true"
+    >
+      <div className="grid h-14 w-14 place-items-center rounded-full bg-dashboard-navy-raised text-sm font-bold text-dashboard-on-navy">
+        {p}%
+      </div>
+    </div>
+  );
+}
+
+function Bloc({
+  titre,
+  icone: Icone,
+  children,
+}: {
+  titre: string;
+  icone: typeof Users;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+      <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
+        <Icone className="h-4 w-4 text-dashboard-green" />
+        {titre}
+      </h2>
+      <div className="mt-2">{children}</div>
+    </section>
+  );
+}
+
+function Vide({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 py-3 text-sm text-dashboard-on-navy-muted">
+      <TriangleAlert className="h-4 w-4" />
+      {children}
+    </p>
+  );
+}
