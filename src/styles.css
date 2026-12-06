@@ -394,6 +394,10 @@
 .pro-shell-reference .pro-sidebar {
   background-image: linear-gradient(180deg, var(--dashboard-navy), var(--sidebar));
 }
+/* En mode jour, le menu reste sombre pour conserver le contraste des libellés clairs. */
+:root:not(.dark) .pro-shell-reference .pro-sidebar {
+  background-image: linear-gradient(180deg, var(--sidebar-hover), var(--sidebar));
+}
 .pro-shell-reference .pro-logo-tile {
   background: transparent;
   box-shadow: none;
