@@ -302,6 +302,13 @@
       "when": 1796573866719,
       "tag": "0042_mission_notifications_privees",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796575094821,
+      "tag": "0043_restrict_blog_reads_to_published_articles",
+      "breakpoints": true
     }
   ]
 }
