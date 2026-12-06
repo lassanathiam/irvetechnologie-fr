@@ -103,6 +103,19 @@ export const lireMission=createServerFn({method:'GET'}).inputValidator((raw:unkn
   if(error) throw new Error('Lecture des missions impossible.');
   return {nom:tech.nom,telephone:tech.telephone,base:baseMission(tech),missions:rs??[]};
 });
+export const notificationsMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
+  const {accesMission}=await import('./mission-terrain.server');
+  const {lireNotificationsMission}=await import('./mission-notifications.server');
+  const {tech,db}=await accesMission(data);
+  return lireNotificationsMission(db,tech.id);
+});
+export const lireNotificationsTechnicien=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.extend({ids:z.array(z.string().uuid()).max(200)}).parse(raw)).handler(async({data})=>{
+  const {accesMission}=await import('./mission-terrain.server');
+  const {marquerNotificationsMission}=await import('./mission-notifications.server');
+  const {tech,db}=await accesMission(data);
+  await marquerNotificationsMission(db,tech.id,data.ids);
+  return {ok:true};
+});
 export const enregistrerAdresseMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.extend({adresse:z.string().trim().min(10).max(300)}).parse(raw)).handler(async({data})=>{
   const {accesMission}=await import('./mission-terrain.server');
   const {tech,db}=await accesMission(data);
@@ -235,7 +248,7 @@ export const lireColleguesMission=createServerFn({method:'GET'}).inputValidator(
 });
 export const partagerPositionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>tournee.extend({position:z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180)}).nullable()}).parse(raw)).handler(async({data})=>{
   const {accesMission,positionsCollegues}=await import('./mission-terrain.server');
-  if(!data.position) {const {tech,db}=await accesMission(data);await db.from('mission_positions').delete().eq('technicien_id',tech.id);return {ok:true};}
+  if(!data.position) {const {tech,db}=await accesMission(data);const {error}=await db.from('mission_positions').delete().eq('technicien_id',tech.id);if(error)throw new Error('Arrêt du partage impossible. Réessayez.');return {ok:true};}
   const {tech,db}=await positionsCollegues(data);
   const {error}=await db.from('mission_positions').upsert({technicien_id:tech.id,tournee_id:data.tournee_id,...data.position,updated_at:new Date().toISOString()});
   if(error) throw new Error('Partage de position impossible.');

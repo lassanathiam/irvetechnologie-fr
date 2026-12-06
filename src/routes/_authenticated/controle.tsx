@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ProShell } from "@/components/ProShell";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { getDashboard, listRendezVous } from "@/lib/planning.functions";
 import { basesTechniciens } from "@/lib/mission-terrain.functions";
@@ -37,6 +38,8 @@ import {
   departementChantier,
   nomEquipeUnifie,
   construireCarteNomsEquipe,
+  dossiersControle,
+  type ConsultationControle,
   type ChantierControle,
   type PeriodeControle,
 } from "@/lib/centre-controle";
@@ -91,6 +94,7 @@ function ControlePage() {
   const [plage, setPlage] = useState({ debut: "", fin: "" });
   const [joursOuverts, setJoursOuverts] = useState<Record<string, boolean>>({});
   const [toutesFactures, setToutesFactures] = useState(false);
+  const [consultation,setConsultation] = useState<ConsultationControle|null>(null);
 
   useEffect(() => {
     const minute = window.setInterval(() => setMaintenant(new Date()), 30_000);
@@ -199,14 +203,15 @@ function ControlePage() {
           </header>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Carte label={`Rendez-vous (${periodeInfo.label.toLowerCase()})`} valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" />
-            <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % ${periodeInfo.libelle}`} accent="green" />
-            <Carte label="Restants" valeur={String(avancement.restants)} detail={`à réaliser ${periodeInfo.libelle}`} accent="orange" />
+            <Carte label={`Rendez-vous (${periodeInfo.label.toLowerCase()})`} valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" onClick={()=>setConsultation({titre:'Rendez-vous',type:'tous'})} />
+            <Carte label="Terminés" valeur={String(avancement.termines)} detail={`${avancement.pourcentage} % ${periodeInfo.libelle}`} accent="green" onClick={()=>setConsultation({titre:'Chantiers terminés',type:'termines'})} />
+            <Carte label="Restants" valeur={String(avancement.restants)} detail={`à réaliser ${periodeInfo.libelle}`} accent="orange" onClick={()=>setConsultation({titre:'Chantiers restants',type:'restants'})} />
             <Carte
               label="En alerte"
               valeur={String(selection.filter((r) => r.probleme).length)}
               detail="problèmes signalés"
               accent="alert"
+              onClick={()=>setConsultation({titre:'Chantiers en alerte',type:'alertes'})}
             />
           </div>
 
@@ -246,6 +251,7 @@ function ControlePage() {
                 !carteGrande ? (
                   <InterventionsMap
                     markers={markers}
+                    onSelect={id=>setConsultation({titre:'Dossier du chantier',type:'chantier',valeur:id})}
                     height={520}
                     techniciens={basesTech.data}
                     presentationBornes
@@ -265,7 +271,7 @@ function ControlePage() {
                 <h2 className="text-sm font-bold uppercase tracking-wide text-dashboard-on-navy">
                   Avancement — {periodeInfo.label}
                 </h2>
-                <div className="mt-3 flex items-center gap-4">
+                <button type="button" aria-label="Consulter les chantiers de l’avancement" onClick={()=>setConsultation({titre:'Avancement des chantiers',type:'tous'})} className="mt-3 flex w-full items-center gap-4 rounded-md text-left hover:bg-dashboard-navy-line focus-visible:outline-2 focus-visible:outline-dashboard-green">
                   <Anneau pourcentage={avancement.pourcentage} />
                   <div className="min-w-0 text-dashboard-on-navy">
                     <p className="text-3xl font-extrabold leading-none">{avancement.pourcentage} %</p>
@@ -273,7 +279,7 @@ function ControlePage() {
                       {avancement.termines} terminé(s) sur {avancement.total}
                     </p>
                   </div>
-                </div>
+                </button>
               </section>
 
               <section className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
@@ -283,7 +289,7 @@ function ControlePage() {
                 {categories.length ? (
                   <ul className="mt-3 space-y-2">
                     {categories.map((c) => (
-                      <li key={c.id} className="space-y-1">
+                      <li key={c.id}><button type="button" aria-label={`Consulter ${c.label}`} onClick={()=>setConsultation({titre:c.label,type:'categorie',valeur:c.id})} className="w-full space-y-1 rounded-md p-1 text-left hover:bg-dashboard-navy-line focus-visible:outline-2 focus-visible:outline-dashboard-green">
                         <div className="flex items-center justify-between gap-2 text-xs text-dashboard-on-navy">
                           <span className="truncate">{c.label}</span>
                           <strong>{c.total}</strong>
@@ -294,7 +300,7 @@ function ControlePage() {
                             style={{ width: `${Math.round((c.total / Math.max(avancement.total, 1)) * 100)}%` }}
                           />
                         </div>
-                      </li>
+                      </button></li>
                     ))}
                   </ul>
                 ) : (
@@ -309,14 +315,14 @@ function ControlePage() {
               {equipes.length ? (
                 <ul className="divide-y divide-dashboard-navy-line">
                   {equipes.map((e) => (
-                    <li key={e.nom} className="flex items-center justify-between gap-3 py-2.5">
+                    <li key={e.nom}><button type="button" aria-label={`Consulter les chantiers de ${e.nom}`} onClick={()=>setConsultation({titre:`Équipe — ${e.nom}`,type:'equipe',valeur:e.nom})} className="flex w-full items-center justify-between gap-3 rounded-md py-2.5 text-left hover:bg-dashboard-navy-line focus-visible:outline-2 focus-visible:outline-dashboard-green">
                       <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{e.nom}</span>
                       <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
                         {e.termines}/{e.total} terminé(s)
                         {!e.total ? <span className="block">Aucun RDV sur cette période</span> : null}
                         {e.cadence ? <> · <strong className="text-dashboard-green">{e.cadence.toLocaleString("fr-FR")}/jour</strong></> : null}
                       </span>
-                    </li>
+                    </button></li>
                   ))}
                 </ul>
               ) : (
@@ -328,12 +334,12 @@ function ControlePage() {
               {operateurs.length ? (
                 <ul className="divide-y divide-dashboard-navy-line">
                   {operateurs.slice(0, 6).map((o) => (
-                    <li key={o.nom} className="flex items-center justify-between gap-3 py-2.5">
+                    <li key={o.nom}><button type="button" aria-label={`Consulter les chantiers ${o.nom}`} onClick={()=>setConsultation({titre:`Opérateur — ${o.nom}`,type:'operateur',valeur:o.nom})} className="flex w-full items-center justify-between gap-3 rounded-md py-2.5 text-left hover:bg-dashboard-navy-line focus-visible:outline-2 focus-visible:outline-dashboard-green">
                       <span className="min-w-0 truncate text-sm text-dashboard-on-navy">{o.nom}</span>
                       <span className="shrink-0 text-xs text-dashboard-on-navy-muted">
                         <strong className="text-sm text-dashboard-orange">{o.enCours}</strong> en cours · {o.termines} terminé(s)
                       </span>
-                    </li>
+                    </button></li>
                   ))}
                 </ul>
               ) : (
@@ -411,7 +417,7 @@ function ControlePage() {
             </div>
 
             <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-              <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
+              <Link to="/factures" aria-label="Consulter les factures du chiffre d’affaires encaissé" className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4 hover:border-dashboard-green focus-visible:outline-2 focus-visible:outline-dashboard-green">
                 <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
                   Chiffre d’affaires encaissé
                 </p>
@@ -421,9 +427,9 @@ function ControlePage() {
                 <p className="mt-2 text-xs text-dashboard-on-navy-muted">
                   {euro(statsFinances?.caMois ?? 0)} encaissé ce mois
                 </p>
-              </div>
+              </Link>
 
-              <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
+              <Link to="/factures" aria-label="Consulter les factures en attente" className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4 hover:border-dashboard-green focus-visible:outline-2 focus-visible:outline-dashboard-green">
                 <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
                   Factures en attente
                 </p>
@@ -433,7 +439,7 @@ function ControlePage() {
                 <p className="mt-2 text-xs text-dashboard-on-navy-muted">
                   {facturesEnAttente.length} facture(s) à encaisser
                 </p>
-              </div>
+              </Link>
 
               <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">
@@ -472,6 +478,7 @@ function ControlePage() {
             </div>
           </section>
         </div>
+        <Dialog open={Boolean(consultation)} onOpenChange={ouvert=>{if(!ouvert)setConsultation(null);}}><DialogContent className="pro-shell max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{consultation?.titre}</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">{periodeInfo.label} · Consultation uniquement</p>{consultation&&(()=>{const dossiers=dossiersControle(selection,consultation,(basesTech.data??[]).map(t=>t.nom));return <><p className="font-semibold">{dossiers.length} chantier(s)</p>{!dossiers.length?<p>Aucun chantier dans cette sélection.</p>:<ul className="space-y-2">{dossiers.map(r=><li key={r.id}><Link to="/planning" search={{rdv:r.id}} className="block rounded-lg border border-border p-3 hover:border-primary"><strong className="block">{r.client_nom??'Chantier'}</strong><span className="block text-sm text-muted-foreground">{creneauTexte(r.date_debut,null,true)} · {r.cp_ville??'Adresse à préciser'}</span><span className="block text-xs text-primary">{nomEquipeUnifie(r.technicien,nomsEquipe)} · Ouvrir le dossier</span></Link></li>)}</ul>}</>;})()}</DialogContent></Dialog>
         {carteGrande ? (
           <div
             role="dialog"
@@ -498,6 +505,7 @@ function ControlePage() {
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-dashboard-navy-line">
               <InterventionsMap
                 markers={markers}
+                onSelect={id=>{setCarteGrande(false);setConsultation({titre:'Dossier du chantier',type:'chantier',valeur:id});}}
                 techniciens={basesTech.data}
                 height={760}
                 presentationBornes
@@ -516,11 +524,13 @@ function Carte({
   valeur,
   detail,
   accent,
+  onClick,
 }: {
   label: string;
   valeur: string;
   detail: string;
   accent: "blue" | "green" | "orange" | "alert";
+  onClick: () => void;
 }) {
   const teinte = {
     blue: "text-dashboard-blue",
@@ -529,11 +539,11 @@ function Carte({
     alert: "text-dashboard-alert",
   }[accent];
   return (
-    <div className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4">
+    <button type="button" aria-label={`Consulter ${label}`} onClick={onClick} className="rounded-lg border border-dashboard-navy-line bg-dashboard-navy-raised p-4 text-left hover:border-dashboard-green focus-visible:outline-2 focus-visible:outline-dashboard-green">
       <p className="text-xs font-semibold uppercase tracking-wide text-dashboard-on-navy-muted">{label}</p>
       <p className={`mt-2 text-4xl font-extrabold leading-none ${teinte}`}>{valeur}</p>
       <p className="mt-2 text-xs text-dashboard-on-navy-muted">{detail}</p>
-    </div>
+    </button>
   );
 }
 

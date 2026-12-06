@@ -1503,6 +1503,55 @@ export type Database = {
           },
         ]
       }
+      mission_notifications: {
+        Row: {
+          created_at: string
+          id: string
+          lu_at: string | null
+          message: string
+          rendezvous_id: string
+          technicien_id: string
+          titre: string
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lu_at?: string | null
+          message: string
+          rendezvous_id: string
+          technicien_id: string
+          titre: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lu_at?: string | null
+          message?: string
+          rendezvous_id?: string
+          technicien_id?: string
+          titre?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_notifications_rendezvous_id_fkey"
+            columns: ["rendezvous_id"]
+            isOneToOne: false
+            referencedRelation: "rendezvous"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_notifications_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_positions: {
         Row: {
           lat: number

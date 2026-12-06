@@ -23,24 +23,40 @@ export function missionsCartographiables<T extends { lat: number | string | null
 }
 
 export function joursMissionTerrain(missions: { date_debut: string; statut: string; termine_at: string | null }[], maintenant = Date.now()) {
-  const jourParis = (date: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-  const [annee, mois, jour] = jourParis(maintenant).split('-').map(Number);
-  const depart = Date.UTC(annee ?? 0, (mois ?? 1) - 1, jour ?? 1, 12);
-  const datesTravaillees = new Set(missions.filter(m => !m.termine_at && !['termine', 'realise', 'annule'].includes(m.statut)).map(m => new Date(m.date_debut).getTime()).filter(Number.isFinite).map(jourParis));
-  const jours: string[] = [];
-  for (let offset = 0; jours.length < 2; offset++) {
-    const timestamp = depart + offset * 86_400_000;
-    const date = jourParis(timestamp);
-    const semaine = new Date(timestamp).getUTCDay();
-    if ((semaine !== 0 && semaine !== 6) || datesTravaillees.has(date)) jours.push(date);
-  }
-  return jours;
+  return semaineMissionTerrain(missions, lundiMissionTerrain(maintenant)).map(j => j.jour);
+}
+
+export function jourMissionTerrain(date: string | number) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(date));
+}
+export function decalerJourMission(jour: string, jours: number) {
+  const date = new Date(`${jour}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + jours);
+  return date.toISOString().slice(0, 10);
+}
+/** Le week-end, préparer la semaine qui arrive ; dates toujours en heure de Paris. */
+export function lundiMissionTerrain(maintenant = Date.now()) {
+  const jour = jourMissionTerrain(maintenant);
+  const n = new Date(`${jour}T12:00:00Z`).getUTCDay();
+  return decalerJourMission(jour, n === 0 ? 1 : n === 6 ? 2 : 1 - n);
+}
+export function semaineMissionTerrain<T extends { date_debut: string; statut: string }>(missions: T[], lundi: string) {
+  const jours = Array.from({ length: 7 }, (_, i) => {
+    const jour = decalerJourMission(lundi, i);
+    return { jour, items: missions.filter(m => m.statut !== 'annule' && jourMissionTerrain(m.date_debut) === jour).sort((a,b) => a.date_debut.localeCompare(b.date_debut)) };
+  });
+  return jours.filter((j,i) => i < 5 || j.items.length > 0);
+}
+export function rechercherMission<T extends { client_nom: string; adresse: string; cp_ville?: string | null; reseau_client?: string | null; titre?: string | null; technicien?: string | null }>(missions: T[], saisie: string) {
+  const normaliser = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const mots = normaliser(saisie).split(/\s+/).filter(Boolean);
+  return missions.filter(m => mots.every(mot => normaliser([m.client_nom,m.adresse,m.cp_ville,m.reseau_client,m.titre,m.technicien].filter(Boolean).join(' ')).includes(mot)));
 }
 
 export function classerMissionsTerrain<T extends { date_debut: string; statut: string; termine_at: string | null; probleme?: boolean | null }>(missions: T[], maintenant = Date.now()) {
   const jourParis = (date: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
   const jours = joursMissionTerrain(missions, maintenant);
-  const dernierJour = jours[1] ?? jours[0] ?? '';
+  const dernierJour = jours.at(-1) ?? '';
   const groupes = { proches: [] as T[], a_venir: [] as T[], retard: [] as T[], pause_probleme: [] as T[], termines: [] as T[] };
   for (const mission of missions) {
     if (mission.statut === 'annule') continue;

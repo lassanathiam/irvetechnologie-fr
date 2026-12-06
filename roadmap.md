@@ -316,3 +316,9 @@
 - [x] Afficher les problèmes en triangles et les chantiers en cours/pauses à moitié remplis en jaune, couleurs techniciens conservées.
 - [x] Vérifier Rayen, compteurs et repères sur ordinateur/téléphone sans changer les rendez-vous.
 - Centre et Accès techniciens vérifiés sur compte/données d’essai ; données du rendez-vous Rayen confirmées en lecture seule. Planning, Mission terrain et sous-traitants relus : mêmes repères partagés ; signalement manquant ajouté à la carte sous-traitant. Aucun statut, rendez-vous, paiement ni droit modifié. 30 tests réussis.
+
+## Portail technicien — 6 décembre 2026
+- [x] Semaine lundi-vendredi repliable dès l’ouverture, recherche de chantier et adresse discrète ; sauvegarde/relecture et mobile vérifiés avec un accès d’essai.
+- [x] Notifications privées et historique d’actions persistants ; affectation/démarrage/clôture relus après rechargement, marquage lu et isolation testés.
+- [x] Partage de position enregistré et relu entre deux accès d’essai de la même tournée ; arrêt et refus GPS vérifiés, secours réseau testé ; vraie utilisation sur téléphones physiques après publication reste à valider.
+- [x] Indicateurs, catégories, équipes, opérateurs et repères de carte cliquables ; Finances ouvre les factures ; essais ordinateur/téléphone terminés et données fictives supprimées.

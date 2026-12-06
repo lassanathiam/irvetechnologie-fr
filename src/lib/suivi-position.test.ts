@@ -41,3 +41,14 @@ describe('Partage volontaire de position', () => {
     expect(s.erreurs).toEqual(['Partage indisponible.']); expect(s.confirme()).toBe(0); await s.stop();
   });
 });
+it('utilise la localisation réseau si le GPS précis ne répond pas, sans confirmer avant la sauvegarde', async () => {
+  let erreurGps!: PositionErrorCallback;
+  const envois:(PositionPartagee|null)[]=[];
+  let confirme=0;
+  const stop=suivrePosition({
+    gps:{watchPosition:(_ok,ko)=>{erreurGps=ko!;return 1;},clearWatch:()=>{},getCurrentPosition:(ok,_ko,opts)=>{expect(opts?.enableHighAccuracy).toBe(false);ok({coords:{latitude:47.2,longitude:-1.5}} as GeolocationPosition);}},
+    envoyer:async p=>{envois.push(p);},afficher:()=>{},confirmer:()=>{confirme++;},erreur:()=>{throw new Error('Le secours GPS aurait dû réussir');},programmer:()=>()=>{},
+  });
+  erreurGps({code:3} as GeolocationPositionError);await finirEnvoi();
+  expect(envois).toEqual([{lat:47.2,lng:-1.5}]);expect(confirme).toBe(1);await stop();
+});

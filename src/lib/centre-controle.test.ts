@@ -202,3 +202,14 @@ describe('enrichissements centre de contrôle', () => {
     expect(departementChantier('Nantes')).toBeNull();
   });
 });
+
+import { dossiersControle } from './centre-controle';
+it('les raccourcis du Centre ouvrent exactement les dossiers comptés, sans sortir de la sélection', () => {
+  const rows=[{id:'1',date_debut:'2026-12-07T09:00:00Z',statut:'confirme',technicien:'LASSANA',reseau_client:'50FIVE'}, {id:'2',date_debut:'2026-12-08T09:00:00Z',statut:'termine',technicien:'Lassana Thiam',reseau_client:'50five'}, {id:'3',date_debut:'2026-12-09T09:00:00Z',statut:'en_pause',technicien:'Rayen',reseau_client:'DKV',probleme:true}];
+  expect(dossiersControle(rows,{titre:'Terminé',type:'termines'}).map(r=>r.id)).toEqual(['2']);
+  expect(dossiersControle(rows,{titre:'Restant',type:'restants'}).map(r=>r.id)).toEqual(['1','3']);
+  expect(dossiersControle(rows,{titre:'Alertes',type:'alertes'}).map(r=>r.id)).toEqual(['3']);
+  expect(dossiersControle(rows,{titre:'Équipe',type:'equipe',valeur:'Lassana Thiam'}).map(r=>r.id)).toEqual(['1','2']);
+  expect(dossiersControle(rows,{titre:'Opérateur',type:'operateur',valeur:'50FIVE'}).map(r=>r.id)).toEqual(['1','2']);
+  expect(dossiersControle(rows,{titre:'Problèmes',type:'categorie',valeur:'problemes'}).map(r=>r.id)).toEqual(['3']);
+});

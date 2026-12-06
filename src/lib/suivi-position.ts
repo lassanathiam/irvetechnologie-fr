@@ -8,7 +8,7 @@ export function messageErreurLocalisation(code: number) {
 
 /** Renouvelle une position même à l’arrêt et ordonne les écritures avant la suppression. */
 export function suivrePosition(options: {
-  gps: Pick<Geolocation, 'watchPosition' | 'clearWatch'>;
+  gps: Pick<Geolocation, 'watchPosition' | 'clearWatch'> & Partial<Pick<Geolocation, 'getCurrentPosition'>>;
   envoyer: (position: PositionPartagee | null) => Promise<unknown>;
   afficher: (position: PositionPartagee | null) => void;
   confirmer: () => void;
@@ -30,13 +30,28 @@ export function suivrePosition(options: {
       finally { envoiEnCours = false; }
     });
   };
-  const watch = options.gps.watchPosition(p => {
+  const recevoir = (p: GeolocationPosition) => {
     if (arrete) return;
     const premier = !dernier;
     dernier = { lat: p.coords.latitude, lng: p.coords.longitude };
     options.afficher(dernier);
     if (premier) envoyer();
-  }, e => { if (!arrete) options.erreur(messageErreurLocalisation(e.code)); }, {
+  };
+  let secoursEnCours = false;
+  const echec = (e: GeolocationPositionError) => {
+    if (arrete) return;
+    if (e.code !== 1 && options.gps.getCurrentPosition && !secoursEnCours) {
+      // Certains téléphones refusent le GPS précis à l'intérieur : tenter la localisation réseau.
+      secoursEnCours = true;
+      options.gps.getCurrentPosition(p => { secoursEnCours=false; recevoir(p); }, erreur => {
+        secoursEnCours=false;
+        if(!arrete) options.erreur(messageErreurLocalisation(erreur.code));
+      }, {enableHighAccuracy:false,maximumAge:15_000,timeout:15_000});
+      return;
+    }
+    if(!secoursEnCours) options.erreur(messageErreurLocalisation(e.code));
+  };
+  const watch = options.gps.watchPosition(recevoir, echec, {
     enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000,
   });
   const annulerIntervalle = (options.programmer ?? (action => {

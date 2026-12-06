@@ -11,6 +11,7 @@ import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap'
 import { TelechargerDossierRetour } from '@/components/TelechargerDossierRetour';
 import { gestionTechniciens, inviterTechnicien, affecterMission, revoquerTechnicien } from '@/lib/mission-terrain.functions';
 import { lienInvitationMission, villeChantier, zoneChantier } from '@/lib/affectation-zones';
+import { lundiMissionTerrain } from '@/lib/mission-terrain';
 import { couleurTechnicien } from '@/lib/couleurs-techniciens';
 import { compteursTechniciens, libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 
@@ -45,11 +46,7 @@ function lundiDe(d: Date) {
 }
 
 /** Semaine de travail par défaut : le dimanche, on montre la semaine qui arrive. */
-function semaineParDefaut() {
-  const cle = dateJour(new Date().toISOString());
-  const dimanche = new Date(`${cle}T12:00:00Z`).getUTCDay() === 0;
-  return lundiDe(new Date(`${jourSuivant(cle, dimanche ? 1 : 0)}T12:00:00Z`));
-}
+function semaineParDefaut() { return lundiMissionTerrain(); }
 
 /** « lundi 7 décembre » — nom du jour et numéro calculés sur la même date. */
 function libelleJour(cle: string) {
@@ -151,11 +148,11 @@ function TechniciensPage() {
         {mode === 'semaine' ? joursAffiches.map(cle => {
           const duJour = rdvs.filter(r => dateJour(r.date_debut) === cle);
           const villesDuJour = [...new Set(duJour.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
-          return <section key={cle} className="space-y-3">
-            <h3 className="flex flex-wrap items-center gap-2 border-b border-border pb-2 text-lg font-bold capitalize"><CalendarDays className="size-4 text-muted-foreground" />{libelleJour(cle)}<span className="text-sm font-normal text-muted-foreground">{duJour.length} chantier(s)</span></h3>
+          return <details key={cle} open className="space-y-3">
+            <summary className="cursor-pointer flex flex-wrap items-center gap-2 border-b border-border pb-2 text-lg font-bold capitalize"><CalendarDays className="size-4 text-muted-foreground" />{libelleJour(cle)}<span className="text-sm font-normal text-muted-foreground">{duJour.length} chantier(s)</span><ChevronRight className="size-4"/></summary>
             {!duJour.length && <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">Aucun chantier ce jour.</p>}
             {villesDuJour.map(ville => <GroupeVille key={ville} ville={ville} groupe={duJour.filter(r => villeChantier(r.cp_ville) === ville)} selected={selected} busy={busy} techniciens={techniciens} onToggle={toggle} onSelectionner={selectionner} />)}
-          </section>;
+          </details>;
         }) : villes.map(ville => <GroupeVille key={ville} ville={ville} groupe={rdvs.filter(r => villeChantier(r.cp_ville) === ville)} selected={selected} busy={busy} techniciens={techniciens} onToggle={toggle} onSelectionner={selectionner} />)}
       </section>
       <aside className="min-w-0 space-y-5 xl:sticky xl:top-5">

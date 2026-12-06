@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain } from './mission-terrain';
+import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission } from './mission-terrain';
 import { identiteAffectationMission } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
 it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
@@ -31,27 +31,34 @@ describe('Confidentialité Mission chantier', () => {
   });
 });
 
-describe('Priorité terrain aujourd’hui et demain', () => {
-  const mission = (id: string, date_debut: string, statut = 'planifie', probleme = false) => ({ id, date_debut, statut, probleme, termine_at: null });
-  it('affiche uniquement le jour et le lendemain, sans perdre les autres dossiers', () => {
-    const groupes = classerMissionsTerrain([
-      mission('hier', '2026-12-03T09:00:00Z'), mission('jour', '2026-12-04T09:00:00Z'),
-      mission('demain', '2026-12-05T09:00:00Z'), mission('plus-tard', '2026-12-06T09:00:00Z'),
-      mission('pause', '2026-12-02T09:00:00Z', 'en_pause'), mission('fini', '2026-12-04T09:00:00Z', 'termine'),
-    ], maintenant);
-    expect(groupes.proches.map(m => m.id)).toEqual(['jour', 'demain']);
-    expect(groupes.a_venir.map(m => m.id)).toEqual(['plus-tard']);
-    expect(groupes.retard.map(m => m.id)).toEqual(['hier']);
-    expect(groupes.pause_probleme.map(m => m.id)).toEqual(['pause']);
-    expect(groupes.termines.map(m => m.id)).toEqual(['fini']);
+describe('Semaine terrain complète', () => {
+  const mission = (id: string, date_debut: string, statut = 'confirme') => ({id,date_debut,statut,termine_at:null});
+  it('le dimanche montre lundi à vendredi de la semaine suivante, même les jours vides', () => {
+    const ref=Date.parse('2026-12-06T16:15:00Z');
+    expect(lundiMissionTerrain(ref)).toBe('2026-12-07');
+    expect(joursMissionTerrain([],ref)).toEqual(['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11']);
   });
-  it('fait revenir un chantier partiellement réalisé reprogrammé aujourd’hui', () => {
-    expect(classerMissionsTerrain([mission('reprendre', '2026-12-04T09:00:00Z', 'en_pause', true)], maintenant).proches.map(m => m.id)).toEqual(['reprendre']);
+  it('la semaine conserve les chantiers terminés et exclut seulement les annulations', () => {
+    const jours=semaineMissionTerrain([mission('lundi','2026-12-07T09:00:00Z'),mission('fini','2026-12-09T09:00:00Z','termine'),mission('annule','2026-12-10T09:00:00Z','annule'),mission('vendredi','2026-12-11T10:00:00Z')],'2026-12-07');
+    expect(jours.flatMap(j=>j.items.map(m=>m.id))).toEqual(['lundi','fini','vendredi']);
+    expect(jours.length).toBe(5);
   });
-  it('utilise les jours français même après minuit et au changement de mois', () => {
-    const groupes = classerMissionsTerrain([mission('jour', '2026-12-31T23:15:00Z'), mission('demain', '2027-01-02T10:00:00Z'), mission('ancien', '2026-12-31T09:00:00Z')], new Date('2026-12-31T23:05:00Z').getTime());
-    expect(groupes.proches.map(m => m.id)).toEqual(['jour', 'demain']);
-    expect(groupes.retard.map(m => m.id)).toEqual(['ancien']);
+  it('les cinq jours sont prioritaires sans masquer les anciens problèmes', () => {
+    const groupes=classerMissionsTerrain([mission('mercredi','2026-12-09T09:00:00Z'),mission('pause','2026-12-03T09:00:00Z','en_pause'),mission('suivant','2026-12-14T09:00:00Z')],Date.parse('2026-12-06T16:15:00Z'));
+    expect(groupes.proches.map(m=>m.id)).toEqual(['mercredi']);
+    expect(groupes.pause_probleme.map(m=>m.id)).toEqual(['pause']);
+    expect(groupes.a_venir.map(m=>m.id)).toEqual(['suivant']);
+  });
+  it('les dates et jours utilisent Paris, même autour de minuit et du nouvel an', () => {
+    expect(lundiMissionTerrain(Date.parse('2026-12-06T23:15:00Z'))).toBe('2026-12-07');
+    expect(joursMissionTerrain([],Date.parse('2026-12-31T23:05:00Z'))).toEqual(['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
+  });
+  it('la recherche couvre nom, adresse, ville et opérateur, sans dépendre de la semaine', () => {
+    const missions=[{client_nom:'Élodie Bourguet',adresse:'Rue du Stade',cp_ville:'44522 Mésanger',reseau_client:'50FIVE'}, {client_nom:'Dupont',adresse:'Avenue de Rennes',cp_ville:'44000 Nantes',reseau_client:'DKV'}];
+    expect(rechercherMission(missions,'elodie mesanger')).toEqual([missions[0]!]);
+    expect(rechercherMission(missions,'50five')).toEqual([missions[0]!]);
+    expect(rechercherMission(missions,'nantes')).toEqual([missions[1]!]);
+    expect(rechercherMission(missions,'introuvable')).toEqual([]);
   });
 });
 
@@ -69,18 +76,8 @@ describe('Carte complète du technicien', () => {
 });
 
 describe('Week-ends terrain', () => {
-  it('saute samedi et dimanche sans chantier pour afficher lundi et mardi', () => {
-    expect(joursMissionTerrain([], new Date('2026-12-05T09:00:00Z').getTime())).toEqual(['2026-12-07', '2026-12-08']);
-    expect(joursMissionTerrain([], new Date('2026-12-06T09:00:00Z').getTime())).toEqual(['2026-12-07', '2026-12-08']);
-  });
-  it('garde samedi ou dimanche lorsqu’une intervention y est prévue', () => {
-    const mission = (date_debut: string) => ({date_debut, statut: 'planifie', termine_at: null});
-    const samedi = new Date('2026-12-05T09:00:00Z').getTime();
-    expect(joursMissionTerrain([mission('2026-12-05T10:00:00Z')], samedi)).toEqual(['2026-12-05', '2026-12-07']);
-    expect(joursMissionTerrain([mission('2026-12-06T10:00:00Z')], samedi)).toEqual(['2026-12-06', '2026-12-07']);
-    expect(joursMissionTerrain([mission('2026-12-05T10:00:00Z'),mission('2026-12-06T10:00:00Z')], samedi)).toEqual(['2026-12-05', '2026-12-06']);
-  });
-  it('ne compte pas un chantier déjà terminé comme un week-end travaillé', () => {
-    expect(joursMissionTerrain([{date_debut:'2026-12-05T10:00:00Z',statut:'termine',termine_at:null}],new Date('2026-12-05T09:00:00Z').getTime())).toEqual(['2026-12-07','2026-12-08']);
+  it('ajoute les jours du week-end seulement lorsqu’un chantier y est prévu', () => {
+    const missions=[{date_debut:'2026-12-12T10:00:00Z',statut:'confirme',termine_at:null}];
+    expect(joursMissionTerrain(missions,Date.parse('2026-12-07T09:00:00Z'))).toEqual(['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12']);
   });
 });
