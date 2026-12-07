@@ -1,4 +1,6 @@
 import { minutesTravaillees } from "@/lib/planning-terrain";
+import { metrageInclusDefaut } from "@/lib/metrage-inclus";
+export { metrageInclusDefaut };
 import { createServerFn } from "@tanstack/react-start";
 import { estTotal, CATEGORIES_TOTAL, CATEGORIES_TOTAL_OBLIGATOIRES, CATEGORIES_TOTAL_OPTIONNELLES, LABELS_TOTAL } from "./cri-total";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -76,11 +78,6 @@ const num = (min: number, max: number, def: number) =>
 
 
 /** États possibles d'un chantier, du programmé au terminé. */
-/** Métrage de câble inclus dans le forfait selon le donneur d'ordre (bordereau ENSIO : 15 m). */
-export function metrageInclusDefaut(partenaire?: string | null): number {
-  void partenaire;
-  return 15; // forfait câble de 15 m pour tous les donneurs d’ordre
-}
 
 export const STATUTS_CHANTIER = [
   "planifie",
@@ -783,7 +780,7 @@ export const archiverRendezVous = createServerFn({ method: "POST" })
         phase_installation: rdv.phase_installation,
         type_pose: rdv.type_pose,
         photos: urls,
-        zip_url: urls.length ? lienDossierPhotos(rdv.public_token) : null,
+        zip_url: urls.length ? (await import("@/lib/fin-chantier-email.server")).lienDossierPhotos(rdv.public_token) : null,
       };
 
       const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
@@ -1088,27 +1085,6 @@ export const updateFacturationRdv = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Lien public et unique du dossier photos d'un chantier (archive ZIP). */
-function lienDossierPhotos(token: string): string {
-  const base = process.env["PUBLIC_SITE_URL"]?.trim() || "https://www.irvetechnologie.fr";
-  return `${base.replace(/\/$/, "")}/api/public/retour/${token}.zip`;
-}
-
-/** Lien public du dernier PV signé du chantier (page client avec téléchargement PDF), null si aucun. */
-async function lienPvSigne(supabase: any, rendezvousId: string): Promise<string | null> {
-  const { data } = await supabase
-    .from("rapport_remplis")
-    .select("public_token")
-    .eq("rendezvous_id", rendezvousId)
-    .not("signed_at", "is", null)
-    .order("signed_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data?.public_token) return null;
-  const base = process.env["PUBLIC_SITE_URL"]?.trim() || "https://www.irvetechnologie.fr";
-  return `${base.replace(/\/$/, "")}/rapport-donneur/${data.public_token}`;
-}
-
 /** Lien privé du client pour confirmer son rendez-vous. */
 function lienConfirmationRdv(token: string): string {
   const base = process.env["PUBLIC_SITE_URL"]?.trim() || "https://www.irvetechnologie.fr";
@@ -1300,47 +1276,7 @@ export const terminerChantier = createServerFn({ method: "POST" })
     let notifie = false;
     if (data.notifier) {
       try {
-        const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
-        const { COMPANY } = await import("@/lib/company");
-        // Donneur d'ordre : email principal + copie de la fiche partenaire, envoi individuel dédupliqué.
-        let part: { email: string | null; email_copie: string | null } | null = null;
-        if (rdv.partenaire_id) {
-          const { data: p } = await context.supabase.from("partenaires").select("email, email_copie").eq("id", rdv.partenaire_id).maybeSingle();
-          part = p;
-        } else if (rdv.partenaire?.trim()) {
-          const { data: p } = await context.supabase.from("partenaires").select("email, email_copie").ilike("nom", rdv.partenaire.trim()).limit(1).maybeSingle();
-          part = p;
-        }
-        const vus = new Set<string>();
-        const destinataires = [part?.email, part?.email_copie, rdv.client_email, COMPANY.email]
-          .map((e) => e?.trim())
-          .filter((e): e is string => !!e && !vus.has(e.toLowerCase()) && !!vus.add(e.toLowerCase()));
-        // Toutes les photos du retour de travaux en un seul lien de téléchargement.
-        const zipUrl = (photosRows ?? []).length ? lienDossierPhotos(rdv.public_token) : null;
-        const pvUrl = await lienPvSigne(context.supabase, data.id);
-        const inclus = Number(rdv.metrage_inclus_m ?? metrageInclusDefaut(rdv.partenaire));
-        const reel = rdv.metrage_reel_m == null ? null : Number(rdv.metrage_reel_m);
-        for (const destinataire of destinataires) {
-          const res = await sendTemplateEmail("chantier-termine", destinataire, {
-            templateData: {
-              client_nom: rdv.client_nom,
-              adresse: [rdv.adresse, rdv.cp_ville].filter(Boolean).join(", "),
-              objet: rdv.designation || rdv.titre,
-              partenaire: rdv.partenaire,
-              termine_at: fin.toISOString(),
-              duree_min: dureeMin,
-              metrage_inclus_m: inclus,
-              metrage_reel_m: reel,
-              supplement_m: reel == null ? null : Math.max(0, reel - inclus),
-              observations: rdv.retour_observations,
-              delestage: rdv.retour_delestage,
-              zip_url: zipUrl,
-              pv_url: pvUrl,
-            },
-            idempotencyKey: `chantier-termine-${data.id}-${destinataire.toLowerCase()}`,
-          });
-          if (res.sent) notifie = true;
-        }
+        notifie = (await (await import("@/lib/fin-chantier-email.server")).envoyerFinChantier(context.supabase, data.id)).length > 0;
       } catch {
         notifie = false;
       }
@@ -1373,67 +1309,7 @@ export const renvoyerRetourTravaux = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), destinataire: z.string().email().optional() }).parse(raw),
   )
   .handler(async ({ data, context }) => {
-    const { data: rdv, error: readErr } = await context.supabase
-      .from("rendezvous")
-      .select(
-        "id, public_token, client_nom, client_email, adresse, cp_ville, titre, designation, partenaire, partenaire_id, temps_travail_secondes, travail_repris_at, temps_suivi_depuis, demarre_at, termine_at, metrage_inclus_m, metrage_reel_m, retour_observations, retour_delestage",
-      )
-      .eq("id", data.id)
-      .single();
-    if (readErr) throw new Error(readErr.message);
-    if (!rdv.termine_at) throw new Error("Ce chantier n'est pas encore terminé.");
-
-    const { data: photosRows } = await context.supabase
-      .from("rendezvous_photos")
-      .select("categorie, path")
-      .eq("rendezvous_id", data.id);
-
-    const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
-    const { COMPANY } = await import("@/lib/company");
-    let part: { email: string | null; email_copie: string | null } | null = null;
-    if (rdv.partenaire_id) {
-      const { data: p } = await context.supabase.from("partenaires").select("email, email_copie").eq("id", rdv.partenaire_id).maybeSingle();
-      part = p;
-    } else if (rdv.partenaire?.trim()) {
-      const { data: p } = await context.supabase.from("partenaires").select("email, email_copie").ilike("nom", rdv.partenaire.trim()).limit(1).maybeSingle();
-      part = p;
-    }
-    const vus = new Set<string>();
-    const destinataires = [data.destinataire?.trim() || part?.email, part?.email_copie, data.destinataire ? null : rdv.client_email, COMPANY.email]
-          .map((e) => e?.trim())
-          .filter((e): e is string => !!e && !vus.has(e.toLowerCase()) && !!vus.add(e.toLowerCase()));
-
-    const fin = rdv.termine_at ? new Date(rdv.termine_at) : new Date();
-    const dureeMin = minutesTravaillees(rdv, fin.getTime());
-    const zipUrl = (photosRows ?? []).length ? lienDossierPhotos(rdv.public_token) : null;
-    const pvUrl = await lienPvSigne(context.supabase, data.id);
-    const inclus = Number(rdv.metrage_inclus_m ?? metrageInclusDefaut(rdv.partenaire));
-    const reel = rdv.metrage_reel_m == null ? null : Number(rdv.metrage_reel_m);
-
-    const envoyes: string[] = [];
-    for (const destinataire of destinataires) {
-      const res = await sendTemplateEmail("chantier-termine", destinataire, {
-        templateData: {
-          client_nom: rdv.client_nom,
-          adresse: [rdv.adresse, rdv.cp_ville].filter(Boolean).join(", "),
-          objet: rdv.designation || rdv.titre,
-          partenaire: rdv.partenaire,
-          termine_at: fin.toISOString(),
-          duree_min: dureeMin,
-          metrage_inclus_m: inclus,
-          metrage_reel_m: reel,
-          supplement_m: reel == null ? null : Math.max(0, reel - inclus),
-          observations: rdv.retour_observations,
-          delestage: rdv.retour_delestage,
-          zip_url: zipUrl,
-          pv_url: pvUrl,
-        },
-        // Renvoi explicite après correction (photos, métrage…) : clé unique à chaque
-        // renvoi pour que l'email reparte réellement, sans toucher à la clôture.
-        idempotencyKey: `chantier-termine-renvoi-${data.id}-${destinataire.toLowerCase()}-${Date.now()}`,
-      });
-      if (res.sent) envoyes.push(destinataire);
-    }
+    const envoyes = await (await import("@/lib/fin-chantier-email.server")).envoyerFinChantier(context.supabase, data.id, { renvoi: true, destinataire: data.destinataire });
     return { ok: true, envoyes };
   });
 
@@ -1483,7 +1359,7 @@ export const envoyerEchecChantier = createServerFn({ method: "POST" })
           message: data.message,
           date: maintenant,
           nb_photos: count ?? 0,
-          zip_url: count ? lienDossierPhotos(rdv.public_token) : null,
+          zip_url: count ? (await import("@/lib/fin-chantier-email.server")).lienDossierPhotos(rdv.public_token) : null,
         },
         idempotencyKey: `chantier-echec-${data.id}-${destinataire.toLowerCase()}-${Date.now()}`,
       });

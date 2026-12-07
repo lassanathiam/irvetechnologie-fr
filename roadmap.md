@@ -324,3 +324,8 @@
 - [x] Notifications privées et historique d’actions persistants ; affectation/démarrage/clôture relus après rechargement, marquage lu et isolation testés.
 - [x] Partage de position enregistré et relu entre deux accès d’essai de la même tournée ; arrêt et refus GPS vérifiés, secours réseau testé ; vraie utilisation sur téléphones physiques après publication reste à valider.
 - [x] Indicateurs, catégories, équipes, opérateurs et repères de carte cliquables ; Finances ouvre les factures ; essais ordinateur/téléphone terminés et données fictives supprimées.
+
+## Onglets technicien et copie MC Pro — 7 décembre 2026
+- [x] Quatre onglets colorés dans le portail technicien (À faire, En cours, Terminé, Problématique) ; règle testée, affichage réel non ouvert dans le navigateur.
+- [x] Email de fin de chantier : part aussi à la clôture depuis le téléphone, nomme le technicien sans sa société, copie séparée à MC Pro pour les chantiers de Rayen.
+- [ ] Email du chantier AMGAAD Malika : à renvoyer par l'utilisateur avec « Renvoyer le dossier » dans le Planning après publication.

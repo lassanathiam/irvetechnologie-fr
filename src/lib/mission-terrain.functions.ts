@@ -165,6 +165,12 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
   if(data.action==='cloturer') {
     await db.from('mission_positions').delete().eq('technicien_id',tech.id);
     await db.from('notifications').insert({type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+    // Email de fin de chantier envoyé dès la clôture terrain ; un échec d'envoi ne bloque jamais la clôture et ne touche pas à la facturation.
+    try {
+      const {envoyerFinChantier}=await import('./fin-chantier-email.server');
+      const envoyes=await envoyerFinChantier(db,rdv.id);
+      if(envoyes.length) await db.from('rendezvous').update({notif_fin_at:now}).eq('id',rdv.id);
+    } catch(e) { console.error('Email de fin de chantier non envoyé',e instanceof Error?e.message:e); }
   }
   return {ok:true};
 });

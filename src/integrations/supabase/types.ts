@@ -1623,6 +1623,7 @@ export type Database = {
           base_lng: number | null
           bloque_jusque: string | null
           created_at: string
+          email_copie: string | null
           id: string
           nom: string
           pin_hash: string | null
@@ -1638,6 +1639,7 @@ export type Database = {
           base_lng?: number | null
           bloque_jusque?: string | null
           created_at?: string
+          email_copie?: string | null
           id?: string
           nom: string
           pin_hash?: string | null
@@ -1652,6 +1654,7 @@ export type Database = {
           base_lng?: number | null
           bloque_jusque?: string | null
           created_at?: string
+          email_copie?: string | null
           id?: string
           nom?: string
           pin_hash?: string | null

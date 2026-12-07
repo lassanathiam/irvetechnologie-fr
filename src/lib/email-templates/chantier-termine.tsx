@@ -19,6 +19,8 @@ export type ChantierTermineData = {
   adresse?: string | null;
   objet?: string | null;
   partenaire?: string | null;
+  /** Prénom/nom du technicien uniquement — jamais le nom de son entreprise. */
+  technicien?: string | null;
   termine_at: string;
   duree_min?: number | null;
   metrage_inclus_m?: number | null;
@@ -71,6 +73,9 @@ function ChantierTermineEmail(data: ChantierTermineData) {
               <Text style={{ fontSize: 14, margin: "8px 0" }}>
                 Donneur d&apos;ordre : {data.partenaire}
               </Text>
+            ) : null}
+            {data.technicien ? (
+              <Text style={{ fontSize: 14, margin: "8px 0" }}>Technicien : {data.technicien}</Text>
             ) : null}
             <Text style={{ fontSize: 14, margin: "8px 0" }}>Fin de chantier : {date}</Text>
             {duree ? (

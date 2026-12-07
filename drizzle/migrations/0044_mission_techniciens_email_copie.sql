@@ -1,0 +1,2 @@
+ALTER TABLE public.mission_techniciens ADD COLUMN IF NOT EXISTS email_copie text;
+UPDATE public.mission_techniciens SET email_copie = 'contact.mrpro441@gmail.com' WHERE id = '9b1a8df6-7de2-451e-a889-6164aca48cc2';
