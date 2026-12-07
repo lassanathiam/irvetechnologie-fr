@@ -38,4 +38,4 @@
 - Lead origin: `lib/lead-source.ts`; city pages+sitemap: `lib/zones-intervention.ts`; NAP: `config/company.ts`; Google tags via `lib/analytics.ts` after `lib/consentement.ts` consent (why: one source; consent law).
 - Direct-sale pricing math: only `lib/tarification.ts`; purchase prices, costs and margins stay in admin-only tables via `is_admin()` (why: staff quote without supplier prices).
 - Pro home = /controle; /espace kept under Administration; sidebar has 5 poles (why: no duplicate dashboard).
-- Technician-portal status tabs classify each appointment through the browser-safe `ongletMission` helper in src/lib/mission-terrain.ts (one tab per appointment; tab kept in the URL) so counts and lists never diverge.
+- Portal status tabs: `ongletMission` (lib/mission-terrain.ts), one tab per job (why: counts match lists).
