@@ -87,3 +87,10 @@ export function compterOngletsMission(missions: { statut: string; termine_at: st
   for (const m of missions) { const o = ongletMission(m); if (o) total[o] += 1; }
   return total;
 }
+
+/** Prochaine intervention réellement à faire, toutes semaines confondues. */
+export function prochaineMission<T extends { date_debut: string; statut: string; termine_at: string | null; probleme?: boolean | null }>(missions: T[]) {
+  return missions
+    .filter(m => ongletMission(m) === 'a_faire')
+    .sort((a, b) => a.date_debut.localeCompare(b.date_debut))[0] ?? null;
+}

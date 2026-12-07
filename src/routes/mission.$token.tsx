@@ -22,7 +22,7 @@ import { InstallerMission } from '@/components/InstallerMission';
 import { pvPourReseau } from '@/lib/rapport-modeles';
 import { creneauTexte } from '@/lib/creneau';
 import { etatAccesMission, ouvrirMission, lireMission, quitterMission, actionMission, lireColleguesMission, partagerPositionMission } from '@/lib/mission-terrain.functions';
-import { decalerJourMission, jourMissionTerrain, lundiMissionTerrain, rechercherMission, semaineMissionTerrain, ongletMission, compterOngletsMission, ONGLETS_MISSION, type OngletMission, missionsCartographiables, positionMissionAncienne } from '@/lib/mission-terrain';
+import { decalerJourMission, jourMissionTerrain, lundiMissionTerrain, rechercherMission, semaineMissionTerrain, ongletMission, compterOngletsMission, prochaineMission, ONGLETS_MISSION, type OngletMission, missionsCartographiables, positionMissionAncienne } from '@/lib/mission-terrain';
 import { trajetEntreDeuxPoints } from '@/lib/routing.functions';
 import { minutesTravaillees } from '@/lib/planning-terrain';
 import { telLien, wazeLien } from '@/lib/contact-client';
@@ -66,10 +66,11 @@ function MissionPage(){
  const compteOnglets=compterOngletsMission(toutes);
  const semaineOnglet=semaine.filter(dansOnglet);
  const horsSemaine=toutes.filter(m=>dansOnglet(m)&&!semaine.some(r=>r.id===m.id));
+ const prochainChantier=prochaineMission(toutes);
  const nomJour=(j:string)=>new Date(`${j}T12:00:00Z`).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'});
  const modifierSemaine=(jours:number)=>{setJoursOuverts({});void navigate({search:prev=>({...prev,semaine:decalerJourMission(lundi,jours)})});};
  const aujourdHui=new Date(maintenant).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
- const mission=toutes.find(m=>m.id===active)??semaine.find(m=>!estTermine(m))??semaine[0]??null;
+ const mission=toutes.find(m=>m.id===active)??prochainChantier??semaine.find(m=>!estTermine(m))??semaine[0]??null;
  const missionTerminee=mission?estTermine(mission):false;
  const tournees=[...new Map(ouvertes.filter(m=>m.tournee_id).map(m=>[m.tournee_id!,m])).values()];
  const tour=(tourChoisie&&tournees.some(m=>m.tournee_id===tourChoisie)?tourChoisie:null)??(tournees.some(m=>m.tournee_id===mission?.tournee_id)?mission?.tournee_id:null)??tournees[0]?.tournee_id??null;
@@ -112,7 +113,12 @@ function MissionPage(){
  }
  const localisees=missionsCartographiables(toutes);
  const markers:MapMarker[]=[...localisees.map(m=>({id:m.id,lat:Number(m.lat),lng:Number(m.lng),label:m.client_nom,sub:[libelleTypeChantier(m.type,m.nature_dossier),m.adresse,m.cp_ville].filter(Boolean).join(' · '),statut:m.statut,probleme:Boolean(m.probleme),triphase:estChantierTriphase(m),date:m.date_debut})),...(collegues.data??[]).map(c=>({id:`tech:${c.technicien_id}`,lat:c.lat,lng:c.lng,label:c.nom,sub:`${positionMissionAncienne(c.updated_at,maintenant)?'Position ancienne · ':''}${new Date(c.updated_at).toLocaleTimeString('fr-FR')}`,statut:'en_cours'}))];
- async function choisirCarte(id:string){if(!id.startsWith('tech:')){if(dossierModifie&&!window.confirm('Quitter ce dossier sans enregistrer ?'))return;setActive(id);setCarteGrande(false);return;}const c=collegues.data?.find(c=>`tech:${c.technicien_id}`===id);if(!c)return;
+ function ouvrirDossier(id:string){
+  if(dossierModifie&&!window.confirm('Quitter ce dossier sans enregistrer ?'))return;
+  setActive(id);setDetails(true);setCarteGrande(false);
+  window.setTimeout(()=>document.getElementById('dossier-mission')?.scrollIntoView({behavior:'smooth',block:'start'}),0);
+ }
+ async function choisirCarte(id:string){if(!id.startsWith('tech:')){ouvrirDossier(id);return;}const c=collegues.data?.find(c=>`tech:${c.technicien_id}`===id);if(!c)return;
   let from=position;if(!from){try{from=await new Promise<{lat:number;lng:number}>((ok,ko)=>navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),ko,{timeout:15000}));}catch{setErreur('Autorisez la localisation pour calculer le trajet vers votre collègue.');return;}}
   const r=await trajet({data:{from,to:{lat:c.lat,lng:c.lng}}});if(r.indisponible){setErreur('Calcul routier indisponible.');return;}setTrajetInfo({nom:c.nom,km:r.km,minutes:r.minutes,ancien:positionMissionAncienne(c.updated_at)});
  }
@@ -129,20 +135,26 @@ function MissionPage(){
  {session&&q.data&&!q.error&&<>
  {!base&&<MissionAdresse token={token} session={session} adresse={null}/>}
  <Dialog open={adresseOuverte} onOpenChange={setAdresseOuverte}><DialogContent className="pro-shell"><DialogHeader><DialogTitle>Mon point de départ privé</DialogTitle></DialogHeader><MissionAdresse token={token} session={session} adresse={base?.adresse??null} onSaved={()=>setAdresseOuverte(false)}/></DialogContent></Dialog>
+ {prochainChantier&&<section aria-labelledby="prochain-chantier-titre" className="rounded-xl border-2 border-primary/50 bg-primary/10 p-4 shadow-lg">
+  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+   <div className="min-w-0"><p className="text-sm font-bold text-primary">Prochain chantier à faire</p><h2 id="prochain-chantier-titre" className="mt-1 break-words text-2xl font-extrabold">{prochainChantier.client_nom}</h2><p className="mt-1 font-semibold capitalize">{nomJour(jourMissionTerrain(prochainChantier.date_debut))} · {creneauTexte(prochainChantier.date_debut,prochainChantier.creneau_fin)}</p><p className="mt-1 break-words text-sm text-muted-foreground"><MapPin className="mr-1 inline size-4"/>{prochainChantier.adresse} {prochainChantier.cp_ville}</p></div>
+   <Button size="lg" className="min-h-14 shrink-0 text-base font-bold" onClick={()=>ouvrirDossier(prochainChantier.id)}>Ouvrir directement<ChevronRight/></Button>
+  </div>
+ </section>}
  <section aria-label="Mes chantiers de la semaine" className="rounded-xl border border-border bg-card p-3 sm:p-4 space-y-3">
   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold text-lg">Ma semaine · {semaineOnglet.length} chantier(s) · {ONGLETS_INFO[onglet].label}</h2><Button variant="outline" onClick={()=>setCarteGrande(true)}><Maximize2/>Carte en grand</Button></div>
   <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={()=>modifierSemaine(-7)}><ChevronLeft/>Semaine précédente</Button><Button size="sm" variant="outline" onClick={()=>modifierSemaine(7)}>Semaine suivante<ChevronRight/></Button><Button size="sm" variant="ghost" onClick={()=>{setJoursOuverts({});void navigate({search:prev=>({...prev,semaine:''})});}}>Cette semaine</Button></div>
   <p className="text-sm text-muted-foreground">Du {nomJour(lundi)} au {nomJour(decalerJourMission(lundi,4))} · un onglet par état d’avancement</p>
   <label className="relative block"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/><input aria-label="Rechercher un chantier" placeholder="Nom, adresse, ville ou opérateur…" value={filtres.q} onChange={e=>void navigate({search:prev=>({...prev,q:e.target.value}),replace:true})} className="w-full rounded-md border border-border bg-background py-2.5 pl-9 pr-3"/></label>
-  {filtres.q.trim()?<div className="space-y-2"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Résultats · {recherche.length}</h3><Button size="sm" variant="ghost" onClick={()=>void navigate({search:prev=>({...prev,q:''}),replace:true})}>Effacer la recherche</Button></div><p className="text-xs text-muted-foreground">Recherche dans tous vos chantiers affectés, toutes dates confondues.</p>{recherche.length?recherche.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>):<p>Aucun chantier trouvé.</p>}</div>:<>
+  {filtres.q.trim()?<div className="space-y-2"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Résultats · {recherche.length}</h3><Button size="sm" variant="ghost" onClick={()=>void navigate({search:prev=>({...prev,q:''}),replace:true})}>Effacer la recherche</Button></div><p className="text-xs text-muted-foreground">Recherche dans tous vos chantiers affectés, toutes dates confondues.</p>{recherche.length?recherche.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>ouvrirDossier(m.id)}/>):<p>Aucun chantier trouvé.</p>}</div>:<>
    <div role="tablist" aria-label="État des chantiers" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ONGLETS_MISSION.map(o=>{const info=ONGLETS_INFO[o],actif=o===onglet;return <button key={o} type="button" role="tab" aria-selected={actif} onClick={()=>void navigate({search:prev=>({...prev,onglet:o}),replace:true})} className={`flex min-h-12 items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-left text-sm font-bold transition ${actif?info.actif:info.repos}`}><span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className={`size-3 shrink-0 rounded-full ${actif?'bg-white':info.point}`}/><span className="truncate">{info.label}</span></span><span className="shrink-0 tabular-nums">{compteOnglets[o]}</span></button>;})}</div>
    <div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>setJoursOuverts(Object.fromEntries(semaineJours.map(j=>[j.jour,false])))}>Tout plier</Button><Button variant="outline" size="sm" onClick={()=>setJoursOuverts({})}>Tout déplier</Button></div>
-   <div className="space-y-2">{semaineJours.map(j=><div key={j.jour} className="rounded-lg border border-border overflow-hidden"><button type="button" aria-expanded={joursOuverts[j.jour]!==false} aria-controls={`jour-${j.jour}`} onClick={()=>setJoursOuverts(prev=>({...prev,[j.jour]:prev[j.jour]===false}))} className="w-full flex items-center justify-between gap-3 bg-secondary/40 p-3 text-left"><span className="font-bold capitalize">{nomJour(j.jour)}</span><span className="flex items-center gap-2 text-sm">{j.items.filter(dansOnglet).length} chantier(s){joursOuverts[j.jour]===false?<ChevronRight className="size-4"/>:<ChevronDown className="size-4"/>}</span></button><div id={`jour-${j.jour}`} hidden={joursOuverts[j.jour]===false} className="p-2 space-y-2">{j.items.some(dansOnglet)?j.items.filter(dansOnglet).map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>):<p className="p-2 text-sm text-muted-foreground">Aucun chantier « {ONGLETS_INFO[onglet].label} » ce jour-là.</p>}</div></div>)}</div>
-   {horsSemaine.length>0&&<details open={semaineOnglet.length===0} className="border-t border-border pt-3"><summary className="cursor-pointer text-sm font-semibold">{ONGLETS_INFO[onglet].label} hors de cette semaine · {horsSemaine.length}</summary><div className="mt-3 space-y-2">{horsSemaine.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>void choisirCarte(m.id)}/>)}</div></details>}
+   <div className="space-y-2">{semaineJours.map(j=><div key={j.jour} className="rounded-lg border border-border overflow-hidden"><button type="button" aria-expanded={joursOuverts[j.jour]!==false} aria-controls={`jour-${j.jour}`} onClick={()=>setJoursOuverts(prev=>({...prev,[j.jour]:prev[j.jour]===false}))} className="w-full flex items-center justify-between gap-3 bg-secondary/40 p-3 text-left"><span className="font-bold capitalize">{nomJour(j.jour)}</span><span className="flex items-center gap-2 text-sm">{j.items.filter(dansOnglet).length} chantier(s){joursOuverts[j.jour]===false?<ChevronRight className="size-4"/>:<ChevronDown className="size-4"/>}</span></button><div id={`jour-${j.jour}`} hidden={joursOuverts[j.jour]===false} className="p-2 space-y-2">{j.items.some(dansOnglet)?j.items.filter(dansOnglet).map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>ouvrirDossier(m.id)}/>):<p className="p-2 text-sm text-muted-foreground">Aucun chantier « {ONGLETS_INFO[onglet].label} » ce jour-là.</p>}</div></div>)}</div>
+   {horsSemaine.length>0&&<details open={semaineOnglet.length===0} className="border-t border-border pt-3"><summary className="cursor-pointer text-sm font-semibold">{ONGLETS_INFO[onglet].label} hors de cette semaine · {horsSemaine.length}</summary><div className="mt-3 space-y-2">{horsSemaine.map(m=><MissionRdvCard key={m.id} rdv={m} actif={mission?.id===m.id} onSelect={()=>ouvrirDossier(m.id)}/>)}</div></details>}
   </>}
  </section>
  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5"><div className="min-w-0 space-y-4">
- {mission&&stMission?<article className="mx-auto w-full max-w-3xl min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+ {mission&&stMission?<article id="dossier-mission" className="mx-auto w-full max-w-3xl min-w-0 scroll-mt-3 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
  <EnteteMission rdv={{...mission,lat:mission.lat==null?null:Number(mission.lat),lng:mission.lng==null?null:Number(mission.lng)}}/>
  <div className="space-y-0 p-5 sm:p-6">
  <DetailsMissionButton ouvert={details} onToggle={()=>setDetails(v=>!v)}/>

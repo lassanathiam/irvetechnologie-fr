@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission } from './mission-terrain';
+import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission, prochaineMission } from './mission-terrain';
 import { identiteAffectationMission } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
 it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
@@ -100,5 +100,23 @@ describe('Onglets du portail technicien', () => {
   });
   it('compte les chantiers par onglet sans les annulés', () => {
     expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_cours'), m('en_pause'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 2 });
+  });
+  it('propose le premier chantier à faire par date, même hors de la semaine affichée', () => {
+    const missions = [
+      { ...m('confirme'), id: 'suivant', date_debut: '2026-12-09T09:00:00Z' },
+      { ...m('planifie'), id: 'prochain', date_debut: '2026-12-08T09:00:00Z' },
+      { ...m('en_cours'), id: 'encours', date_debut: '2026-12-07T09:00:00Z' },
+    ];
+    expect(prochaineMission(missions)?.id).toBe('prochain');
+  });
+  it('ne propose jamais un chantier terminé, annulé, en cours, en pause ou problématique comme prochain à faire', () => {
+    const missions = [
+      { ...m('termine'), id: 'termine', date_debut: '2026-12-01T09:00:00Z' },
+      { ...m('annule'), id: 'annule', date_debut: '2026-12-02T09:00:00Z' },
+      { ...m('en_cours'), id: 'encours', date_debut: '2026-12-03T09:00:00Z' },
+      { ...m('en_pause'), id: 'pause', date_debut: '2026-12-04T09:00:00Z' },
+      { ...m('planifie', { probleme: true }), id: 'probleme', date_debut: '2026-12-05T09:00:00Z' },
+    ];
+    expect(prochaineMission(missions)).toBeNull();
   });
 });

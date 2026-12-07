@@ -332,3 +332,4 @@
 - [x] Photos du portail technicien et de l'espace sous-traitant : boutons « Prendre photo » et « Galerie ».
 - [x] Onglets : pauses regroupées avec les problèmes (« En pause / Problème »).
 - [x] Email de fin de chantier : bouton vers l'espace privé du donneur d'ordre, pour ses adresses uniquement.
+- [x] Ouverture du portail sur le prochain chantier à faire, avec date/adresse et bouton d’ouverture directe ; chaque carte ouvre le dossier déplié et y amène, vérifié sur téléphone avec trois chantiers d’essai, sans débordement ni erreur.
