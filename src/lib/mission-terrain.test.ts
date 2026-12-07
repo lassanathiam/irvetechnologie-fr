@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission } from './mission-terrain';
+import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission } from './mission-terrain';
 import { identiteAffectationMission } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
 it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
@@ -79,5 +79,26 @@ describe('Week-ends terrain', () => {
   it('ajoute les jours du week-end seulement lorsqu’un chantier y est prévu', () => {
     const missions=[{date_debut:'2026-12-12T10:00:00Z',statut:'confirme',termine_at:null}];
     expect(joursMissionTerrain(missions,Date.parse('2026-12-07T09:00:00Z'))).toEqual(['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12']);
+  });
+});
+
+describe('Onglets du portail technicien', () => {
+  const m = (statut: string, extra: { termine_at?: string | null; probleme?: boolean } = {}) => ({ statut, termine_at: extra.termine_at ?? null, probleme: extra.probleme ?? false });
+  it('classe chaque chantier dans un seul onglet', () => {
+    expect(ongletMission(m('planifie'))).toBe('a_faire');
+    expect(ongletMission(m('confirme'))).toBe('a_faire');
+    expect(ongletMission(m('en_cours'))).toBe('en_cours');
+    expect(ongletMission(m('en_pause'))).toBe('en_cours');
+    expect(ongletMission(m('termine'))).toBe('termine');
+    expect(ongletMission(m('en_cours', { termine_at: '2026-12-07T10:00:00Z' }))).toBe('termine');
+    expect(ongletMission(m('annule'))).toBeNull();
+  });
+  it('place un chantier signalé dans Problématique tant qu\'il n\'est pas terminé', () => {
+    expect(ongletMission(m('planifie', { probleme: true }))).toBe('probleme');
+    expect(ongletMission(m('en_pause', { probleme: true }))).toBe('probleme');
+    expect(ongletMission(m('termine', { probleme: true }))).toBe('termine');
+  });
+  it('compte les chantiers par onglet sans les annulés', () => {
+    expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_pause'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 1 });
   });
 });

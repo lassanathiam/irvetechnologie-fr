@@ -71,3 +71,19 @@ export function classerMissionsTerrain<T extends { date_debut: string; statut: s
   for (const groupe of Object.values(groupes)) groupe.sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime());
   return groupes;
 }
+
+/** Onglets du portail technicien : un chantier n'apparaît que dans un seul onglet (terminé > problématique > en cours/pause > à faire). */
+export const ONGLETS_MISSION = ['a_faire', 'en_cours', 'termine', 'probleme'] as const;
+export type OngletMission = typeof ONGLETS_MISSION[number];
+export function ongletMission(m: { statut: string; termine_at: string | null; probleme?: boolean | null }): OngletMission | null {
+  if (m.statut === 'annule') return null;
+  if (m.termine_at || ['termine', 'realise'].includes(m.statut)) return 'termine';
+  if (m.probleme) return 'probleme';
+  if (['en_cours', 'en_pause'].includes(m.statut)) return 'en_cours';
+  return 'a_faire';
+}
+export function compterOngletsMission(missions: { statut: string; termine_at: string | null; probleme?: boolean | null }[]) {
+  const total: Record<OngletMission, number> = { a_faire: 0, en_cours: 0, termine: 0, probleme: 0 };
+  for (const m of missions) { const o = ongletMission(m); if (o) total[o] += 1; }
+  return total;
+}
