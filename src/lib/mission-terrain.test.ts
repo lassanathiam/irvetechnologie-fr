@@ -88,7 +88,7 @@ describe('Onglets du portail technicien', () => {
     expect(ongletMission(m('planifie'))).toBe('a_faire');
     expect(ongletMission(m('confirme'))).toBe('a_faire');
     expect(ongletMission(m('en_cours'))).toBe('en_cours');
-    expect(ongletMission(m('en_pause'))).toBe('en_cours');
+    expect(ongletMission(m('en_pause'))).toBe('probleme');
     expect(ongletMission(m('termine'))).toBe('termine');
     expect(ongletMission(m('en_cours', { termine_at: '2026-12-07T10:00:00Z' }))).toBe('termine');
     expect(ongletMission(m('annule'))).toBeNull();
@@ -99,6 +99,6 @@ describe('Onglets du portail technicien', () => {
     expect(ongletMission(m('termine', { probleme: true }))).toBe('termine');
   });
   it('compte les chantiers par onglet sans les annulés', () => {
-    expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_pause'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 1 });
+    expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_cours'), m('en_pause'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 2 });
   });
 });

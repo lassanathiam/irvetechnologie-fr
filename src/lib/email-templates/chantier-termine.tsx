@@ -33,6 +33,8 @@ export type ChantierTermineData = {
   zip_url?: string | null;
   /** Lien public du PV signé (page client avec téléchargement PDF), si un PV est signé. */
   pv_url?: string | null;
+  /** Espace privé du donneur d'ordre (tous ses chantiers) — fourni uniquement à ses propres adresses. */
+  espace_url?: string | null;
 };
 
 const dureeFr = (min?: number | null) => {
@@ -143,6 +145,34 @@ function ChantierTermineEmail(data: ChantierTermineData) {
                 </Link>
                 <Text style={{ fontSize: 12, color: "#667", margin: "10px 0 0" }}>
                   Un seul fichier contenant toutes les photos du chantier. Lien valable 30 jours.
+                </Text>
+              </Section>
+            </>
+          ) : null}
+          {data.espace_url ? (
+            <>
+              <Hr />
+              <Section style={{ margin: "16px 0" }}>
+                <Text style={{ fontSize: 14, fontWeight: "bold", margin: "8px 0" }}>
+                  Vue d&apos;ensemble de vos chantiers
+                </Text>
+                <Link
+                  href={data.espace_url}
+                  style={{
+                    display: "inline-block",
+                    backgroundColor: "#0f172a",
+                    color: "#ffffff",
+                    borderRadius: 8,
+                    padding: "12px 20px",
+                    fontSize: 15,
+                    fontWeight: "bold",
+                    textDecoration: "none",
+                  }}
+                >
+                  Ouvrir mon espace (tous les chantiers)
+                </Link>
+                <Text style={{ fontSize: 12, color: "#667", margin: "10px 0 0" }}>
+                  Accès privé protégé par votre code : planning, avancement, photos et documents à télécharger.
                 </Text>
               </Section>
             </>

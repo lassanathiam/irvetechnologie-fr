@@ -266,10 +266,16 @@ function MissionCard({
         </button>
       ) : (
         <div className="space-y-2 border-t border-border pt-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-            <Camera className="h-4 w-4" /> Ajouter des photos ({nbPhotos})
-            <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && onPhotos(e.target.files)} />
-          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-primary bg-primary/10 px-3 py-2 text-sm font-semibold">
+              <Camera className="h-4 w-4" /> Prendre photo ({nbPhotos})
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) onPhotos(e.target.files); e.target.value = ""; }} />
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm font-semibold">
+              Galerie
+              <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) onPhotos(e.target.files); e.target.value = ""; }} />
+            </label>
+          </div>
           <input value={metrage} onChange={(e) => setMetrage(e.target.value)} inputMode="decimal" placeholder="Métrage réel (m)" className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm" />
           <textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observations" rows={2} className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm" />
           <button

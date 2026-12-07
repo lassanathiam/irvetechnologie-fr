@@ -329,3 +329,6 @@
 - [x] Quatre onglets colorés dans le portail technicien (À faire, En cours, Terminé, Problématique) ; règle testée, affichage réel non ouvert dans le navigateur.
 - [x] Email de fin de chantier : part aussi à la clôture depuis le téléphone, nomme le technicien sans sa société, copie séparée à MC Pro pour les chantiers de Rayen.
 - [ ] Email du chantier AMGAAD Malika : à renvoyer par l'utilisateur avec « Renvoyer le dossier » dans le Planning après publication.
+- [x] Photos du portail technicien et de l'espace sous-traitant : boutons « Prendre photo » et « Galerie ».
+- [x] Onglets : pauses regroupées avec les problèmes (« En pause / Problème »).
+- [x] Email de fin de chantier : bouton vers l'espace privé du donneur d'ordre, pour ses adresses uniquement.

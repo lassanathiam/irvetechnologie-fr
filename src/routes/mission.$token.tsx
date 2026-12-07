@@ -37,7 +37,7 @@ const ONGLETS_INFO:Record<OngletMission,{label:string;actif:string;repos:string;
  a_faire:{label:'À faire',actif:'border-blue-600 bg-blue-600 text-white',repos:'border-blue-600/40 bg-blue-600/10 text-blue-700 dark:text-blue-300',point:'bg-blue-600'},
  en_cours:{label:'En cours',actif:'border-amber-500 bg-amber-500 text-black',repos:'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300',point:'bg-amber-500'},
  termine:{label:'Terminé',actif:'border-green-600 bg-green-600 text-white',repos:'border-green-600/40 bg-green-600/10 text-green-700 dark:text-green-300',point:'bg-green-600'},
- probleme:{label:'Problématique',actif:'border-red-600 bg-red-600 text-white',repos:'border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300',point:'bg-red-600'},
+ probleme:{label:'En pause / Problème',actif:'border-red-600 bg-red-600 text-white',repos:'border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300',point:'bg-red-600'},
 };
 function MissionPage(){
  const {token}=Route.useParams(),qc=useQueryClient(),filtres=Route.useSearch(),navigate=Route.useNavigate();
