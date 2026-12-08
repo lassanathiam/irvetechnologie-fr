@@ -41,3 +41,5 @@
 - End-of-chantier emails (office closure, resend, portal closure) go only through `envoyerFinChantier` in `fin-chantier-email.server.ts`: one individual send per recipient, technician named by `mission_techniciens.nom` only, and the technician's company copy from `mission_techniciens.email_copie` (why: the contractor must never see the subcontracting company).
 
 - Technician portal auto-opens the dossier chosen by `missionDuJour` (mission-terrain.ts), no separate open shortcut; deleting a technician is refused while an appointment references it (why: ready on arrival; history kept).
+
+- Technician replanification uses the existing non_realise state and replanification-mission helper; preserve dates, evidence, accumulated time and billing, and return it to À faire only when a new appointment date is saved.

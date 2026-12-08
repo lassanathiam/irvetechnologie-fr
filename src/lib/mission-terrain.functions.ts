@@ -8,6 +8,7 @@ import type { Json } from '@/integrations/supabase/types';
 import { baseMission } from './base-mission';
 import { saisieDossierMission } from './mission-dossier';
 import { identiteAffectationMission } from './mission-terrain';
+import { motifReplanificationMission, patchReplanificationMission } from './replanification-mission';
 const acces=z.object({token:z.string().uuid(),session:z.string().min(64).max(128)});
 const dossier=acces.extend({id:z.string().uuid()});
 const tournee=acces.extend({tournee_id:z.string().uuid()});
@@ -152,7 +153,7 @@ export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:
   await db.from('mission_positions').delete().eq('technicien_id',tech.id);
   return {ok:true};
 });
-export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage']),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
   const {tech,db,rdv}=await dossierMission(data,true);
   if(data.action==='annuler_demarrage') {
@@ -160,6 +161,13 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     return annulerDemarrage(db,rdv.id,tech.id);
   }
   const now=new Date().toISOString();
+  if(data.action==='replanifier') {
+    const patch=patchReplanificationMission(data.motif??'',now);
+    const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).eq('updated_at',rdv.updated_at).is('termine_at',null).select('id').maybeSingle();
+    if(error||!saved)throw new Error('Le chantier a changé. Actualisez avant de réessayer.');
+    await db.from('notifications').insert({type:'chantier_non_realise',titre:`Dossier à replanifier — ${tech.nom}`,message:`${rdv.client_nom} · ${patch.echec_motif}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+    return {ok:true};
+  }
   if(data.action==='cloturer'&&!rdv.demarre_at) throw new Error('Commencez le chantier avant de le clôturer.');
   if(data.action==='suspendre'&&!rdv.demarre_at) throw new Error('Ce chantier n’a pas commencé.');
   if(data.action==='commencer'&&rdv.statut==='en_cours') return {ok:true};

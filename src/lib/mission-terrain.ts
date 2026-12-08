@@ -78,7 +78,7 @@ export type OngletMission = typeof ONGLETS_MISSION[number];
 export function ongletMission(m: { statut: string; termine_at: string | null; probleme?: boolean | null }): OngletMission | null {
   if (m.statut === 'annule') return null;
   if (m.termine_at || ['termine', 'realise'].includes(m.statut)) return 'termine';
-  if (m.probleme || m.statut === 'en_pause') return 'probleme';
+  if (m.probleme || ['en_pause', 'non_realise'].includes(m.statut)) return 'probleme';
   if (m.statut === 'en_cours') return 'en_cours';
   return 'a_faire';
 }

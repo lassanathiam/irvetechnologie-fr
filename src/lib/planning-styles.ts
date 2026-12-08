@@ -41,6 +41,14 @@ export const STATUT_STYLE: Record<string, StyleStatut> = {
     point: "bg-amber-500",
     fond: "bg-amber-50 dark:bg-amber-500/10 border-amber-300/70 dark:border-amber-500/30",
   },
+  non_realise: {
+    label: "À replanifier",
+    badge: "bg-destructive/20 text-destructive border-destructive/50",
+    barre: "before:bg-destructive",
+    bordureGauche: "border-l-destructive",
+    point: "bg-destructive",
+    fond: "bg-destructive/10 border-destructive/30",
+  },
   termine: {
     label: "Terminé",
     badge: "bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/50",

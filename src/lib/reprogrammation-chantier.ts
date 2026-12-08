@@ -23,6 +23,6 @@ export function repriseApresNouvelleDate(
     const s = ["termine", "realise", "en_pause", "en_cours"].includes(statut) ? "planifie" : statut;
     return { statut: s, probleme: false, demarre_at: null, termine_at: null, archive: false };
   }
-  if (avant.statut !== "en_pause" && !avant.probleme) return {};
-  return { statut: statut === "en_pause" ? "planifie" : statut, probleme: false, demarre_at: null };
+  if (!["en_pause", "non_realise"].includes(avant.statut ?? "") && !avant.probleme) return {};
+  return { statut: ["en_pause", "non_realise"].includes(statut) ? "planifie" : statut, probleme: false, demarre_at: null };
 }

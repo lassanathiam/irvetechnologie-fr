@@ -333,3 +333,5 @@
 - [x] Onglets : pauses regroupées avec les problèmes (« En pause / Problème »).
 - [x] Email de fin de chantier : bouton vers l'espace privé du donneur d'ordre, pour ses adresses uniquement.
 - [x] Ouverture du portail sur le prochain chantier à faire, avec date/adresse et bouton d’ouverture directe ; chaque carte ouvre le dossier déplié et y amène, vérifié sur téléphone avec trois chantiers d’essai, sans débordement ni erreur.
+
+- [x] Portail technicien : « Dossier à replanifier » avec motif requis, sans clôture ni modification de facturation ; classement rouge, ouverture du chantier suivant et rechargement vérifiés sur données temporaires ensuite supprimées ; 32 tests réussis.

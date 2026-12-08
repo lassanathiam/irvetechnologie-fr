@@ -50,6 +50,7 @@ function MissionPage(){
  const arretPartageRef=useRef<Promise<unknown>>(Promise.resolve());
  const [dossierModifie,setDossierModifie]=useState(false);
  const [details,setDetails]=useState(false),[autres,setAutres]=useState(false);
+ const [replanification,setReplanification]=useState(false),[motifReplanification,setMotifReplanification]=useState('');
  useEffect(()=>{setSession(localStorage.getItem(`mission-session-${token}`));setHydrate(true);},[token]);
  // Le manifeste du site ouvre l'espace pro : ici on pointe l'application installée sur la page terrain.
  const e=useQuery({queryKey:['mission-acces',token],queryFn:()=>etat({data:{token}}),retry:false});
@@ -70,7 +71,7 @@ function MissionPage(){
  const nomJour=(j:string)=>new Date(`${j}T12:00:00Z`).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'});
  const modifierSemaine=(jours:number)=>{setJoursOuverts({});void navigate({search:prev=>({...prev,semaine:decalerJourMission(lundi,jours)})});};
  const aujourdHui=new Date(maintenant).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
- const mission=toutes.find(m=>m.id===active)??missionDuJour(toutes,maintenant)??semaine.find(m=>!estTermine(m))??semaine[0]??null;
+ const mission=toutes.find(m=>m.id===active)??missionDuJour(toutes,maintenant)??null;
  const missionTerminee=mission?estTermine(mission):false;
  const tournees=[...new Map(ouvertes.filter(m=>m.tournee_id).map(m=>[m.tournee_id!,m])).values()];
  const tour=(tourChoisie&&tournees.some(m=>m.tournee_id===tourChoisie)?tourChoisie:null)??(tournees.some(m=>m.tournee_id===mission?.tournee_id)?mission?.tournee_id:null)??tournees[0]?.tournee_id??null;
@@ -95,15 +96,17 @@ function MissionPage(){
  },[geo,session,tour,token]);
  useEffect(()=>{if(q.error){setGeo(false);setSession(null);localStorage.removeItem(`mission-session-${token}`);}},[q.error,token]);
  async function connexion(){if(!e.data?.code_defini&&pin!==confirmation){setErreur('Les deux codes sont différents.');return;}setBusy(true);setErreur(null);try{const res=await ouvrir({data:{token,pin}});localStorage.setItem(`mission-session-${token}`,res.session);setSession(res.session);setPin('');setConfirmation('');}catch(e){setErreur(e instanceof Error?e.message:'Connexion impossible.');}finally{setBusy(false);}}
- async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'){
+ async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'|'replanifier'){
   if(!session||!mission)return;if(a==='cloturer'&&!window.confirm('Confirmer la clôture de ce chantier ?'))return;
   if(a==='annuler_demarrage'&&!window.confirm('Annuler ce démarrage fait par erreur ? Le chantier repasse en confirmé, sans email. Les photos et documents sont conservés.'))return;
   setBusy(true);setErreur(null);
-  try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a}});
-   if(a==='cloturer'){
-    const suivants=ouvertes.filter(m=>m.id!==fini.id&&m.tournee_id===fini.tournee_id&&(m.tournee_ordre??0)>(fini.tournee_ordre??0));
-    const suivant=suivants.sort((a,b)=>(a.tournee_ordre??0)-(b.tournee_ordre??0))[0]??ouvertes.find(m=>m.id!==fini.id&&new Date(m.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui);
-    setActive(suivant?.id??null);setDetails(false);toast.success(suivant?`Chantier suivant : ${suivant.client_nom}`:'Chantier clôturé.');window.setTimeout(()=>document.getElementById('dossier-mission')?.scrollIntoView({behavior:'smooth',block:'start'}),0);
+  try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a,...(a==='replanifier'?{motif:motifReplanification}:{})}});
+   if(a==='cloturer'||a==='replanifier'){
+    setReplanification(false);setMotifReplanification('');
+    const disponibles=ouvertes.filter(m=>m.id!==fini.id&&['a_faire','en_cours'].includes(ongletMission(m)??''));
+    const suivants=disponibles.filter(m=>m.tournee_id===fini.tournee_id&&(m.tournee_ordre??0)>(fini.tournee_ordre??0));
+    const suivant=suivants.sort((a,b)=>(a.tournee_ordre??0)-(b.tournee_ordre??0))[0]??missionDuJour(disponibles,maintenant);
+    setActive(suivant?.id??null);setDetails(false);toast.success(suivant?`Chantier suivant : ${suivant.client_nom}`:a==='replanifier'?'Dossier signalé à replanifier.':'Chantier clôturé.');window.setTimeout(()=>document.getElementById('dossier-mission')?.scrollIntoView({behavior:'smooth',block:'start'}),0);
     const depart=position??(fini.lat!=null&&fini.lng!=null?{lat:Number(fini.lat),lng:Number(fini.lng)}:null);
     if(suivant&&depart&&suivant.lat!=null&&suivant.lng!=null){const r=await trajet({data:{from:depart,to:{lat:Number(suivant.lat),lng:Number(suivant.lng)}}});if(!r.indisponible)setTrajetInfo({nom:suivant.client_nom,km:r.km,minutes:r.minutes,ancien:false});}
    }
@@ -152,6 +155,8 @@ function MissionPage(){
  {(()=>{const attendu=pvPourReseau(mission.reseau_client);return attendu?<p className="mt-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-center text-sm font-semibold">{attendu.kind==='pv'?`PV ${attendu.cle} à faire signer en fin d'intervention`:`Pas de PV : à remplir dans ${attendu.outil}`}</p>:null;})()}
  </EtapeMission>
  <EtapeMission titre="Clôture" detail={missionTerminee?'Intervention terminée':'Finaliser le chantier'} etat={missionTerminee?'termine':'attente'} icone={<Flag/>} dernier>
+ {!missionTerminee&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal border-destructive/40 font-bold text-destructive" disabled={busy||dossierModifie} onClick={()=>{setMotifReplanification('');setReplanification(true);}}>Dossier à replanifier</Button>}
+ {mission.statut==='non_realise'&&<p className="mt-2 text-sm font-semibold text-destructive">Dossier à replanifier — non clôturé. Une nouvelle date doit être définie dans le Planning.</p>}
  {!missionTerminee&&mission.demarre_at&&<><Button className="mt-3 h-auto min-h-14 w-full whitespace-normal bg-operational py-3 font-bold text-operational-foreground" disabled={busy||dossierModifie} onClick={()=>void action('cloturer')}><Flag/>Clôturer le chantier</Button><Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal font-bold" disabled={busy||dossierModifie} onClick={()=>void action(mission.statut==='en_pause'?'commencer':'suspendre')}>{mission.statut==='en_pause'?<Play/>:<Pause/>}{mission.statut==='en_pause'?'Reprendre les travaux':'Travaux partiellement réalisés — arrêter'}</Button></>}
  {mission.statut==='en_pause'&&<p className="mt-2 text-xs font-semibold text-muted-foreground">Partiellement réalisé — temps arrêté, partenaire informé de la pause.</p>}
  {minutes!=null&&<p className="mt-2 text-xs text-muted-foreground">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
@@ -187,6 +192,7 @@ function MissionPage(){
   </>}
  </section>
  {carteGrande&&<div role="dialog" aria-modal="true" aria-label="Carte de ma tournée" className="fixed inset-0 z-[1800] bg-background p-3"><header className="flex justify-between items-center gap-2 mb-3"><h2 className="font-bold">Carte de ma tournée</h2><Button variant="ghost" size="icon" aria-label="Fermer la carte" onClick={()=>setCarteGrande(false)}><X/></Button></header>{carte}{trajetInfo&&<p className="py-2 font-semibold">{trajetInfo.nom} · ≈ {trajetInfo.km} km · {trajetInfo.minutes} min{trajetInfo.ancien?' · position ancienne':''}</p>}</div>}
+ <Dialog open={replanification} onOpenChange={v=>{if(!busy)setReplanification(v);}}><DialogContent><DialogHeader><DialogTitle>Dossier à replanifier</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">L’intervention n’a pas pu être terminée. Le dossier reste ouvert et ses photos sont conservées. Le bureau devra définir une nouvelle date.</p><label className="text-sm font-semibold">Motif de replanification<textarea aria-label="Motif de replanification" rows={3} maxLength={1000} value={motifReplanification} onChange={e=>setMotifReplanification(e.target.value)} className="mt-2 w-full rounded-md border border-border bg-background p-3" placeholder="Ex. client absent, accès impossible…"/></label>{erreur&&<p role="alert" className="text-sm text-destructive">{erreur}</p>}<Button disabled={busy||!motifReplanification.trim()} onClick={()=>void action('replanifier')}>{busy?'Enregistrement…':'Confirmer la replanification'}</Button><Button variant="outline" disabled={busy} onClick={()=>setReplanification(false)}>Annuler</Button></DialogContent></Dialog>
  {photos&&mission&&<MissionPhotos token={token} session={session} rdv={mission} onClose={()=>setPhotos(false)}/>}{pv&&mission&&<MissionPv token={token} session={session} id={mission.id} onClose={()=>setPv(false)}/>}
  </>}
  </div></main>;
