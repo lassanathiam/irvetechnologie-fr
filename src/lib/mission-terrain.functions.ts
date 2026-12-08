@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { fusionnerSignatures } from './signatures-pv';
 import { verifierPhotoPv } from './photo-pv';
+import { verifierPhotosChantier } from './validation-chantier';
 import { RETOUR_CATEGORIES_LABELS } from './planning.functions';
 import type { Json } from '@/integrations/supabase/types';
 import { baseMission } from './base-mission';
@@ -153,9 +154,13 @@ export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:
   await db.from('mission_positions').delete().eq('technicien_id',tech.id);
   return {ok:true};
 });
-export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier','annuler_validation']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
-  const {tech,db,rdv}=await dossierMission(data,true);
+  const {tech,db,rdv}=await dossierMission(data,data.action!=='annuler_validation');
+  if(data.action==='annuler_validation') {
+    const {annulerValidation}=await import('./validation-chantier.server');
+    return annulerValidation(db,rdv.id,tech.id);
+  }
   if(data.action==='annuler_demarrage') {
     const {annulerDemarrage}=await import('./demarrage-chantier.server');
     return annulerDemarrage(db,rdv.id,tech.id);
@@ -174,6 +179,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
   if(data.action==='cloturer') {
     const {data:photos,error}=await db.from('rendezvous_photos').select('categorie,path').eq('rendezvous_id',rdv.id);
     if(error) throw new Error('Vérification des preuves impossible.');
+    verifierPhotosChantier(photos??[]);
     verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
   }
   const observations=data.observations??rdv.retour_observations;

@@ -335,3 +335,8 @@
 - [x] Ouverture du portail sur le prochain chantier à faire, avec date/adresse et bouton d’ouverture directe ; chaque carte ouvre le dossier déplié et y amène, vérifié sur téléphone avec trois chantiers d’essai, sans débordement ni erreur.
 
 - [x] Portail technicien : « Dossier à replanifier » avec motif requis, sans clôture ni modification de facturation ; classement rouge, ouverture du chantier suivant et rechargement vérifiés sur données temporaires ensuite supprimées ; 32 tests réussis.
+
+## Validation terrain — 8 décembre 2026
+- [x] Permettre au technicien d’annuler une validation accidentelle sans effacer les preuves ni modifier la facturation ; annulation et rechargement vérifiés sur téléphone, aucun email envoyé.
+- [x] Bloquer la validation et la clôture sans photo enregistrée, dans le portail et le Planning ; 46 tests réussis, ajout/retrait de la dernière photo vérifiés dans le portail.
+- [x] Vérifier les règles et les boutons sur téléphone ; dossier et accès temporaires supprimés, aucune modification de chantier réel.

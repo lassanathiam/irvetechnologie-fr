@@ -21,7 +21,7 @@ import { DetailsMissionButton } from '@/components/DetailsMissionButton';
 import { InstallerMission } from '@/components/InstallerMission';
 import { pvPourReseau } from '@/lib/rapport-modeles';
 import { creneauTexte } from '@/lib/creneau';
-import { etatAccesMission, ouvrirMission, lireMission, quitterMission, actionMission, lireColleguesMission, partagerPositionMission } from '@/lib/mission-terrain.functions';
+import { etatAccesMission, ouvrirMission, lireMission, quitterMission, actionMission, photosMission, lireColleguesMission, partagerPositionMission } from '@/lib/mission-terrain.functions';
 import { decalerJourMission, jourMissionTerrain, lundiMissionTerrain, rechercherMission, semaineMissionTerrain, ongletMission, compterOngletsMission, missionDuJour, ONGLETS_MISSION, type OngletMission, missionsCartographiables, positionMissionAncienne } from '@/lib/mission-terrain';
 import { trajetEntreDeuxPoints } from '@/lib/routing.functions';
 import { minutesTravaillees } from '@/lib/planning-terrain';
@@ -42,7 +42,7 @@ const ONGLETS_INFO:Record<OngletMission,{label:string;actif:string;repos:string;
 function MissionPage(){
  const {token}=Route.useParams(),qc=useQueryClient(),filtres=Route.useSearch(),navigate=Route.useNavigate();
  const [adresseOuverte,setAdresseOuverte]=useState(false),[joursOuverts,setJoursOuverts]=useState<Record<string,boolean>>({});
- const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
+ const etat=useServerFn(etatAccesMission),ouvrir=useServerFn(ouvrirMission),lire=useServerFn(lireMission),quitter=useServerFn(quitterMission),agir=useServerFn(actionMission),lirePhotos=useServerFn(photosMission),colleguesFn=useServerFn(lireColleguesMission),partager=useServerFn(partagerPositionMission),trajet=useServerFn(trajetEntreDeuxPoints);
  const [session,setSession]=useState<string|null>(null),[hydrate,setHydrate]=useState(false),[pin,setPin]=useState(''),[confirmation,setConfirmation]=useState(''),[erreur,setErreur]=useState<string|null>(null),[busy,setBusy]=useState(false),[active,setActive]=useState<string|null>(null),[photos,setPhotos]=useState(false),[pv,setPv]=useState(false),[carteGrande,setCarteGrande]=useState(false),[geo,setGeo]=useState(false),[position,setPosition]=useState<{lat:number;lng:number}|null>(null),[maintenant,setMaintenant]=useState(Date.now()),[trajetInfo,setTrajetInfo]=useState<{nom:string;km:number;minutes:number;ancien:boolean}|null>(null);
  const [partageConfirme,setPartageConfirme]=useState(false);
  const [tourChoisie,setTourChoisie]=useState<string|null>(null);
@@ -73,6 +73,8 @@ function MissionPage(){
  const aujourdHui=new Date(maintenant).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
  const mission=toutes.find(m=>m.id===active)??missionDuJour(toutes,maintenant)??null;
  const missionTerminee=mission?estTermine(mission):false;
+ const preuves=useQuery({queryKey:['mission-photos',token,mission?.id],queryFn:()=>{if(!session||!mission)throw new Error('Dossier indisponible.');return lirePhotos({data:{token,session,id:mission.id}});},enabled:Boolean(session&&mission),retry:false});
+ const photoEnregistree=(preuves.data?.length??0)>0;
  const tournees=[...new Map(ouvertes.filter(m=>m.tournee_id).map(m=>[m.tournee_id!,m])).values()];
  const tour=(tourChoisie&&tournees.some(m=>m.tournee_id===tourChoisie)?tourChoisie:null)??(tournees.some(m=>m.tournee_id===mission?.tournee_id)?mission?.tournee_id:null)??tournees[0]?.tournee_id??null;
  const base=q.data?.base??null;
@@ -96,8 +98,9 @@ function MissionPage(){
  },[geo,session,tour,token]);
  useEffect(()=>{if(q.error){setGeo(false);setSession(null);localStorage.removeItem(`mission-session-${token}`);}},[q.error,token]);
  async function connexion(){if(!e.data?.code_defini&&pin!==confirmation){setErreur('Les deux codes sont différents.');return;}setBusy(true);setErreur(null);try{const res=await ouvrir({data:{token,pin}});localStorage.setItem(`mission-session-${token}`,res.session);setSession(res.session);setPin('');setConfirmation('');}catch(e){setErreur(e instanceof Error?e.message:'Connexion impossible.');}finally{setBusy(false);}}
- async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'|'replanifier'){
-  if(!session||!mission)return;if(a==='cloturer'&&!window.confirm('Confirmer la clôture de ce chantier ?'))return;
+ async function action(a:'commencer'|'suspendre'|'cloturer'|'annuler_demarrage'|'replanifier'|'annuler_validation'){
+  if(!session||!mission)return;if(a==='cloturer'&&!photoEnregistree){setErreur('Ajoutez au moins une photo enregistrée avant de clôturer le chantier.');return;}if(a==='cloturer'&&!window.confirm('Confirmer la clôture de ce chantier ?'))return;
+  if(a==='annuler_validation'&&!window.confirm('Annuler cette validation faite par erreur ? Le chantier repasse en cours. Photos, signatures et facturation sont conservées. Aucun email ne sera envoyé ; un email déjà envoyé ne peut pas être rappelé.'))return;
   if(a==='annuler_demarrage'&&!window.confirm('Annuler ce démarrage fait par erreur ? Le chantier repasse en confirmé, sans email. Les photos et documents sont conservés.'))return;
   setBusy(true);setErreur(null);
   try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a,...(a==='replanifier'?{motif:motifReplanification}:{})}});
@@ -111,6 +114,7 @@ function MissionPage(){
     if(suivant&&depart&&suivant.lat!=null&&suivant.lng!=null){const r=await trajet({data:{from:depart,to:{lat:Number(suivant.lat),lng:Number(suivant.lng)}}});if(!r.indisponible)setTrajetInfo({nom:suivant.client_nom,km:r.km,minutes:r.minutes,ancien:false});}
    }
    await Promise.all([qc.invalidateQueries({queryKey:['mission-terrain',token]}),qc.invalidateQueries({queryKey:['mission-notifications',token]})]);
+   if(a==='annuler_validation')toast.success('Validation annulée, chantier remis en cours, sans email.');
    if(a==='annuler_demarrage')toast.success('Démarrage annulé, sans email.');
   }catch(e){setErreur(e instanceof Error?e.message:'Action impossible.');}finally{setBusy(false);}
  }
@@ -157,7 +161,9 @@ function MissionPage(){
  <EtapeMission titre="Clôture" detail={missionTerminee?'Intervention terminée':'Finaliser le chantier'} etat={missionTerminee?'termine':'attente'} icone={<Flag/>} dernier>
  {!missionTerminee&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal border-destructive/40 font-bold text-destructive" disabled={busy||dossierModifie} onClick={()=>{setMotifReplanification('');setReplanification(true);}}>Dossier à replanifier</Button>}
  {mission.statut==='non_realise'&&<p className="mt-2 text-sm font-semibold text-destructive">Dossier à replanifier — non clôturé. Une nouvelle date doit être définie dans le Planning.</p>}
- {!missionTerminee&&mission.demarre_at&&<><Button className="mt-3 h-auto min-h-14 w-full whitespace-normal bg-operational py-3 font-bold text-operational-foreground" disabled={busy||dossierModifie} onClick={()=>void action('cloturer')}><Flag/>Clôturer le chantier</Button><Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal font-bold" disabled={busy||dossierModifie} onClick={()=>void action(mission.statut==='en_pause'?'commencer':'suspendre')}>{mission.statut==='en_pause'?<Play/>:<Pause/>}{mission.statut==='en_pause'?'Reprendre les travaux':'Travaux partiellement réalisés — arrêter'}</Button></>}
+ {!missionTerminee&&mission.demarre_at&&<><Button className="mt-3 h-auto min-h-14 w-full whitespace-normal bg-operational py-3 font-bold text-operational-foreground" disabled={busy||dossierModifie||preuves.isFetching||!photoEnregistree} onClick={()=>void action('cloturer')}><Flag/>Clôturer le chantier</Button><Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal font-bold" disabled={busy||dossierModifie} onClick={()=>void action(mission.statut==='en_pause'?'commencer':'suspendre')}>{mission.statut==='en_pause'?<Play/>:<Pause/>}{mission.statut==='en_pause'?'Reprendre les travaux':'Travaux partiellement réalisés — arrêter'}</Button></>}
+ {!missionTerminee&&!photoEnregistree&&<p className="mt-2 text-sm font-semibold text-destructive">{preuves.isFetching?'Vérification des photos…':'Ajoutez au moins une photo enregistrée pour pouvoir clôturer le chantier.'}</p>}
+ {missionTerminee&&<Button variant="outline" className="mt-3 h-auto min-h-12 w-full whitespace-normal border-destructive/40 font-bold text-destructive" disabled={busy||dossierModifie} onClick={()=>void action('annuler_validation')}>Annuler la validation par erreur</Button>}
  {mission.statut==='en_pause'&&<p className="mt-2 text-xs font-semibold text-muted-foreground">Partiellement réalisé — temps arrêté, partenaire informé de la pause.</p>}
  {minutes!=null&&<p className="mt-2 text-xs text-muted-foreground">Temps travaillé : {Math.floor(minutes/60)} h {Math.floor(minutes%60)} min</p>}
  <Button variant="outline" className="mt-3 h-auto min-h-9 w-full whitespace-normal text-sm font-semibold text-muted-foreground" aria-expanded={autres} onClick={()=>setAutres(v=>!v)}>{autres?'Masquer les autres actions':'Un souci ? Autres actions'}<span aria-hidden="true">{autres?'⌃':'⌄'}</span></Button>

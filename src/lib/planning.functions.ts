@@ -1,3 +1,4 @@
+import { verifierPhotosChantier } from './validation-chantier';
 import { minutesTravaillees } from "@/lib/planning-terrain";
 import { metrageInclusDefaut } from "@/lib/metrage-inclus";
 export { metrageInclusDefaut };
@@ -1014,6 +1015,14 @@ export const validerChantier = createServerFn({ method: "POST" })
       .parse(raw),
   )
   .handler(async ({ data, context }) => {
+    if (data.valide) {
+      const { data: photos, error } = await context.supabase.from("rendezvous_photos").select("path").eq("rendezvous_id", data.id);
+      if (error) throw new Error("Vérification des photos impossible.");
+      verifierPhotosChantier(photos ?? []);
+    } else {
+      const { annulerValidation } = await import("./validation-chantier.server");
+      return annulerValidation(context.supabase, data.id);
+    }
     const { error } = await context.supabase
       .from("rendezvous")
       .update({
@@ -1223,13 +1232,14 @@ export const terminerChantier = createServerFn({ method: "POST" })
       .single();
     if (readErr) throw new Error(readErr.message);
 
-    // Seule la photo PV des dossiers ENSIO concernés bloque la clôture.
+    // Au moins une photo enregistrée est obligatoire, pas nécessairement le PV.
     const { data: photosRows, error: photosErr } = await context.supabase
       .from("rendezvous_photos")
       .select("categorie, path")
       .eq("rendezvous_id", data.id);
 
     if (photosErr) throw new Error("Impossible de vérifier les photos du chantier. Réessayez.");
+    verifierPhotosChantier(photosRows ?? []);
     const { data: pvRows } = await context.supabase
       .from("rapport_remplis")
       .select("signed_at, signature_client")
@@ -2519,25 +2529,8 @@ export const annulerValidationChantier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((raw: { id: string }) => z.object({ id: z.string().uuid() }).parse(raw))
   .handler(async ({ data, context }) => {
-    const { data: rdv, error: readErr } = await context.supabase
-      .from("rendezvous")
-      .select("id, statut, termine_at")
-      .eq("id", data.id)
-      .single();
-    if (readErr || !rdv) throw new Error("Chantier introuvable.");
-    const { data: att } = await context.supabase
-      .from("attachements_travaux")
-      .select("id, facture_id, statut")
-      .eq("rendezvous_id", data.id);
-    if ((att ?? []).some((a) => a.facture_id || a.statut === "facture" || a.statut === "paye")) {
-      throw new Error("Un attachement déjà facturé est lié à ce chantier : utilisez plutôt « Nouveau passage / TS ».");
-    }
-    const { error } = await context.supabase
-      .from("rendezvous")
-      .update({ statut: "en_cours", termine_at: null, retour_complete_at: null, updated_at: new Date().toISOString() })
-      .eq("id", data.id);
-    if (error) throw new Error(error.message);
-    return { ok: true };
+    const { annulerValidation } = await import("./validation-chantier.server");
+    return annulerValidation(context.supabase, data.id);
   });
 
 /**

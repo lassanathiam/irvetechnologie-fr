@@ -43,3 +43,5 @@
 - Technician portal auto-opens the dossier chosen by `missionDuJour` (mission-terrain.ts), no separate open shortcut; deleting a technician is refused while an appointment references it (why: ready on arrival; history kept).
 
 - Technician replanification uses the existing non_realise state and replanification-mission helper; preserve dates, evidence, accumulated time and billing, and return it to À faire only when a new appointment date is saved.
+
+- Chantier validation uses browser-safe `validation-chantier.ts` for the saved-photo prerequisite; `validation-chantier.server.ts` owns authenticated reopening in Planning and assigned technician portals, clearing validation flags only and blocking billed/paid jobs and linked weekly attachments (why: accidental closure must be reversible without erasing evidence or changing billing).
