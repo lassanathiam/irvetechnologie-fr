@@ -50,3 +50,43 @@ export function filtrerAgenda<T extends InterventionAgenda>(dossiers:T[], filtre
     return filtre.periode === 'mois' ? jour.slice(0,7) === ancre.slice(0,7) : jour >= debut && jour <= fin;
   }).sort((a,b) => (filtre.etat === 'demarres' ? a.demarre_at ?? a.date_debut : a.date_debut).localeCompare(filtre.etat === 'demarres' ? b.demarre_at ?? b.date_debut : b.date_debut));
 }
+/** Jour d'agenda d'un chantier : démarrage réel s'il existe, sinon rendez-vous prévu ; rien pour une date à confirmer. */
+export function jourAgenda(d: InterventionAgenda): string {
+  if (d.statut === 'annule' || (d.date_a_confirmer && !d.demarre_at)) return '';
+  return jourParis(d.demarre_at ?? d.date_debut);
+}
+
+/** Chantiers regroupés par jour (heure croissante), pour le calendrier ; même filtre technicien que la liste. */
+export function rdvParJour<T extends InterventionAgenda>(dossiers: T[], technicien = ''): Map<string, T[]> {
+  const carte = construireCarteNomsEquipe(dossiers.map((d) => d.technicien));
+  const cible = technicien ? cleNomEquipe(nomEquipeUnifie(technicien, carte, 'Non affecté')) : '';
+  const jours = new Map<string, T[]>();
+  for (const d of dossiers) {
+    const jour = jourAgenda(d);
+    if (!jour) continue;
+    if (cible && cleNomEquipe(nomEquipeUnifie(d.technicien, carte, 'Non affecté')) !== cible) continue;
+    jours.set(jour, [...(jours.get(jour) ?? []), d]);
+  }
+  for (const liste of jours.values()) liste.sort((a, b) => (a.demarre_at ?? a.date_debut).localeCompare(b.demarre_at ?? b.date_debut));
+  return jours;
+}
+
+/** Semaines complètes (lundi → dimanche) couvrant le mois de la date donnée. */
+export function grilleMois(ancre: string): { jour: string; dansMois: boolean }[][] {
+  const base = /^\d{4}-\d{2}/.test(ancre) ? ancre.slice(0, 7) : jourParis(new Date().toISOString()).slice(0, 7);
+  const d = new Date(`${base}-01T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  const semaines: { jour: string; dansMois: boolean }[][] = [];
+  do {
+    const semaine: { jour: string; dansMois: boolean }[] = [];
+    for (let i = 0; i < 7; i++) { const jour = d.toISOString().slice(0, 10); semaine.push({ jour, dansMois: jour.slice(0, 7) === base }); d.setUTCDate(d.getUTCDate() + 1); }
+    semaines.push(semaine);
+  } while (d.toISOString().slice(0, 7) === base);
+  return semaines;
+}
+
+export function moisVoisin(ancre: string, decalage: number): string {
+  const d = new Date(`${ancre.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + decalage);
+  return d.toISOString().slice(0, 10);
+}

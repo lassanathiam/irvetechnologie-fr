@@ -2,6 +2,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { filtrerAgenda, jourParis, etatIntervention, listerTechniciensAgenda, type InterventionAgenda } from '@/lib/agenda-partenaire';
 import { nomReseauClient } from '@/lib/reseau-client';
 import { ResponsableDossierPartenaire } from './ResponsableDossierPartenaire';
+import { CalendrierAgendaPartenaire } from './CalendrierAgendaPartenaire';
 
 type Dossier = InterventionAgenda & {id:string;client_nom:string;adresse:string;cp_ville?:string|null;reseau_client?:string|null;probleme_note?:string|null;echec_motif?:string|null;technicien_telephone?:string|null};
 const ETATS = {termine:'Terminé',probleme:'Problème / pause',partiel:'Partiellement réalisé',encours:'En cours',planifie:'Planifié'};
@@ -14,7 +15,9 @@ export function AgendaPartenaire({dossiers,token}:{dossiers:Dossier[];token:stri
  const visibles=filtrerAgenda(dossiers,{periode,date,etat,technicien});
  const changer=(valeurs:Record<string,string>)=>void navigate({search:prev=>({...prev,...valeurs})});
  return <section aria-label="Agenda des interventions" className="rounded-xl border border-border bg-card p-4 space-y-4">
-  <div><h2 className="text-lg font-bold">Agenda des interventions</h2><p className="text-sm text-muted-foreground">Les chantiers démarrés sont classés par date réelle de démarrage, même si le rendez-vous était plus ancien.</p></div>
+  <div><h2 className="text-lg font-bold">Agenda des interventions</h2><p className="text-sm text-muted-foreground">Survolez une date pour voir ses rendez-vous, cliquez dessus pour les afficher. Les chantiers démarrés sont placés à leur date réelle de démarrage.</p></div>
+  <CalendrierAgendaPartenaire dossiers={dossiers} technicien={technicien} mois={date} onMois={d=>changer({date_agenda:d})} token={token}/>
+  <h3 className="border-t border-border pt-4 font-bold">Liste par période</h3>
   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <label className="text-sm font-semibold">Période<select className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3" value={periode} onChange={e=>changer({periode:e.target.value})}><option value="semaine">Semaine</option><option value="mois">Mois</option><option value="tous">Toutes les dates</option></select></label>
    <label className="text-sm font-semibold">{periode==='mois'?'Mois à consulter':'Date dans la semaine'}<input type={periode==='mois'?'month':'date'} disabled={periode==='tous'} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3" value={periode==='mois'?date.slice(0,7):date} onChange={e=>changer({date_agenda:periode==='mois'?`${e.target.value}-01`:e.target.value})}/></label>
