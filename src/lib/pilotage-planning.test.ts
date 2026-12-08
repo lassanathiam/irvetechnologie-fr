@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { dansMoisPlanning, lundiPlanning, correspondPilotage, categoriePlanning, visibleCartePlanning, correspondAffectationPlanning } from './pilotage-planning';
+import { dansDatesPlanning, cleMoisPlanning, dansMoisPlanning, lundiPlanning, correspondPilotage, categoriePlanning, visibleCartePlanning, correspondAffectationPlanning } from './pilotage-planning';
 
 describe('pilotage opérationnel sans changement des historiques', () => {
   it('conserve tous les historiques dans la vue globale', () => {
@@ -71,5 +71,20 @@ describe('période du Planning', () => {
     expect(lundiPlanning('2026-12-08T09:00:00')).toBe('2026-12-07');
     expect(lundiPlanning('2026-12-13T09:00:00')).toBe('2026-12-07');
     expect(lundiPlanning('2026-12-07T09:00:00')).toBe('2026-12-07');
+  });
+});
+
+describe('période entre deux dates', () => {
+  it('inclut les deux jours choisis et exclut le reste', () => {
+    expect(dansDatesPlanning('2026-11-10T08:00:00', '2026-11-10', '2026-11-20')).toBe(true);
+    expect(dansDatesPlanning('2026-11-20T18:00:00', '2026-11-10', '2026-11-20')).toBe(true);
+    expect(dansDatesPlanning('2026-11-21T08:00:00', '2026-11-10', '2026-11-20')).toBe(false);
+    expect(dansDatesPlanning('2026-11-09T08:00:00', '2026-11-10', '2026-11-20')).toBe(false);
+    expect(dansDatesPlanning('2026-11-09T08:00:00', undefined, '2026-11-20')).toBe(true);
+    expect(dansDatesPlanning(null, '2026-11-10', '2026-11-20')).toBe(false);
+  });
+  it('donne le mois du rendez-vous', () => {
+    expect(cleMoisPlanning('2026-11-30T09:00:00')).toBe('2026-11');
+    expect(cleMoisPlanning(null)).toBeNull();
   });
 });

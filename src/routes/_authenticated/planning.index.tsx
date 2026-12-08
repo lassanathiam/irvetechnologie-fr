@@ -1,7 +1,7 @@
 import { EtapeMission } from "@/components/EtapeMission";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
-import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning, dansMoisPlanning, lundiPlanning } from "@/lib/pilotage-planning";
+import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning, dansMoisPlanning, dansDatesPlanning, cleMoisPlanning, lundiPlanning } from "@/lib/pilotage-planning";
 import { construireCarteNomsEquipe, nomEquipeUnifie } from "@/lib/centre-controle";
 import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
@@ -139,12 +139,14 @@ import { libelleTypeChantier } from "@/lib/planning-styles";
 
 
 export const Route = createFileRoute("/_authenticated/planning/")({
-  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string; affectation?: string; periode?: string; q?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string; affectation?: string; periode?: string; du?: string; au?: string; q?: string } => ({
     rdv: typeof search.rdv === "string" ? search.rdv : undefined,
     vue: search.vue === "realises" ? "realises" : undefined,
     pilotage: typeof search.pilotage === "string" ? search.pilotage : undefined,
     affectation: typeof search.affectation === "string" ? search.affectation : undefined,
-    periode: search.periode === "mois" || search.periode === "tout" ? search.periode : undefined,
+    periode: typeof search.periode === "string" && /^(mois|tout|dates|\d{4}-\d{2})$/.test(search.periode) ? search.periode : undefined,
+    du: typeof search.du === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.du) ? search.du : undefined,
+    au: typeof search.au === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.au) ? search.au : undefined,
     q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
@@ -367,8 +369,11 @@ function PlanningPage() {
   const vuePilotage = [...VUES_PILOTAGE, ...CATEGORIES_PLANNING].some((v) => v.id === recherche.pilotage) ? recherche.pilotage : 'tous';
   const filtreAffectation = ['affectes', 'non_affectes'].includes(recherche.affectation ?? '') || (recherche.affectation ?? '').startsWith('tech:') ? recherche.affectation! : 'tous';
   /** Période affichée : le mois en cours d'abord ; un lien direct vers une catégorie ou un dossier montre toutes les dates. */
-  const periode: 'mois' | 'tout' = recherche.periode === 'tout' || recherche.periode === 'mois' ? recherche.periode : ((recherche.pilotage && recherche.pilotage !== 'tous') || recherche.rdv ? 'tout' : 'mois');
-  const moisRef = useMemo(() => new Date(), []);
+  const moisActuel = useMemo(() => cleMoisPlanning(new Date().toISOString())!, []);
+  /** Valeur de la liste « Période » : mois en cours, un autre mois (AAAA-MM), entre deux dates, ou tout. */
+  const periodeUrl: string = recherche.periode === moisActuel ? 'mois' : recherche.periode ?? ((recherche.pilotage && recherche.pilotage !== 'tous') || recherche.rdv ? 'tout' : 'mois');
+  const periode: 'mois' | 'tout' | 'dates' = periodeUrl === 'tout' || periodeUrl === 'dates' ? periodeUrl : 'mois';
+  const moisRef = useMemo(() => (/^\d{4}-\d{2}$/.test(periodeUrl) ? new Date(Number(periodeUrl.slice(0, 4)), Number(periodeUrl.slice(5)) - 1, 1) : new Date()), [periodeUrl]);
   const [active, setActive] = useState<string | null>(recherche.rdv ?? null);
   const [dossierCarte, setDossierCarte] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -729,8 +734,14 @@ function PlanningPage() {
   const intervenantDe = (r: { technicien?: string | null }) => (r.technicien?.trim() ? nomEquipeUnifie(r.technicien, nomsEquipe) : '');
   const correspondIntervenant = (r: (typeof toutes)[number], filtre: string) =>
     filtre.startsWith('tech:') ? intervenantDe(r) === filtre.slice(5) : filtre === 'non_affectes' ? !intervenantDe(r) : correspondAffectationPlanning(r, filtre);
-  const dansPeriode = (r: { date_debut?: string | null }) => periode === 'tout' || dansMoisPlanning(r.date_debut, moisRef);
-  const nomMois = moisRef.toLocaleDateString('fr-FR', { month: 'long' });
+  const dansPeriode = (r: { date_debut?: string | null }) => periode === 'tout' || (periode === 'dates' ? dansDatesPlanning(r.date_debut, recherche.du, recherche.au) : dansMoisPlanning(r.date_debut, moisRef));
+  const nomMois = moisRef.toLocaleDateString('fr-FR', { month: 'long', ...(moisRef.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}) });
+  /** Autres mois contenant des chantiers, du plus récent au plus ancien, avec leur nombre. */
+  const autresMois = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of list.data ?? []) { const k = cleMoisPlanning(r.date_debut); if (k && k !== moisActuel) m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [list.data, moisActuel]);
   const intervenants = [...new Set(toutes.map(intervenantDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   /** Dossiers de la période et de l'intervenant choisis : base commune des compteurs et de la liste. */
   const perimetre = toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, filtreAffectation));
@@ -1942,13 +1953,17 @@ function PlanningPage() {
                   placeholder="Rechercher un client, une ville, un département (44)…"
                   className={`${champ} font-normal`}
                 />
-                <select aria-label="Période" value={periode} className={champ}
+                <select aria-label="Période" value={periodeUrl} className={champ}
                   onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode: e.target.value, q: "" }) }); }}>
-                  <option value="mois">Mois en cours · {nomMois}</option>
+                  <option value="mois">Mois en cours · {new Date().toLocaleDateString('fr-FR', { month: 'long' })}</option>
+                  {autresMois.map(([k, n]) => (
+                    <option key={k} value={k}>{new Date(Number(k.slice(0, 4)), Number(k.slice(5)) - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} · {n}</option>
+                  ))}
+                  <option value="dates">Entre deux dates…</option>
                   <option value="tout">Tous les chantiers</option>
                 </select>
                 <select aria-label="Intervenant" value={filtreAffectation} className={champ}
-                  onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode, affectation: e.target.value, q: "" }) }); }}>
+                  onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode: periodeUrl, affectation: e.target.value, q: "" }) }); }}>
                   {[["tous", "Toute l’équipe"] as const, ...intervenants.map((n) => [`tech:${n}`, n] as const), ["non_affectes", "Sans intervenant"] as const].map(([id, label]) => (
                     <option key={id} value={id}>{label} ({toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, id)).length})</option>
                   ))}
@@ -1957,6 +1972,18 @@ function PlanningPage() {
                   <option value="">Tous les opérateurs</option>
                   {operateurs.map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
+                {periode === "dates" && (
+                  <div className="grid grid-cols-2 gap-2 md:col-span-2 xl:col-span-4 xl:max-w-md">
+                    <label className="grid gap-1 text-xs font-semibold text-muted-foreground">Du
+                      <input type="date" value={recherche.du ?? ""} max={recherche.au} className={`${champ} text-foreground`}
+                        onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode: "dates", du: e.target.value || undefined }) }); }} />
+                    </label>
+                    <label className="grid gap-1 text-xs font-semibold text-muted-foreground">Au
+                      <input type="date" value={recherche.au ?? ""} min={recherche.du} className={`${champ} text-foreground`}
+                        onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode: "dates", au: e.target.value || undefined }) }); }} />
+                    </label>
+                  </div>
+                )}
               </div>
               {!list.isLoading && perimetre.length > 0 && (
                 <div className="flex h-1.5 w-full" aria-hidden="true">
@@ -1968,7 +1995,7 @@ function PlanningPage() {
                   const c = COULEUR_CATEGORIE[v.id];
                   const actif = vuePilotage === v.id;
                   return (
-                    <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, periode, pilotage: v.id, q: "" })}
+                    <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, periode: periodeUrl, pilotage: v.id, q: "" })}
                       onClick={() => { setVueListe("recherche"); setFiltreStatut("tous"); setFiltreProbleme(false); setVueBilan(false); }}
                       aria-current={actif ? "page" : undefined}
                       className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${actif ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>

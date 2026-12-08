@@ -89,6 +89,21 @@ export function dansMoisPlanning(dateDebut: string | null | undefined, reference
   return d.getFullYear() === reference.getFullYear() && d.getMonth() === reference.getMonth();
 }
 
+/** Local month key (YYYY-MM) of an appointment date, or null when the date is missing. */
+export function cleMoisPlanning(dateDebut: string | null | undefined): string | null {
+  if (!dateDebut) return null;
+  const d = new Date(dateDebut);
+  return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Date-range view of the Planning: both bounds (YYYY-MM-DD, local days) are included; a missing bound is open. */
+export function dansDatesPlanning(dateDebut: string | null | undefined, du?: string | null, au?: string | null): boolean {
+  const mois = cleMoisPlanning(dateDebut);
+  if (!mois) return false;
+  const jour = `${mois}-${String(new Date(dateDebut!).getDate()).padStart(2, '0')}`;
+  return (!du || jour >= du) && (!au || jour <= au);
+}
+
 /** Monday-based week label key (YYYY-MM-DD of the Monday, local time). */
 export function lundiPlanning(dateDebut: string): string {
   const d = new Date(dateDebut);
