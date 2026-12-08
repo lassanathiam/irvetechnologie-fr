@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { correspondPilotage, categoriePlanning, visibleCartePlanning, correspondAffectationPlanning } from './pilotage-planning';
+import { dansMoisPlanning, lundiPlanning, correspondPilotage, categoriePlanning, visibleCartePlanning, correspondAffectationPlanning } from './pilotage-planning';
 
 describe('pilotage opérationnel sans changement des historiques', () => {
   it('conserve tous les historiques dans la vue globale', () => {
@@ -56,5 +56,20 @@ describe('classement du Planning de gestion', () => {
     expect(correspondAffectationPlanning({ statut: 'planifie', technicien: 'Altaj' }, 'non_affectes')).toBe(false);
     expect(categoriePlanning({ statut: 'planifie', technicien: 'Altaj' })).toBe('programmes');
     expect(categoriePlanning({ statut: 'planifie' })).toBe('a_affecter');
+  });
+});
+describe('période du Planning', () => {
+  it('ne garde dans le mois en cours que les rendez-vous datés de ce mois', () => {
+    const ref = new Date(2026, 11, 8);
+    expect(dansMoisPlanning('2026-12-01T09:00:00', ref)).toBe(true);
+    expect(dansMoisPlanning('2026-12-31T17:00:00', ref)).toBe(true);
+    expect(dansMoisPlanning('2026-11-30T09:00:00', ref)).toBe(false);
+    expect(dansMoisPlanning('2027-12-08T09:00:00', ref)).toBe(false);
+    expect(dansMoisPlanning(null, ref)).toBe(false);
+  });
+  it('range chaque rendez-vous dans la semaine de son lundi', () => {
+    expect(lundiPlanning('2026-12-08T09:00:00')).toBe('2026-12-07');
+    expect(lundiPlanning('2026-12-13T09:00:00')).toBe('2026-12-07');
+    expect(lundiPlanning('2026-12-07T09:00:00')).toBe('2026-12-07');
   });
 });

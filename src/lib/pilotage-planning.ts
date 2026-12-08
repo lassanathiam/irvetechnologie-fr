@@ -37,13 +37,13 @@ export function estAffectePlanning(r: ChantierPilotage): boolean {
 
 export const CATEGORIES_PLANNING = [
   { id: 'problemes', label: 'Problématiques' },
-  { id: 'partiels', label: 'En pause / partiellement réalisés' },
-  { id: 'en_cours', label: 'Travaux en cours' },
-  { id: 'a_planifier', label: 'À planifier' },
-  { id: 'a_affecter', label: 'À affecter' },
-  { id: 'programmes', label: 'Programmés / affectés' },
-  { id: 'termines', label: 'Travaux terminés' },
-  { id: 'clotures', label: 'Clôturés / archives' },
+  { id: 'partiels', label: 'En pause' },
+  { id: 'en_cours', label: 'En cours' },
+  { id: 'a_planifier', label: 'Date à fixer' },
+  { id: 'a_affecter', label: 'Sans intervenant' },
+  { id: 'programmes', label: 'Programmés' },
+  { id: 'termines', label: 'Terminés à valider' },
+  { id: 'clotures', label: 'Clôturés' },
   { id: 'annules', label: 'Annulés' },
 ] as const;
 
@@ -81,4 +81,18 @@ export function correspondPilotage(r: ChantierPilotage, vue: string): boolean {
   if (vue === 'affectes') return Boolean(r.mission_technicien_id || r.technicien?.trim());
   if (vue === 'en_cours') return r.statut === 'en_cours';
   return true;
+}
+/** Month view of the Planning: the appointment date falls in the reference month (local time). */
+export function dansMoisPlanning(dateDebut: string | null | undefined, reference: Date): boolean {
+  if (!dateDebut) return false;
+  const d = new Date(dateDebut);
+  return d.getFullYear() === reference.getFullYear() && d.getMonth() === reference.getMonth();
+}
+
+/** Monday-based week label key (YYYY-MM-DD of the Monday, local time). */
+export function lundiPlanning(dateDebut: string): string {
+  const d = new Date(dateDebut);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

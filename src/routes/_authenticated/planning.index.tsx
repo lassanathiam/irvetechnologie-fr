@@ -1,7 +1,8 @@
 import { EtapeMission } from "@/components/EtapeMission";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
-import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning } from "@/lib/pilotage-planning";
+import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning, dansMoisPlanning, lundiPlanning } from "@/lib/pilotage-planning";
+import { construireCarteNomsEquipe, nomEquipeUnifie } from "@/lib/centre-controle";
 import { EnteteMission } from "@/components/EnteteMission";
 import { OPERATEURS_TERRAIN, operateurTerrain, texteTerrain, partiellementRealise } from "@/lib/planning-terrain";
 import { detecterRetardChantier, prochainChantierTournee, type PositionGps } from "@/lib/suivi-tournee";
@@ -138,11 +139,12 @@ import { libelleTypeChantier } from "@/lib/planning-styles";
 
 
 export const Route = createFileRoute("/_authenticated/planning/")({
-  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string; affectation?: string; q?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { rdv?: string; vue?: string; pilotage?: string; affectation?: string; periode?: string; q?: string } => ({
     rdv: typeof search.rdv === "string" ? search.rdv : undefined,
     vue: search.vue === "realises" ? "realises" : undefined,
     pilotage: typeof search.pilotage === "string" ? search.pilotage : undefined,
     affectation: typeof search.affectation === "string" ? search.affectation : undefined,
+    periode: search.periode === "mois" || search.periode === "tout" ? search.periode : undefined,
     q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
@@ -238,6 +240,19 @@ const STATUT_STYLE: Record<
   },
 };
 
+/** Une couleur par avancement, identique sur les boutons du haut et sur chaque dossier. */
+const COULEUR_CATEGORIE: Record<string, { point: string; actif: string }> = {
+  problemes: { point: "bg-red-600", actif: "border-red-600/60 bg-red-600/15 text-red-700 dark:text-red-300" },
+  partiels: { point: "bg-amber-500", actif: "border-amber-500/60 bg-amber-500/20 text-amber-700 dark:text-amber-300" },
+  en_cours: { point: "bg-violet-500", actif: "border-violet-500/60 bg-violet-500/20 text-violet-700 dark:text-violet-300" },
+  a_planifier: { point: "bg-sky-500", actif: "border-sky-500/60 bg-sky-500/20 text-sky-700 dark:text-sky-300" },
+  a_affecter: { point: "bg-fuchsia-500", actif: "border-fuchsia-500/60 bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300" },
+  programmes: { point: "bg-blue-600", actif: "border-blue-600/60 bg-blue-600/15 text-blue-700 dark:text-blue-300" },
+  termines: { point: "bg-teal-500", actif: "border-teal-500/60 bg-teal-500/20 text-teal-700 dark:text-teal-300" },
+  clotures: { point: "bg-emerald-600", actif: "border-emerald-600/60 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300" },
+  annules: { point: "bg-zinc-500", actif: "border-zinc-500/60 bg-zinc-500/20 text-zinc-700 dark:text-zinc-300" },
+};
+const libelleSemaine = (lundi: string) => `Semaine du ${new Date(`${lundi}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
 const styleStatut = (s?: string | null) => STATUT_STYLE[s ?? "planifie"] ?? STATUT_STYLE.planifie!;
 
 
@@ -350,7 +365,10 @@ function PlanningPage() {
   const recherche = Route.useSearch();
   const navigate = Route.useNavigate();
   const vuePilotage = [...VUES_PILOTAGE, ...CATEGORIES_PLANNING].some((v) => v.id === recherche.pilotage) ? recherche.pilotage : 'tous';
-  const filtreAffectation = ['affectes', 'non_affectes'].includes(recherche.affectation ?? '') ? recherche.affectation! : 'tous';
+  const filtreAffectation = ['affectes', 'non_affectes'].includes(recherche.affectation ?? '') || (recherche.affectation ?? '').startsWith('tech:') ? recherche.affectation! : 'tous';
+  /** Période affichée : le mois en cours d'abord ; un lien direct vers une catégorie ou un dossier montre toutes les dates. */
+  const periode: 'mois' | 'tout' = recherche.periode === 'tout' || recherche.periode === 'mois' ? recherche.periode : ((recherche.pilotage && recherche.pilotage !== 'tous') || recherche.rdv ? 'tout' : 'mois');
+  const moisRef = useMemo(() => new Date(), []);
   const [active, setActive] = useState<string | null>(recherche.rdv ?? null);
   const [dossierCarte, setDossierCarte] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -706,6 +724,17 @@ function PlanningPage() {
   const [filtreProbleme, setFiltreProbleme] = useState(false);
 
   const toutes = list.data ?? [];
+  /** Noms d'équipe réunis (« LASSANA » = « Lassana Thiam ») pour compter et filtrer par intervenant. */
+  const nomsEquipe = useMemo(() => construireCarteNomsEquipe((list.data ?? []).map((r) => r.technicien)), [list.data]);
+  const intervenantDe = (r: { technicien?: string | null }) => (r.technicien?.trim() ? nomEquipeUnifie(r.technicien, nomsEquipe) : '');
+  const correspondIntervenant = (r: (typeof toutes)[number], filtre: string) =>
+    filtre.startsWith('tech:') ? intervenantDe(r) === filtre.slice(5) : filtre === 'non_affectes' ? !intervenantDe(r) : correspondAffectationPlanning(r, filtre);
+  const dansPeriode = (r: { date_debut?: string | null }) => periode === 'tout' || dansMoisPlanning(r.date_debut, moisRef);
+  const nomMois = moisRef.toLocaleDateString('fr-FR', { month: 'long' });
+  const intervenants = [...new Set(toutes.map(intervenantDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  /** Dossiers de la période et de l'intervenant choisis : base commune des compteurs et de la liste. */
+  const perimetre = toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, filtreAffectation));
+  const ouvertsHorsMois = toutes.filter((r) => !dansMoisPlanning(r.date_debut, moisRef) && correspondIntervenant(r, filtreAffectation) && !['clotures', 'annules'].includes(categoriePlanning(r))).length;
   /** Clôturé = rangé à la main, facturé, ou terminé + rapport/retour complet + validé (automatique). */
   const estArchiveLogique = estCloturePlanning;
   /** Onglet d'un rendez-vous : annulé en priorité, puis clôturé, sinon en cours. */
@@ -725,7 +754,7 @@ function PlanningPage() {
       const normaliser = (texte: string) => texte.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       return toutes
         .filter((r) => rechercheGlobale || vuePilotage === 'tous' || (vuePilotage === 'affectes' ? correspondPilotage(r, 'affectes') : categoriePlanning(r) === vuePilotage))
-        .filter((r) => rechercheGlobale || correspondAffectationPlanning(r, filtreAffectation))
+        .filter((r) => rechercheGlobale || (dansPeriode(r) && correspondIntervenant(r, filtreAffectation)))
         .filter((r) => rechercheGlobale || vueListe === "recherche" || ongletDe(r) === vueListe)
         .filter((r) => rechercheGlobale || filtreStatut === "tous" || r.statut === filtreStatut)
         // « Tous » : les chantiers en pause restent uniquement dans leur onglet.
@@ -746,7 +775,7 @@ function PlanningPage() {
         });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives, vuePilotage, filtreAffectation],
+    [list.data, vueListe, filtreStatut, filtreProbleme, rechercheArchives, vuePilotage, filtreAffectation, periode],
   );
   /** Chantiers en cours : toujours remontés en tête de page. */
   const enCours = useMemo(
@@ -1021,7 +1050,13 @@ function PlanningPage() {
   const groups = useMemo(() => {
     const map = new Map<string, typeof rows>();
     const choisi = toutes.find((r) => r.id === dossierCarte);
-    const cleDe = (r: (typeof rows)[number]) => CATEGORIES_PLANNING.find((c) => c.id === categoriePlanning(r))!.label;
+    // Une catégorie choisie ou une recherche : rangement par catégorie ; sinon par semaine (mois en cours) ou par mois (toutes les dates), sans répéter les catégories du haut.
+    const parDate = vuePilotage === 'tous' && !rechercheArchives.trim();
+    const cleDe = (r: (typeof rows)[number]) => !parDate
+      ? CATEGORIES_PLANNING.find((c) => c.id === categoriePlanning(r))!.label
+      : categoriePlanning(r) === 'a_planifier' ? 'Date à fixer'
+      : periode === 'tout' ? new Date(r.date_debut).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+      : libelleSemaine(lundiPlanning(r.date_debut));
     for (const r of rows) {
       if (r.id === choisi?.id) continue;
       const k = cleDe(r);
@@ -1029,10 +1064,11 @@ function PlanningPage() {
     }
     let groupes = [...map.entries()];
     const ordre: string[] = CATEGORIES_PLANNING.map((c) => c.label);
-    groupes.sort((a, b) => ordre.indexOf(a[0]) - ordre.indexOf(b[0]));
+    if (!parDate) groupes.sort((a, b) => ordre.indexOf(a[0]) - ordre.indexOf(b[0]));
+    else if (periode === 'tout') groupes.reverse();
     // Groupes dans l'ordre des chantiers (le plus récent en premier).
     return choisi ? [[`${cleDe(choisi)} · Dossier sélectionné`, [choisi]] as [string, typeof rows], ...groupes] : groupes;
-  }, [rows, toutes, dossierCarte, vueListe]);
+  }, [rows, toutes, dossierCarte, vueListe, vuePilotage, periode, rechercheArchives]);
 
   const choisirDepuisCarte = (id: string) => {
     if (modeSelection) return;
@@ -1890,25 +1926,48 @@ function PlanningPage() {
       </div>
 
       <section aria-label="Vue globale des chantiers" className="mb-6 space-y-3">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {[{ id: "tous", label: "Tous les chantiers" }, ...CATEGORIES_PLANNING].map((v) => (
-            <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, pilotage: v.id, q: '' })}
-              onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setVueBilan(false); }}
-              aria-current={vuePilotage === v.id ? 'page' : undefined}
-              className={`min-w-0 rounded-xl border p-4 transition ${vuePilotage === v.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:border-primary/50'}`}>
-              <span className="block text-3xl font-extrabold text-primary">{list.isLoading ? '…' : toutes.filter((r) => correspondAffectationPlanning(r, filtreAffectation) && (v.id === 'tous' || categoriePlanning(r) === v.id)).length}</span>
-              <span className="mt-1 block text-sm font-semibold">{v.label}</span>
-            </Link>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">Chaque dossier est rangé dans une seule catégorie. Dépliez une catégorie, puis cliquez sur le dossier. Les clôturés restent consultables, mais ne sont plus sur la carte.</p>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
-          <label className="grid gap-1 text-xs font-semibold">Affectation
-            <select aria-label="Filtrer par affectation" value={filtreAffectation} onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, affectation: e.target.value }) }); }} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
-              <option value="tous">Toute l’équipe</option><option value="affectes">Affectés</option><option value="non_affectes">Non affectés / à affecter</option>
-            </select>
-          </label>
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">La carte et les catégories suivent les mêmes filtres. La recherche retrouve les dossiers dans tous les historiques.</p>
+        <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Période">
+            {([['mois', `Mois en cours · ${nomMois}`], ['tout', 'Tous les chantiers']] as const).map(([id, label]) => (
+              <Link key={id} to="/planning" search={(prev) => ({ ...prev, periode: id, q: '' })} aria-current={periode === id ? 'page' : undefined}
+                className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-bold transition ${periode === id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-primary/60'}`}>
+                {label}
+                <span className="rounded-full bg-background/25 px-1.5 text-xs">{list.isLoading ? '…' : toutes.filter((r) => (id === 'tout' || dansMoisPlanning(r.date_debut, moisRef)) && correspondIntervenant(r, filtreAffectation)).length}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Intervenant">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">Intervenant</span>
+            {[['tous', 'Toute l’équipe'] as const, ...intervenants.map((n) => [`tech:${n}`, n] as const), ['non_affectes', 'Sans intervenant'] as const].map(([id, label]) => (
+              <Link key={id} to="/planning" search={(prev) => ({ ...prev, periode, affectation: id, q: '' })} aria-current={filtreAffectation === id ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${filtreAffectation === id ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background hover:border-primary/60'}`}>
+                <Users className="h-3 w-3" />{label}
+                <span className="font-extrabold">{list.isLoading ? '…' : toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, id)).length}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Avancement">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">Avancement</span>
+            {[{ id: "tous", label: "Tout" }, ...CATEGORIES_PLANNING].map((v) => {
+              const c = COULEUR_CATEGORIE[v.id];
+              return (
+                <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, periode, pilotage: v.id, q: '' })}
+                  onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setVueBilan(false); }}
+                  aria-current={vuePilotage === v.id ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${vuePilotage === v.id ? (c?.actif ?? 'border-primary bg-primary/15 text-primary') : 'border-border bg-background hover:border-primary/60'}`}>
+                  {c && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.point}`} />}
+                  {v.label}
+                  <span className="font-extrabold">{list.isLoading ? '…' : perimetre.filter((r) => v.id === 'tous' || categoriePlanning(r) === v.id).length}</span>
+                </Link>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Chaque dossier est compté une seule fois : la somme des couleurs donne le total. Un chantier en pause avec un problème est compté dans « Problématiques ». « Terminés à valider » passe dans « Clôturés » une fois le retour complet et validé.
+            {periode === 'mois' && ouvertsHorsMois > 0 && (
+              <> <Link to="/planning" search={(prev) => ({ ...prev, periode: 'tout', pilotage: 'tous', q: '' })} className="font-bold text-primary underline">{ouvertsHorsMois} chantier{ouvertsHorsMois > 1 ? 's' : ''} non clôturé{ouvertsHorsMois > 1 ? 's' : ''} sur d’autres mois — tout voir</Link></>
+            )}
+          </p>
         </div>
         <div className="grid gap-3 rounded-xl border border-border bg-card p-3 text-sm sm:flex sm:flex-wrap sm:items-center">
           <span className="min-w-0 sm:flex-1">Après les travaux : les attachements décrivent ce qui est facturé ; le suivi administratif contrôle commande, facture, réception et dépôt.</span>
@@ -2564,7 +2623,7 @@ function PlanningPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-mono text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-primary" />
-              {vueListe === "recherche" ? (VUES_PILOTAGE.find((v) => v.id === vuePilotage)?.label ?? 'Tous les chantiers') : vueListe === "clotures" ? "Chantiers clôturés" : vueListe === "annules" ? "Rendez-vous annulés" : "Rendez-vous programmés"}
+              {vueListe === "recherche" ? `${CATEGORIES_PLANNING.find((v) => v.id === vuePilotage)?.label ?? VUES_PILOTAGE.find((v) => v.id === vuePilotage)?.label ?? 'Tous les chantiers'}${periode === 'mois' ? ` · ${nomMois}` : ''}${filtreAffectation.startsWith('tech:') ? ` · ${filtreAffectation.slice(5)}` : ''}` : vueListe === "clotures" ? "Chantiers clôturés" : vueListe === "annules" ? "Rendez-vous annulés" : "Rendez-vous programmés"}
             </h2>
             <span className="ml-auto text-xs text-muted-foreground">{rows.length} dossier{rows.length > 1 ? 's' : ''}</span>
           </div>
@@ -2617,8 +2676,8 @@ function PlanningPage() {
           ) : (
 
             groups.map(([day, items]) => (
-              <details key={day} open={Boolean(rechercheArchives.trim()) || day.includes('Dossier sélectionné') || vuePilotage !== 'tous'} className="rounded-xl border border-border bg-card p-3" data-testid="categorie-planning">
-                <summary className="cursor-pointer text-sm font-bold text-foreground"><span className="ml-2">{day}</span><span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">{items.length}</span></summary>
+              <details key={day} open={Boolean(rechercheArchives.trim()) || day.includes('Dossier sélectionné') || vuePilotage !== 'tous' || day === libelleSemaine(lundiPlanning(moisRef.toISOString()))} className="rounded-xl border border-border bg-card p-3" data-testid="categorie-planning">
+                <summary className={`cursor-pointer text-sm font-bold text-foreground ${vuePilotage !== 'tous' && !rechercheArchives.trim() && !day.includes('Dossier sélectionné') ? 'hidden' : ''}`}><span className="ml-2">{day}</span><span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">{items.length}</span></summary>
                 <ul className="mt-3 grid gap-3 xl:grid-cols-2">
 
                   {items.map((r) => {
@@ -2661,12 +2720,12 @@ function PlanningPage() {
                                 </span>
                               </span>
                               <span
-                                className={`text-mono text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${st.badge}`}
+                                className={`text-mono text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${COULEUR_CATEGORIE[categoriePlanning(r)]?.actif ?? st.badge}`}
                               >
-                                {st.label}
+                                {CATEGORIES_PLANNING.find((c) => c.id === categoriePlanning(r))?.label ?? st.label}
                               </span>
                               <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
-                              {Boolean((r as { probleme?: boolean | null }).probleme) && (
+                              {Boolean((r as { probleme?: boolean | null }).probleme) && categoriePlanning(r) !== 'problemes' && (
                                 <span className="text-mono text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border border-red-600/60 bg-red-600/15 text-red-700 dark:text-red-300">
                                   Problématique
                                 </span>
