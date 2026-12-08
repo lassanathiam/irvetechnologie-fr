@@ -1925,88 +1925,78 @@ function PlanningPage() {
         </div>
       </div>
 
-      <section aria-label="Vue globale des chantiers" className="mb-6 space-y-3">
-        <div className="space-y-2 rounded-xl border border-border bg-card p-3">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Période">
-            {([['mois', `Mois en cours · ${nomMois}`], ['tout', 'Tous les chantiers']] as const).map(([id, label]) => (
-              <Link key={id} to="/planning" search={(prev) => ({ ...prev, periode: id, q: '' })} aria-current={periode === id ? 'page' : undefined}
-                className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-bold transition ${periode === id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-primary/60'}`}>
-                {label}
-                <span className="rounded-full bg-background/25 px-1.5 text-xs">{list.isLoading ? '…' : toutes.filter((r) => (id === 'tout' || dansMoisPlanning(r.date_debut, moisRef)) && correspondIntervenant(r, filtreAffectation)).length}</span>
-              </Link>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Intervenant">
-            <span className="mr-1 text-xs font-semibold text-muted-foreground">Intervenant</span>
-            {[['tous', 'Toute l’équipe'] as const, ...intervenants.map((n) => [`tech:${n}`, n] as const), ['non_affectes', 'Sans intervenant'] as const].map(([id, label]) => (
-              <Link key={id} to="/planning" search={(prev) => ({ ...prev, periode, affectation: id, q: '' })} aria-current={filtreAffectation === id ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${filtreAffectation === id ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background hover:border-primary/60'}`}>
-                <Users className="h-3 w-3" />{label}
-                <span className="font-extrabold">{list.isLoading ? '…' : toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, id)).length}</span>
-              </Link>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Avancement">
-            <span className="mr-1 text-xs font-semibold text-muted-foreground">Avancement</span>
-            {[{ id: "tous", label: "Tout" }, ...CATEGORIES_PLANNING].map((v) => {
-              const c = COULEUR_CATEGORIE[v.id];
-              return (
-                <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, periode, pilotage: v.id, q: '' })}
-                  onClick={() => { setVueListe('recherche'); setFiltreStatut('tous'); setFiltreProbleme(false); setVueBilan(false); }}
-                  aria-current={vuePilotage === v.id ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${vuePilotage === v.id ? (c?.actif ?? 'border-primary bg-primary/15 text-primary') : 'border-border bg-background hover:border-primary/60'}`}>
-                  {c && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.point}`} />}
-                  {v.label}
-                  <span className="font-extrabold">{list.isLoading ? '…' : perimetre.filter((r) => v.id === 'tous' || categoriePlanning(r) === v.id).length}</span>
-                </Link>
-              );
-            })}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Chaque dossier est compté une seule fois : la somme des couleurs donne le total. Un chantier en pause avec un problème est compté dans « Problématiques ». « Terminés à valider » passe dans « Clôturés » une fois le retour complet et validé.
-            {periode === 'mois' && ouvertsHorsMois > 0 && (
-              <> <Link to="/planning" search={(prev) => ({ ...prev, periode: 'tout', pilotage: 'tous', q: '' })} className="font-bold text-primary underline">{ouvertsHorsMois} chantier{ouvertsHorsMois > 1 ? 's' : ''} non clôturé{ouvertsHorsMois > 1 ? 's' : ''} sur d’autres mois — tout voir</Link></>
-            )}
-          </p>
-        </div>
-        <div className="grid gap-3 rounded-xl border border-border bg-card p-3 text-sm sm:flex sm:flex-wrap sm:items-center">
-          <span className="min-w-0 sm:flex-1">Après les travaux : les attachements décrivent ce qui est facturé ; le suivi administratif contrôle commande, facture, réception et dépôt.</span>
-          <Button variant="outline" size="sm" asChild><Link to="/suivi">Suivi administratif</Link></Button>
-          <Button variant="outline" size="sm" asChild><Link to="/attachements">Attachements</Link></Button>
-        </div>
-      </section>
-
-          {(
-            <div className="space-y-2">
-              <input
-                type="search"
-                aria-label="Rechercher dans tous les dossiers"
-                value={rechercheArchives}
-                onChange={(e) => setRechercheArchives(e.target.value)}
-                placeholder={vueListe === "recherche" ? "Point client : nom du client, ville, donneur d'ordre (ENSIO, BUMP…), type d'intervention…" : "Rechercher : nom du client, département (ex. 44), BUMP, CAP BORNES, 50FIVE…"}
-                className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm"
-              />
-              <div className="flex flex-wrap gap-2">
-                {[...new Set(toutes.filter((r) => vueListe === "recherche" || ongletDe(r) === "clotures").map((r) => r.reseau_client ? operateurTerrain(r.reseau_client) : null).filter(Boolean) as string[])]
-                  .sort((a, b) => a.localeCompare(b, "fr"))
-                  .map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setRechercheArchives((q) => (q.toLowerCase() === n.toLowerCase() ? "" : n))}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${rechercheArchives.toLowerCase() === n.toLowerCase() ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
-                    >
-                      {n}
-                    </button>
+      <section aria-label="Vue globale des chantiers" className="mb-6 overflow-hidden rounded-xl border border-border bg-card">
+        {(() => {
+          const champ = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm font-semibold";
+          const operateurs = [...new Set(toutes.map((r) => (r.reseau_client ? operateurTerrain(r.reseau_client) : null)).filter(Boolean) as string[])].sort((x, y) => x.localeCompare(y, "fr"));
+          const operateurChoisi = operateurs.find((n) => n.toLowerCase() === rechercheArchives.trim().toLowerCase()) ?? "";
+          const compte = (id: string) => perimetre.filter((r) => id === "tous" || categoriePlanning(r) === id).length;
+          return (
+            <>
+              <div className="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                <input
+                  type="search"
+                  aria-label="Rechercher dans tous les dossiers"
+                  value={rechercheArchives}
+                  onChange={(e) => setRechercheArchives(e.target.value)}
+                  placeholder="Rechercher un client, une ville, un département (44)…"
+                  className={`${champ} font-normal`}
+                />
+                <select aria-label="Période" value={periode} className={champ}
+                  onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode: e.target.value, q: "" }) }); }}>
+                  <option value="mois">Mois en cours · {nomMois}</option>
+                  <option value="tout">Tous les chantiers</option>
+                </select>
+                <select aria-label="Intervenant" value={filtreAffectation} className={champ}
+                  onChange={(e) => { void navigate({ search: (prev) => ({ ...prev, periode, affectation: e.target.value, q: "" }) }); }}>
+                  {[["tous", "Toute l’équipe"] as const, ...intervenants.map((n) => [`tech:${n}`, n] as const), ["non_affectes", "Sans intervenant"] as const].map(([id, label]) => (
+                    <option key={id} value={id}>{label} ({toutes.filter((r) => dansPeriode(r) && correspondIntervenant(r, id)).length})</option>
                   ))}
-                {rechercheArchives && (
-                  <button type="button" onClick={() => setRechercheArchives("")} className="rounded-full border border-border px-3 py-1.5 text-xs">
-                    Effacer ({rows.length} trouvé{rows.length > 1 ? "s" : ""})
-                  </button>
-                )}
+                </select>
+                <select aria-label="Opérateur" value={operateurChoisi} className={champ} onChange={(e) => setRechercheArchives(e.target.value)}>
+                  <option value="">Tous les opérateurs</option>
+                  {operateurs.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
               </div>
-            </div>
-          )}
+              {!list.isLoading && perimetre.length > 0 && (
+                <div className="flex h-1.5 w-full" aria-hidden="true">
+                  {CATEGORIES_PLANNING.map((c) => compte(c.id) > 0 && <span key={c.id} className={COULEUR_CATEGORIE[c.id]?.point} style={{ flexGrow: compte(c.id) }} />)}
+                </div>
+              )}
+              <nav aria-label="Avancement" className="flex overflow-x-auto border-t border-border px-1">
+                {[{ id: "tous", label: "Tout" }, ...CATEGORIES_PLANNING].filter((v) => v.id === "tous" || v.id === vuePilotage || list.isLoading || compte(v.id) > 0).map((v) => {
+                  const c = COULEUR_CATEGORIE[v.id];
+                  const actif = vuePilotage === v.id;
+                  return (
+                    <Link key={v.id} to="/planning" search={(prev) => ({ ...prev, periode, pilotage: v.id, q: "" })}
+                      onClick={() => { setVueListe("recherche"); setFiltreStatut("tous"); setFiltreProbleme(false); setVueBilan(false); }}
+                      aria-current={actif ? "page" : undefined}
+                      className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${actif ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+                      {c && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.point}`} />}
+                      {v.label}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${actif ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>{list.isLoading ? "…" : compte(v.id)}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                {rechercheArchives ? (
+                  <button type="button" onClick={() => setRechercheArchives("")} className="font-bold text-primary underline">Effacer la recherche ({rows.length} trouvé{rows.length > 1 ? "s" : ""})</button>
+                ) : (
+                  <span>Chaque dossier est compté une seule fois, dans une seule couleur.</span>
+                )}
+                {periode === "mois" && ouvertsHorsMois > 0 && !rechercheArchives && (
+                  <Link to="/planning" search={(prev) => ({ ...prev, periode: "tout", pilotage: "tous", q: "" })} className="font-bold text-primary underline">{ouvertsHorsMois} non clôturé{ouvertsHorsMois > 1 ? "s" : ""} sur d’autres mois</Link>
+                )}
+                <span className="ml-auto flex gap-4">
+                  <Link to="/suivi" className="font-semibold text-foreground underline-offset-2 hover:underline">Suivi administratif</Link>
+                  <Link to="/attachements" className="font-semibold text-foreground underline-offset-2 hover:underline">Attachements</Link>
+                </span>
+              </div>
+            </>
+          );
+        })()}
+      </section>
 
       {vueBilan && (
         <div className="mb-8 bg-card border border-border rounded-xl p-5 shadow-sm">
