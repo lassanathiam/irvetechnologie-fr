@@ -7,18 +7,56 @@ async function ocrLocal(image: Blob | HTMLCanvasElement): Promise<string> {
   finally { await worker.terminate(); }
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Reads every sheet row by row; dates and hours are written the French way (the default export swaps day and month and drops hours). */
+export async function texteClasseur(donnees: ArrayBuffer): Promise<string> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(donnees, { cellNF: true });
+  return wb.SheetNames.map((n) => {
+    const sheet = wb.Sheets[n];
+    const ref = sheet?.["!ref"];
+    if (!sheet || !ref) return "";
+    const zone = XLSX.utils.decode_range(ref);
+    const lignes: string[] = [];
+    for (let r = zone.s.r; r <= Math.min(zone.e.r, zone.s.r + 5000); r++) {
+      const cells: string[] = [];
+      for (let c = zone.s.c; c <= Math.min(zone.e.c, zone.s.c + 80); c++) {
+        const cell = sheet[XLSX.utils.encode_cell({ r, c })] as { t?: string; v?: unknown; w?: string; z?: unknown } | undefined;
+        let v = "";
+        if (cell?.v instanceof Date) {
+          const d = cell.v;
+          v = `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}${d.getHours() || d.getMinutes() ? ` ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : ""}`;
+        } else if (cell?.t === "n" && typeof cell.v === "number" && typeof cell.z === "string" && XLSX.SSF.is_date(cell.z)) {
+          const d = XLSX.SSF.parse_date_code(cell.v) as { y: number; m: number; d: number; H: number; M: number } | null;
+          const heure = d ? `${pad2(d.H)}:${pad2(d.M)}` : "";
+          const jour = d ? `${pad2(d.d)}/${pad2(d.m)}/${d.y}` : "";
+          v = !d ? String(cell.w ?? cell.v) : cell.v < 1 ? heure : d.H || d.M ? `${jour} ${heure}` : jour;
+        } else if (cell) v = String(cell.w ?? cell.v ?? "");
+        cells.push(v.replace(/[\t\r\n]+/g, " ").trim());
+      }
+      if (cells.some(Boolean)) lignes.push(cells.join("\t"));
+    }
+    return lignes.join("\n");
+  }).filter(Boolean).join("\n\n");
+}
+
+/** CSV is kept as written (no date conversion); commas become columns only when no other separator is used. */
+export function texteCsv(donnees: ArrayBuffer): string {
+  let t: string;
+  try { t = new TextDecoder("utf-8", { fatal: true }).decode(donnees); } catch { t = new TextDecoder("windows-1252").decode(donnees); }
+  t = t.replace(/^\ufeff/, "");
+  const premiere = t.split(/\r?\n/).find((l) => l.trim()) ?? "";
+  if (!/[\t;]/.test(premiere) && premiere.includes(",")) t = t.split(/\r?\n/).map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, "")).join("\t")).join("\n");
+  return t.replace(/"/g, "");
+}
+
 export async function texteFichierSansIA(f: File): Promise<string> {
   if (f.size > 10_000_000) throw new Error("Fichier trop lourd (10 Mo maximum).");
   const nom = f.name.toLowerCase();
   if (/\.(txt|md)$/.test(nom) || f.type === "text/plain") return f.text();
-  if (/\.(xlsx|xls|csv|ods)$/.test(nom)) {
-    const XLSX = await import("xlsx");
-    const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
-    return wb.SheetNames.map((n) => {
-      const sheet = wb.Sheets[n];
-      return sheet ? XLSX.utils.sheet_to_csv(sheet, { FS: "\t", dateNF: "dd/mm/yyyy" }) : "";
-    }).join("\n\n");
-  }
+  if (/\.csv$/.test(nom)) return texteCsv(await f.arrayBuffer());
+  if (/\.(xlsx|xls|ods)$/.test(nom)) return texteClasseur(await f.arrayBuffer());
   if (f.type.startsWith("image/")) return ocrLocal(f);
   if (f.type === "application/pdf" || nom.endsWith(".pdf")) {
     const pdfjs = await import("pdfjs-dist");

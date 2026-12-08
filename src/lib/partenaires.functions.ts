@@ -897,8 +897,8 @@ export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
   const bin = atob(match[2]!);
   if (!transmissionRecevable(data.nature,data.nom,bin.length,data.rendezvous_id)) throw new Error('Choisissez un fichier PDF, Excel, CSV, texte ou image de 8 Mo maximum ; une fiche doit avoir un chantier.');
   const ext = data.nom.split('.').pop()!.toLowerCase();
-  const mimes: Record<string,string> = {pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
-  if (ext==='pdf' && !bin.startsWith('%PDF-') || ext==='xlsx' && !bin.startsWith('PK') || ext==='png' && !bin.startsWith('\x89PNG') || ['jpg','jpeg'].includes(ext) && !bin.startsWith('\xff\xd8') || ext==='webp' && !(bin.startsWith('RIFF') && bin.slice(8,12)==='WEBP')) throw new Error('Le contenu ne correspond pas au format du fichier.');
+  const mimes: Record<string,string> = {pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',ods:'application/vnd.oasis.opendocument.spreadsheet',csv:'text/csv',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+  if (ext==='pdf' && !bin.startsWith('%PDF-') || ['xlsx','ods'].includes(ext) && !bin.startsWith('PK') || ext==='png' && !bin.startsWith('\x89PNG') || ['jpg','jpeg'].includes(ext) && !bin.startsWith('\xff\xd8') || ext==='webp' && !(bin.startsWith('RIFF') && bin.slice(8,12)==='WEBP')) throw new Error('Le contenu ne correspond pas au format du fichier.');
   const existe = await db.from('partenaire_transmissions').select('id').eq('id',data.id).eq('partenaire_id',partenaire.id).maybeSingle();
   if (existe.data) return {ok:true,id:data.id};
   const path = data.mode_integration==='direct' && data.nature==='fiche' ? `fiches/${data.rendezvous_id}/${data.id}.${ext}` : `partenaires/${partenaire.id}/transmissions/${data.id}.${ext}`;

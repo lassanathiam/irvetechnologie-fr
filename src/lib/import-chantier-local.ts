@@ -9,7 +9,7 @@ const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function dateLocaleImport(texte: string, maintenant = new Date()): string | null {
-  const t = norm(texte);
+  const t = norm(texte).replace(/(?:\+33\s?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, " ");
   const iso = t.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:t|\s)+(\d{1,2}):(\d{2})/);
   const fr = t.match(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}|\d{2}))?\b/);
   const longue = t.match(new RegExp(`\\b(\\d{1,2})\\s+(${mois.join("|")})(?:\\s+(20\\d{2}))?\\b`));
@@ -144,38 +144,122 @@ const colonnes: Record<string, string> = {
   type: "type", designation: "designation", prestation: "designation", dossier: "dossier", numero_dossier: "dossier", ticket: "dossier", commande: "dossier", notes: "notes",
 };
 
+/** Recognises a column title even when worded differently ("Nom client", "Adresse installation", "Tél. portable"). */
+export function colonneImport(cellule: string): string | undefined {
+  const c = norm(cellule).replace(/[_\s]+/g, " ").replace(/[\s:*.]+$/, "").trim();
+  if (!c) return undefined;
+  const exact = colonnes[c];
+  if (exact) return exact;
+  // Une valeur de ligne (chiffres, longue phrase) n'est jamais un titre de colonne.
+  if (c.length > 40 || /\d/.test(c) || c.split(" ").length > 5) return undefined;
+  if (/technicien|intervenant|poseur|installateur|commercial|charge d'affaire|sous-traitant|equipe/.test(c)) return undefined;
+  if (/prenom/.test(c)) return /\bnom\b/.test(c) ? "client" : "prenom";
+  if (/mail|courriel/.test(c)) return "email";
+  if (/\btel|telephone|portable|mobile|gsm/.test(c)) return "telephone";
+  if (/postal|\bcp\b/.test(c)) return /ville|commune/.test(c) ? "cpville" : "cp";
+  if (/ville|commune|localite/.test(c)) return "ville";
+  if (/adresse|lieu d'intervention/.test(c)) return "adresse";
+  if (/heure|horaire|creneau/.test(c)) return "heure";
+  if (/\bdate|\bjour\b|\brdv\b|rendez/.test(c)) return "date";
+  if (/reseau|enseigne|operateur/.test(c)) return "reseau";
+  if (/client|beneficiaire|\bnom\b|particulier|destinataire/.test(c)) return "client";
+  if (/dossier|ticket|commande|reference|\bref\b|affaire/.test(c)) return "dossier";
+  if (/designation|prestation|materiel|\bborne\b|produit/.test(c)) return "designation";
+  if (/remarque|commentaire|\bnotes?\b|observation/.test(c)) return "notes";
+  return undefined;
+}
+
+const separateur = (l: string) => (l.includes("\t") ? "\t" : l.includes(";") ? ";" : "|");
+const RE_VOIE = /\b\d{1,4}\s*(?:bis|ter)?,?\s+(?:rue|avenue|av\.?|boulevard|bd|route|rte|chemin|impasse|imp\.?|all[ée]e|place|lieu-dit|square|cours|quai|r[ée]sidence|lotissement|hameau|passage|venelle|cit[ée])\b/i;
+const RE_CP = /\b\d{5}\s+[A-Za-zÀ-ÿ]/;
+const RE_CIVILITE = /^\s*(?:M\.|Mme|Mlle|Mr|Monsieur|Madame)\s/i;
+const RE_JOUR = /\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/i;
+const RE_DATE = new RegExp(String.raw`\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b|\b\d{1,2}(?:er)?\s+(?:${mois.join("|")})\b`);
+
+/** Name written before the street on a planning row ("09/12 8h30 DUPONT Jean 12 rue des Lilas…"). */
+function nomAvantAdresse(bloc: string): string | null {
+  const lignes = bloc.split("\n");
+  const i = lignes.findIndex((l) => RE_VOIE.test(l));
+  if (i < 0) return null;
+  const ligne = lignes[i] ?? "";
+  const avant = ligne.slice(0, ligne.search(RE_VOIE));
+  const nettoyer = (v: string) => v
+    .replace(/(?:\+33\s?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, " ")
+    .replace(/\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b/g, " ")
+    .replace(/\b\d{1,2}\s*[hH:]\s*\d{0,2}\b/g, " ")
+    .replace(new RegExp(String.raw`\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|apr[èe]s-midi|${mois.join("|")}|janv|f[ée]vr?|avr|juil|sept|oct|nov|d[ée]c)\b\.?`, "gi"), " ")
+    .replace(/\S*\d\S*/g, " ").replace(/[|—–\-:/]+/g, " ").replace(/\s+/g, " ").trim();
+  return nomPersonne(nettoyer(avant)) ?? (i > 0 ? nomPersonne(nettoyer(lignes[i - 1] ?? "")) : null);
+}
+
+/** Splits free text (PDF, photo) into one block per address; day titles become the date of the rows below. */
+export function decouperParAdresse(texte: string): { bloc: string; jour: string }[] {
+  type Dossier = { lignes: string[]; lieu: boolean; voieSeule: boolean; jour: string };
+  const dossiers: Dossier[] = [];
+  let jour = "";
+  let ouvert = false;
+  const dernier = (): Dossier | undefined => (ouvert ? dossiers[dossiers.length - 1] : undefined);
+  const ouvrir = (): Dossier => { const d: Dossier = { lignes: [], lieu: false, voieSeule: false, jour }; dossiers.push(d); ouvert = true; return d; };
+  for (const brute of texte.split("\n")) {
+    const l = brute.trim();
+    const courant = dernier();
+    if (!l) { if (courant?.lieu) ouvert = false; continue; }
+    const voie = RE_VOIE.test(l), cp = RE_CP.test(l);
+    if (voie || cp) {
+      const d = courant && (!courant.lieu || (courant.voieSeule && cp && !voie)) ? courant : ouvrir();
+      d.lignes.push(l); d.lieu = true; d.voieSeule = voie && !cp;
+      continue;
+    }
+    // Titre de journée (« Mardi 9 décembre », « 10/12/2026 ») : date commune des lignes suivantes.
+    if (l.length <= 40 && RE_DATE.test(norm(l)) && (RE_JOUR.test(norm(l)) || !/[a-z]{4,}/i.test(norm(l).replace(new RegExp(mois.join("|"), "g"), "")))) {
+      jour = l; if (courant?.lieu) ouvert = false;
+      continue;
+    }
+    const cible = !courant || (courant.lieu && (RE_CIVILITE.test(l) || /^\d{1,2}\s*[hH:]\s*\d{0,2}\b/.test(l))) ? ouvrir() : courant;
+    cible.lignes.push(l);
+  }
+  return dossiers.filter((d) => d.lieu).map((d) => ({ bloc: d.lignes.join("\n"), jour: d.jour }));
+}
+
 /** Deterministic extraction only: retains source and leaves unknown fields empty for review. */
 export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait[] {
   const texte = nettoyerTexteLu(brut);
   if (!texte.trim()) return [];
   const lignes = texte.trim().split(/\r?\n/);
+  const titres = (l: string) => l.split(separateur(l)).map(colonneImport);
   const estEntete = (l: string) => {
-    const cells = l.split(/\t|;/).map((c) => colonnes[norm(c)]);
-    return cells.includes("client") && cells.includes("adresse");
+    const cells = titres(l);
+    const lieu = cells.some((c) => c === "adresse" || c === "ville" || c === "cp" || c === "cpville");
+    return cells.includes("client") && (lieu || (cells.includes("date") && new Set(cells.filter(Boolean)).size >= 3));
   };
   const enteteIndex = lignes.findIndex(estEntete);
   if (enteteIndex >= 0) {
     const entete = lignes[enteteIndex];
     if (!entete) return [];
-    let sep = entete.includes("\t") ? "\t" : ";";
-    let headers = entete.split(sep).map((c) => colonnes[norm(c)]);
+    let sep = separateur(entete);
+    let headers = titres(entete);
     return lignes.slice(enteteIndex + 1).filter((l) => l.trim()).flatMap((l) => {
       // Chaque feuille Excel peut répéter ou réordonner ses colonnes.
       if (estEntete(l)) {
-        sep = l.includes("\t") ? "\t" : ";";
-        headers = l.split(sep).map((c) => colonnes[norm(c)]);
+        sep = separateur(l);
+        headers = titres(l);
         return [];
       }
       const values = l.split(sep);
       if (values.length < 2) return [];
       const row: Record<string, string> = {};
-      headers.forEach((h, i) => { if (h) row[h] = values[i]?.trim() ?? ""; });
+      // Deux colonnes de même nature (« Nom » et « Nom client ») : la première renseignée est gardée.
+      headers.forEach((h, i) => { const v = values[i]?.trim() ?? ""; if (h && v && !row[h]) row[h] = v; });
+      const client = [row.client, row.prenom].filter(Boolean).join(" ");
+      if (!client && !row.adresse) return [];
       const source = Object.entries(row).map(([k, v]) => `${k}: ${v}`).join("\n");
       const r = intervention(source, maintenant);
-      if (!row.client && !row.adresse) return [];
-      return [{ ...r, client_nom: row.client || "Client à préciser", adresse: row.adresse || "", cp_ville: row.cpville || [row.cp, row.ville].filter(Boolean).join(" ") || null,
-        date_debut: dateLocaleImport(`${row.date ?? ""} ${row.heure ?? ""}`, maintenant), reseau_client: row.reseau || r.reseau_client,
-        numero_dossier: row.dossier || null, designation: row.designation || null, notes: row.notes?.trim() || r.notes }];
+      const date = dateLocaleImport(`${row.date ?? ""} ${row.heure ?? ""}`, maintenant);
+      // Une date sans heure n'est pas transformée en rendez-vous, mais elle reste visible pour la relecture.
+      const sansHeure = !date && row.date ? `Date indiquée sans heure : ${row.date}` : null;
+      return [{ ...r, client_nom: client || "Client à préciser", adresse: row.adresse || "", cp_ville: row.cpville || [row.cp, row.ville].filter(Boolean).join(" ") || null,
+        date_debut: date, reseau_client: row.reseau || r.reseau_client,
+        numero_dossier: row.dossier || null, designation: row.designation || null, notes: [row.notes?.trim() || r.notes, sansHeure].filter(Boolean).join("\n") || null }];
     });
   }
   const parClient = texte.trim().split(/\n(?=\s*(?:client(?:_nom)?|nom du client|bénéficiaire)\s*[:=])/i);
@@ -188,6 +272,16 @@ export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait
     return dossiers.map((b) => {
       const rdv = intervention(b, maintenant);
       return { ...rdv, date_debut: rdv.date_debut ?? dateLocaleImport(`${commun}\n${b}`, maintenant) };
+    });
+  }
+  // Planning en texte libre (PDF, photo) : une intervention par adresse. Les fiches à rubriques « Libellé : valeur » restent un seul dossier.
+  const rubriques = lignes.filter((l) => /^\s*[A-Za-zÀ-ÿ'’ ]{3,30}\s*[:=]\s*\S/.test(l)).length;
+  const parAdresse = rubriques >= 3 ? [] : decouperParAdresse(texte);
+  if (parAdresse.length > 1) {
+    return parAdresse.map(({ bloc, jour }) => {
+      const rdv = intervention(bloc, maintenant);
+      const nom = rdv.client_nom === "Client à préciser" ? nomAvantAdresse(bloc) : null;
+      return { ...rdv, client_nom: nom ?? rdv.client_nom, date_debut: (jour ? dateLocaleImport(`${jour}\n${bloc.replace(RE_DATE, " ")}`, maintenant) : null) ?? rdv.date_debut };
     });
   }
   const blocs = parClient.length > 1 ? parClient : texte.trim().split(/\n\s*\n+/);

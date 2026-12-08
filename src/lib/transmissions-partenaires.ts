@@ -2,7 +2,7 @@ export const TRANSMISSION_STATUTS = { en_attente: 'À vérifier par IRVE', trait
 export function transmissionRecevable(nature: string, nom: string, taille: number, chantier: string | null) {
   if (!['planning', 'fiche'].includes(nature)) return false;
   if (taille <= 0 || taille > 8 * 1024 * 1024) return false;
-  if (!/\.(pdf|xlsx|csv|txt|png|jpe?g|webp)$/i.test(nom)) return false;
+  if (!/\.(pdf|xlsx|xls|ods|csv|txt|png|jpe?g|webp)$/i.test(nom)) return false;
   return nature !== 'fiche' || Boolean(chantier);
 }
 
