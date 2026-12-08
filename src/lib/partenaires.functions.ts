@@ -994,6 +994,16 @@ export const dossierTerminePartenaire = createServerFn({method:'POST'})
   return dossierCompletPartenaire(supabaseAdmin,partenaire,data.rendezvous_id,data.contenu);
  });
 
+/** Consultation à l'écran des photos d'un chantier du partenaire connecté, sans téléchargement. */
+export const photosDossierPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({rendezvous_id:z.string().uuid()}).parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {photosConsultablesPartenaire}=await import('./dossier-partenaire.server');
+  return photosConsultablesPartenaire(supabaseAdmin,partenaire,data.rendezvous_id);
+ });
+
 export const notificationsPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.parse(raw))
  .handler(async({data})=>{

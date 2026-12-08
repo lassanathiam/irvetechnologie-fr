@@ -76,3 +76,16 @@ export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode
  const photosCri=(photos.data??[]).map(p=>({categorie:p.categorie,url:urlsPhotos.get(p.path)??''})).filter(p=>p.url);
  return {rdv,attachements,factures,fichiers,pvs,cri:criQ.data??null,rapports,photosCri,commentairesPhotos};
 }
+/** Photos de chantier consultables à l'écran : mêmes droits que le dossier téléchargeable, liens d'affichage temporaires. */
+export async function photosConsultablesPartenaire(db:Db,p:Partenaire,id:string) {
+ const q=await db.from('rendezvous').select('id,date_debut,demarre_at,termine_at,statut,probleme').eq('id',id).eq('partenaire_id',p.id).maybeSingle();
+ if(q.error || !q.data || !dossierPartenaireTelechargeable(q.data)) throw new Error('Chantier introuvable, non démarré ou accès refusé.');
+ const photos=await db.from('rendezvous_photos').select('id,path,categorie,legende,created_at').eq('rendezvous_id',id).order('created_at').limit(400);
+ if(photos.error) throw new Error('Lecture des photos impossible.');
+ const lignes=photos.data??[];
+ if(!lignes.length) return [];
+ const liens=await db.storage.from('chantier-photos').createSignedUrls(lignes.map(l=>l.path),3600);
+ if(liens.error) throw new Error('Affichage des photos impossible. Réessayez.');
+ const urls=new Map((liens.data??[]).filter(l=>l.signedUrl && l.path).map(l=>[l.path as string,l.signedUrl]));
+ return lignes.flatMap(l=>{const url=urls.get(l.path);return url?[{id:l.id,categorie:l.categorie,legende:l.legende,url}]:[];});
+}
