@@ -39,3 +39,5 @@
 - Accidental start cancellation shares demarrage-chantier.ts and its scoped server helper in Planning/Mission; guard accumulated work and concurrent changes (why: never erase real work).
 - Automatic partner emails allow only real-work events in the database and demarrage-chantier.ts; starts/resumes/corrections stay silent, explicit document sends remain separate (why: avoid accidental emails).
 - End-of-chantier emails (office closure, resend, portal closure) go only through `envoyerFinChantier` in `fin-chantier-email.server.ts`: one individual send per recipient, technician named by `mission_techniciens.nom` only, and the technician's company copy from `mission_techniciens.email_copie` (why: the contractor must never see the subcontracting company).
+
+- Technician portal auto-opens the dossier chosen by `missionDuJour` (mission-terrain.ts), no separate open shortcut; deleting a technician is refused while an appointment references it (why: ready on arrival; history kept).

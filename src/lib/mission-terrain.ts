@@ -94,3 +94,13 @@ export function prochaineMission<T extends { date_debut: string; statut: string;
     .filter(m => ongletMission(m) === 'a_faire')
     .sort((a, b) => a.date_debut.localeCompare(b.date_debut))[0] ?? null;
 }
+
+/** Chantier ouvert d'office à l'arrivée dans le portail : celui déjà en cours, sinon le premier à faire aujourd'hui, sinon le prochain à faire. */
+export function missionDuJour<T extends { date_debut: string; statut: string; termine_at: string | null; probleme?: boolean | null }>(missions: T[], maintenant: number = Date.now()) {
+  const parDate = [...missions].sort((a, b) => a.date_debut.localeCompare(b.date_debut));
+  const aujourdHui = jourMissionTerrain(maintenant);
+  return parDate.find(m => ongletMission(m) === 'en_cours')
+    ?? parDate.find(m => ongletMission(m) === 'a_faire' && jourMissionTerrain(m.date_debut) === aujourdHui)
+    ?? prochaineMission(parDate.filter(m => jourMissionTerrain(m.date_debut) >= aujourdHui))
+    ?? prochaineMission(parDate);
+}

@@ -43,6 +43,17 @@ export const revoquerTechnicien=createServerFn({method:'POST'}).middleware([requ
   if(error) throw new Error('Modification de l’accès impossible.');
   return {ok:true};
 });
+/** Suppression définitive d'un technicien : refusée tant qu'un chantier, même terminé, lui est rattaché (l'historique reste intact). */
+export const supprimerTechnicien=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({id:z.string().uuid()}).parse(raw)).handler(async({data,context})=>{
+  const {data:staff}=await context.supabase.rpc('is_staff');
+  if(!staff) throw new Error('Accès réservé aux responsables.');
+  const {count,error:lecture}=await context.supabase.from('rendezvous').select('id',{count:'exact',head:true}).eq('mission_technicien_id',data.id);
+  if(lecture) throw new Error('Vérification des chantiers impossible.');
+  if((count??0)>0) throw new Error(`Suppression impossible : ${count} chantier(s) lui sont encore rattachés. Révoquez son accès pour conserver l’historique.`);
+  const {error}=await context.supabase.from('mission_techniciens').delete().eq('id',data.id);
+  if(error) throw new Error('Suppression impossible.');
+  return {ok:true};
+});
 export const affecterMission=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({id:z.string().uuid(),technicien_id:z.string().uuid().nullable(),tournee_id:z.string().uuid().nullable().default(null),ordre:z.number().int().min(1).max(10000).default(1)}).parse(raw)).handler(async({data,context})=>{
   const {data:staff}=await context.supabase.rpc('is_staff');
   if(!staff) throw new Error('Accès réservé aux responsables.');

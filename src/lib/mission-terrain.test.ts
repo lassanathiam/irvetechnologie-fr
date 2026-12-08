@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission, prochaineMission } from './mission-terrain';
+import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission, prochaineMission, missionDuJour } from './mission-terrain';
 import { identiteAffectationMission } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
 it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
@@ -118,5 +118,23 @@ describe('Onglets du portail technicien', () => {
       { ...m('planifie', { probleme: true }), id: 'probleme', date_debut: '2026-12-05T09:00:00Z' },
     ];
     expect(prochaineMission(missions)).toBeNull();
+  });
+});
+
+describe('Chantier ouvert à l’arrivée dans le portail', () => {
+  const m = (id: string, date_debut: string, statut = 'confirme', termine_at: string | null = null) => ({ id, date_debut, statut, termine_at, probleme: false });
+  const matin = new Date('2026-12-08T07:00:00Z').getTime();
+  it('ouvre le premier rendez-vous du jour, puis le suivant une fois le premier clôturé', () => {
+    const jour = [m('demain', '2026-12-09T08:00:00Z'), m('deuxieme', '2026-12-08T13:00:00Z'), m('premier', '2026-12-08T08:00:00Z'), m('ancien', '2026-12-01T08:00:00Z')];
+    expect(missionDuJour(jour, matin)?.id).toBe('premier');
+    const apres = jour.map(x => x.id === 'premier' ? { ...x, statut: 'termine', termine_at: '2026-12-08T11:00:00Z' } : x);
+    expect(missionDuJour(apres, matin)?.id).toBe('deuxieme');
+  });
+  it('garde ouvert le chantier déjà en cours', () => {
+    expect(missionDuJour([m('premier', '2026-12-08T08:00:00Z'), m('encours', '2026-12-08T13:00:00Z', 'en_cours')], matin)?.id).toBe('encours');
+  });
+  it('sans chantier aujourd’hui, ouvre le prochain à venir', () => {
+    expect(missionDuJour([m('ancien', '2026-12-01T08:00:00Z'), m('demain', '2026-12-09T08:00:00Z')], matin)?.id).toBe('demain');
+    expect(missionDuJour([], matin)).toBeNull();
   });
 });

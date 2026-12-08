@@ -44,6 +44,18 @@ const dateFr = (v: string | null) => (v ? new Date(v).toLocaleDateString("fr-FR"
 const STATUT_PLANNING: Record<string, string> = { planifie: "planifié", en_pause: "en pause", en_cours: "en cours", annule: "annulé", a_planifier: "à planifier" };
 const ACTION: Record<EtapeChantier, string | null> = { 1: null, 2: "Marquer envoyé (sans email)", 3: null, 4: null, 5: "Créer la facture", 6: "Réceptionner", 7: "Marquer déposée", 8: "Marquer payée" };
 
+/** Une couleur par étape, reprise sur la bande, les cases, les clients et chaque chantier. */
+const COULEUR_ETAPE: Record<EtapeChantier, { point: string; texte: string; fond: string; bord: string; gauche: string }> = {
+  1: { point: "bg-blue-600", texte: "text-blue-700 dark:text-blue-300", fond: "bg-blue-600/10", bord: "border-blue-600", gauche: "border-l-blue-600" },
+  2: { point: "bg-sky-500", texte: "text-sky-700 dark:text-sky-300", fond: "bg-sky-500/10", bord: "border-sky-500", gauche: "border-l-sky-500" },
+  3: { point: "bg-amber-500", texte: "text-amber-700 dark:text-amber-300", fond: "bg-amber-500/10", bord: "border-amber-500", gauche: "border-l-amber-500" },
+  4: { point: "bg-orange-500", texte: "text-orange-700 dark:text-orange-300", fond: "bg-orange-500/10", bord: "border-orange-500", gauche: "border-l-orange-500" },
+  5: { point: "bg-violet-600", texte: "text-violet-700 dark:text-violet-300", fond: "bg-violet-600/10", bord: "border-violet-600", gauche: "border-l-violet-600" },
+  6: { point: "bg-teal-600", texte: "text-teal-700 dark:text-teal-300", fond: "bg-teal-600/10", bord: "border-teal-600", gauche: "border-l-teal-600" },
+  7: { point: "bg-fuchsia-600", texte: "text-fuchsia-700 dark:text-fuchsia-300", fond: "bg-fuchsia-600/10", bord: "border-fuchsia-600", gauche: "border-l-fuchsia-600" },
+  8: { point: "bg-green-600", texte: "text-green-700 dark:text-green-300", fond: "bg-green-600/10", bord: "border-green-600", gauche: "border-l-green-600" },
+};
+
 function SuiviPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -230,31 +242,30 @@ function SuiviPage() {
       <p className="text-sm text-muted-foreground">Après les travaux : attachement, commande, facture, réception et dépôt. Les montants et documents sont suivis ici ; la planification et l’avancement terrain restent dans Planning.</p>
     </header>
     {q.isLoading ? <Loader2 className="animate-spin text-primary" /> : q.error ? <p className="text-destructive">Suivi indisponible, rechargez la page.</p> : <>
-      <nav aria-label="Étapes" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {ETAPES_CHANTIER.map((e) => {
-          const actif = !vueRecus && e.n === etape;
-          return <button key={e.n} type="button" onClick={() => changerEtape(e.n)} aria-current={actif ? "step" : undefined}
-            className={`rounded-lg border-2 p-3 text-left transition ${actif ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/50"}`}>
-            <span className="flex items-center gap-2 text-sm font-bold"><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${actif ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{e.n === ETAPE_TERMINEE ? <CheckCircle2 className="h-4 w-4" /> : e.n}</span>{e.label}</span>
-            <span className="mt-1 block text-2xl font-extrabold text-dashboard-green">{euro(resume[e.n].ht)}</span>
-            <span className="block text-xs text-muted-foreground">{resume[e.n].nb} chantier(s) · HT</span>
-          </button>;
-        })}
-      </nav>
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="flex h-2 w-full" aria-hidden="true">
+          {ETAPES_CHANTIER.map((e) => resume[e.n].nb > 0 && <span key={e.n} className={COULEUR_ETAPE[e.n].point} style={{ flexGrow: resume[e.n].nb }} />)}
+        </div>
+        <nav aria-label="Étapes" className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4 xl:grid-cols-8">
+          {ETAPES_CHANTIER.map((e) => {
+            const actif = !vueRecus && e.n === etape, c = COULEUR_ETAPE[e.n], vide = resume[e.n].nb === 0;
+            return <button key={e.n} type="button" title={e.label} onClick={() => changerEtape(e.n)} aria-current={actif ? "step" : undefined}
+              className={`min-w-0 border-b-4 p-2.5 text-left transition ${actif ? `${c.fond} ${c.bord}` : "border-transparent bg-card hover:bg-muted/50"} ${vide && !actif ? "opacity-60" : ""}`}>
+              <span className={`flex items-center gap-1.5 text-xs font-bold ${c.texte}`}><span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white ${c.point}`}>{e.n === ETAPE_TERMINEE ? <CheckCircle2 className="size-3.5" /> : e.n}</span><span className="truncate">{e.court}</span></span>
+              <span className="mt-1 block truncate text-lg font-extrabold tabular-nums">{euro(resume[e.n].ht)}</span>
+              <span className="block text-xs text-muted-foreground">{resume[e.n].nb} chantier{resume[e.n].nb > 1 ? "s" : ""}</span>
+            </button>;
+          })}
+        </nav>
+      </div>
       <button type="button" onClick={voirRecus} aria-current={vueRecus ? "page" : undefined}
-        className={`flex w-full flex-wrap items-center gap-3 rounded-lg border-2 p-3 text-left transition ${vueRecus ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/50"}`}>
-        <CheckCircle2 className="h-6 w-6 text-primary" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold">Tous les chantiers réceptionnés</span>
-          <span className="block text-xs text-muted-foreground">Tous ceux qui ont été réceptionnés, quelle que soit l’étape où ils sont maintenant (facturés, déposés ou payés compris). Un TS sans sa propre commande n’y figure pas : il attend sa commande.</span>
-        </span>
-        <span className="text-right">
-          <span className="block text-2xl font-extrabold text-dashboard-green">{euro(totalRecus)}</span>
-          <span className="block text-xs text-muted-foreground">{totauxRecus.nb} chantier(s) · HT</span>
-        </span>
+        className={`flex w-full items-center gap-3 rounded-xl border border-l-4 border-l-green-600 px-3 py-2 text-left transition ${vueRecus ? "border-green-600 bg-green-600/10" : "border-border bg-card hover:bg-muted/50"}`}>
+        <CheckCircle2 className="size-5 shrink-0 text-green-600" />
+        <span className="min-w-0 flex-1 text-sm font-bold">Tous les chantiers réceptionnés <span className="font-normal text-muted-foreground">· {totauxRecus.nb} chantier(s)</span></span>
+        <strong className="text-lg font-extrabold tabular-nums text-dashboard-green">{euro(totalRecus)}</strong>
       </button>
 
-      <section className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+      <section aria-label="Filtres" className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
         <label className="text-xs text-muted-foreground">Client
           <select className="mt-1 block min-w-[180px] rounded-md border border-input bg-background px-3 py-2 text-sm" value={donneur} onChange={(e) => { setDonneur(e.target.value); setCoches([]); }}>
             <option value="">Tous</option>
@@ -269,7 +280,7 @@ function SuiviPage() {
         {(du || au || donneur || recherche) && <Button variant="ghost" size="sm" onClick={() => { setDu(""); setAu(""); setDonneur(""); setRecherche(""); }}>Tout effacer</Button>}
       </section>
 
-      <section className="rounded-md border-2 border-primary/40 bg-card">
+      <section className={`overflow-hidden rounded-xl border border-t-4 bg-card ${vueRecus ? "border-green-600" : COULEUR_ETAPE[etape].bord}`}>
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold">{vueRecus || etape === ETAPE_TERMINEE ? "" : `${etape}. `}{info.label} <span className="text-dashboard-green">· {euro(totalEtape)} HT</span></h2>
@@ -335,7 +346,7 @@ function GroupeRecu({ g, doublons, coche, onCoche, enCours, onRetirer }: { g: Li
             {x.ts && <span className="rounded border border-amber-500/60 px-1.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">TS</span>}
             {x.commande ? <span>Commande {x.commande}</span> : <span className="font-bold text-destructive">{x.ts ? "TS · commande TS pas encore reçue" : "Sans commande"}</span>}
             {x.factureId && <Link to="/factures/$id" params={{ id: x.factureId }} className="inline-flex items-center gap-1 hover:underline"><Receipt className="h-3 w-3" />{x.factureNumero}</Link>}
-            <span className="rounded-full bg-muted px-2 py-0.5 font-bold">{x.etape === ETAPE_TERMINEE ? "" : `Étape ${x.etape} · `}{ETAPES_CHANTIER[x.etape - 1]?.court}</span>
+            <span className={`rounded-full px-2 py-0.5 font-bold ${COULEUR_ETAPE[x.etape].fond} ${COULEUR_ETAPE[x.etape].texte}`}>{x.etape === ETAPE_TERMINEE ? "" : `Étape ${x.etape} · `}{ETAPES_CHANTIER[x.etape - 1]?.court}</span>
             <strong className="ml-auto text-sm text-dashboard-green">{euro(x.montantHt)} HT</strong>
           </span>
           <AlerteDoublon autres={doublons.get(x.cle)} />
@@ -351,7 +362,7 @@ function GroupeClient({ nom, ls, ouvertParDefaut, coche, onCoche, children }: { 
   const [ouvert, setOuvert] = useState(ouvertParDefaut);
   const total = ls.reduce((t, l) => t + l.montantHt, 0);
   return <section>
-    <div className="flex flex-wrap items-center gap-3 bg-muted/40 px-3 py-2">
+    <div className={`flex flex-wrap items-center gap-3 border-l-4 px-3 py-2 ${ls[0] ? `${COULEUR_ETAPE[ls[0].etape].gauche} ${COULEUR_ETAPE[ls[0].etape].fond}` : "bg-muted/40"}`}>
       <input type="checkbox" aria-label={`Cocher tous les chantiers de ${nom}`} className="h-5 w-5" checked={coche} onChange={(e) => onCoche(e.target.checked)} />
       <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)}>
         <ChevronDown className={`h-4 w-4 shrink-0 transition ${ouvert ? "" : "-rotate-90"}`} />
@@ -382,7 +393,7 @@ function SaisieCommande({ enCours, onCommande }: { enCours: boolean; onCommande:
 function Ligne({ l, coche, onCoche, enCours, onAvancer, onRetirer, onCommande, onEnvoyer, doublon }: { l: LigneSuivi; coche: boolean; onCoche: (v: boolean) => void; enCours: boolean; onAvancer: () => void; onRetirer: () => void; onCommande: (n: string) => void; onEnvoyer: () => void; doublon?: string[] }) {
   const pasTermine = l.statutPlanning && l.statutPlanning !== "termine" && l.statutPlanning !== "realise";
   const action = ACTION[l.etape];
-  return <li className="flex flex-wrap items-center gap-3 p-3">
+  return <li className={`flex flex-wrap items-center gap-3 border-l-4 p-3 ${COULEUR_ETAPE[l.etape].gauche} ${coche ? COULEUR_ETAPE[l.etape].fond : ""}`}>
     <input type="checkbox" aria-label={`Cocher ${l.client}`} className="h-5 w-5" checked={coche} onChange={(e) => onCoche(e.target.checked)} />
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-baseline gap-x-3">
