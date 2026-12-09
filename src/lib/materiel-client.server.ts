@@ -38,12 +38,13 @@ async function trouver(db: Db, partenaireId: string | null, numero: string): Pro
 }
 
 export async function stockPartenaire(db: Db, partenaireId: string) {
-  const [bornes, techs] = await Promise.all([
+  const [bornes, techs, ops] = await Promise.all([
     db.from('materiel_client').select(CHAMPS).eq('partenaire_id', partenaireId).order('updated_at', { ascending: false }).limit(2000),
     db.from('mission_techniciens').select('id,nom').eq('actif', true).order('nom'),
+    db.from('materiel_operateurs').select('id,nom,prefixe').eq('partenaire_id', partenaireId).order('nom'),
   ]);
   if (bornes.error) throw new Error('Lecture du stock impossible.');
-  return { bornes: await habiller(db, bornes.data ?? []), techniciens: techs.data ?? [] };
+  return { bornes: await habiller(db, bornes.data ?? []), techniciens: techs.data ?? [], operateurs: ops.data ?? [] };
 }
 
 /** Operator of a scanned station: the explicit choice first (it teaches the next scans), otherwise recognised from the stock. */
@@ -51,8 +52,9 @@ async function classer(db: Db, partenaireId: string | null, numero: string, code
   const q = db.from('materiel_client').select('numero_serie,operateur').not('operateur', 'is', null).limit(5000);
   const { data } = await (partenaireId ? q.eq('partenaire_id', partenaireId) : q.is('partenaire_id', null));
   const connues = data ?? [];
-  const noms = [...new Set(connues.flatMap((b) => (b.operateur ? [b.operateur] : [])))];
-  return nomOperateur(choisi, noms) ?? operateurPourSerie(numero, code, connues);
+  const declares = partenaireId ? (await db.from('materiel_operateurs').select('nom,prefixe').eq('partenaire_id', partenaireId)).data ?? [] : [];
+  const noms = [...new Set([...declares.map((d) => d.nom), ...connues.flatMap((b) => (b.operateur ? [b.operateur] : []))])];
+  return nomOperateur(choisi, noms) ?? operateurPourSerie(numero, code, connues, declares);
 }
 
 type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer' | 'classer'; operateur?: string | null | undefined; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined };
@@ -137,4 +139,22 @@ export async function annulerPose(db: Db, tech: { id: string }, rendezvousId: st
   const r = await db.from('materiel_client').update({ statut: 'remis', rendezvous_id: null, pose_at: null, technicien_id: tech.id, remis_at: new Date().toISOString(), note: null }).eq('id', borneId).eq('rendezvous_id', rendezvousId).eq('statut', 'pose').select('id');
   if (r.error || !r.data?.length) throw new Error('Annulation impossible.');
   return { ok: true };
+}
+
+/** The contractor's own operator list; creating one before any scan lets the first station file itself. */
+export async function gererOperateur(db: Db, partenaireId: string, a: { action: 'creer' | 'supprimer'; nom: string; prefixe?: string | null | undefined }) {
+  const existants = (await db.from('materiel_operateurs').select('id,nom').eq('partenaire_id', partenaireId)).data ?? [];
+  const nom = nomOperateur(a.nom, existants.map((e) => e.nom));
+  if (!nom) throw new Error("Écrivez le nom de l'opérateur.");
+  const deja = existants.find((e) => e.nom === nom);
+  if (a.action === 'supprimer') {
+    const utilise = await db.from('materiel_client').select('id', { count: 'exact', head: true }).eq('partenaire_id', partenaireId).eq('operateur', nom);
+    if (utilise.count) throw new Error(`${utilise.count} borne(s) sont rangées chez ${nom} : changez d'abord leur opérateur.`);
+    if (deja) await db.from('materiel_operateurs').delete().eq('id', deja.id);
+    return { nom };
+  }
+  const prefixe = (a.prefixe ?? '').toUpperCase().replace(/[^A-Z0-9\-_/.]/g, '').slice(0, 20) || null;
+  const r = deja ? await db.from('materiel_operateurs').update({ prefixe }).eq('id', deja.id) : await db.from('materiel_operateurs').insert({ partenaire_id: partenaireId, nom, prefixe });
+  if (r.error) throw new Error('Enregistrement impossible.');
+  return { nom };
 }

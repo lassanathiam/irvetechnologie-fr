@@ -1583,6 +1583,39 @@ export type Database = {
           },
         ]
       }
+      materiel_operateurs: {
+        Row: {
+          created_at: string
+          id: string
+          nom: string
+          partenaire_id: string
+          prefixe: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          nom: string
+          partenaire_id: string
+          prefixe?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nom?: string
+          partenaire_id?: string
+          prefixe?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "materiel_operateurs_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_notifications: {
         Row: {
           created_at: string

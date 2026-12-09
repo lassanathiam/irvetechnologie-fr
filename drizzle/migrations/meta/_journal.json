@@ -330,6 +330,13 @@
       "when": 1796831785410,
       "tag": "0046_materiel_client_operateur",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796832477030,
+      "tag": "0047_materiel_operateurs",
+      "breakpoints": true
     }
   ]
 }

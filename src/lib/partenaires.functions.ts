@@ -1039,3 +1039,11 @@ export const actionMaterielPartenaire = createServerFn({method:'POST'})
   const {actionStockPartenaire}=await import('./materiel-client.server');
   return actionStockPartenaire(supabaseAdmin,partenaire.id,{action:data.action,code:data.code,designation:data.designation,technicien_id:data.technicien_id,operateur:data.operateur});
  });
+export const operateurMaterielPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['creer','supprimer']),nom:z.string().trim().min(1).max(60),prefixe:z.string().trim().max(20).nullable().optional()}).parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {gererOperateur}=await import('./materiel-client.server');
+  return gererOperateur(supabaseAdmin,partenaire.id,{action:data.action,nom:data.nom,prefixe:data.prefixe});
+ });

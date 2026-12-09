@@ -96,12 +96,17 @@ export function nomOperateur(saisi: string | null | undefined, connus: string[])
  * or its serial starts like the serials already filed under one single operator (4 characters at least).
  * Two operators equally close: nothing is guessed.
  */
-export function operateurPourSerie(numero: string, codeLu: string | null, bornes: { numero_serie: string; operateur: string | null }[]): string | null {
+export type OperateurDeclare = { nom: string; prefixe: string | null };
+
+export function operateurPourSerie(numero: string, codeLu: string | null, bornes: { numero_serie: string; operateur: string | null }[], declares: OperateurDeclare[] = []): string | null {
   const classees = bornes.filter((b): b is { numero_serie: string; operateur: string } => !!b.operateur);
-  const noms = [...new Set(classees.map((b) => b.operateur))];
+  const noms = [...new Set([...declares.map((d) => d.nom), ...classees.map((b) => b.operateur)])];
   const texte = cle(codeLu ?? "");
   const nomme = noms.filter((n) => cle(n).length >= 3 && texte.includes(cle(n)));
   if (nomme.length === 1) return nomme[0] ?? null;
+  // Début de numéro déclaré par le partenaire (« QOP ») : le plus long l'emporte, dès la première borne.
+  const debuts = declares.flatMap((d) => { const p = cle(d.prefixe ?? ""); return p.length >= 2 && cle(numero).startsWith(p) ? [{ nom: d.nom, n: p.length }] : []; }).sort((a, b) => b.n - a.n);
+  if (debuts[0] && debuts[1]?.n !== debuts[0].n) return debuts[0].nom;
   const meilleur = new Map<string, number>();
   for (const b of classees) {
     let i = 0;
@@ -115,8 +120,9 @@ export function operateurPourSerie(numero: string, codeLu: string | null, bornes
 }
 
 /** Stock per operator, for the filter chips; stations without operator come last. */
-export function operateursDuStock(bornes: { operateur: string | null; statut: StatutMateriel }[]): { nom: string | null; total: number; en_stock: number }[] {
+export function operateursDuStock(bornes: { operateur: string | null; statut: StatutMateriel }[], declares: string[] = []): { nom: string | null; total: number; en_stock: number }[] {
   const m = new Map<string | null, { nom: string | null; total: number; en_stock: number }>();
+  for (const nom of declares) m.set(nom, { nom, total: 0, en_stock: 0 });
   for (const b of bornes) {
     const o = m.get(b.operateur) ?? { nom: b.operateur, total: 0, en_stock: 0 };
     o.total++; if (b.statut === "en_stock") o.en_stock++;

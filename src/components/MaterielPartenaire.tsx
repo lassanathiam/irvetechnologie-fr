@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, PackagePlus, Search, UserCheck } from "lucide-react";
+import { ChevronDown, PackagePlus, Plus, Search, Tags, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScanCode, type ResultatScan } from "@/components/ScanCode";
-import { actionMaterielPartenaire, stockMaterielPartenaire } from "@/lib/partenaires.functions";
+import { actionMaterielPartenaire, operateurMaterielPartenaire, stockMaterielPartenaire } from "@/lib/partenaires.functions";
 import { STATUTS_MATERIEL, operateursDuStock, totauxMateriel, type BorneClient, type StatutMateriel } from "@/lib/materiel-client";
 
 const ORDRE: StatutMateriel[] = ["en_stock", "remis", "pose", "retour"];
@@ -13,7 +13,8 @@ const jour = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", 
 /** Contractor's stock of client charging stations: reception by scan, hand-over to a technician, and a live view of what is installed. */
 export function MaterielPartenaire({ token, session }: { token: string; session: string }) {
   const qc = useQueryClient();
-  const lire = useServerFn(stockMaterielPartenaire), agir = useServerFn(actionMaterielPartenaire);
+  const lire = useServerFn(stockMaterielPartenaire), agir = useServerFn(actionMaterielPartenaire), gererOp = useServerFn(operateurMaterielPartenaire);
+  const [creation, setCreation] = useState(false), [nomOp, setNomOp] = useState(""), [debutOp, setDebutOp] = useState("");
   const q = useQuery({ queryKey: ["stock-partenaire", token], queryFn: () => lire({ data: { token, session } }), refetchInterval: 30_000 });
   const [scan, setScan] = useState<"recevoir" | "remettre" | null>(null);
   const [technicien, setTechnicien] = useState("");
@@ -25,7 +26,8 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
   const bornes = q.data?.bornes ?? [], techniciens = q.data?.techniciens ?? [];
   const totaux = totauxMateriel(bornes);
   const cherche = texte.trim().toUpperCase();
-  const operateurs = operateursDuStock(bornes), nomsOperateurs = operateurs.flatMap((o) => (o.nom ? [o.nom] : []));
+  const declares = q.data?.operateurs ?? [];
+  const operateurs = operateursDuStock(bornes, declares.map((d) => d.nom)), nomsOperateurs = operateurs.flatMap((o) => (o.nom ? [o.nom] : []));
   const duFiltre = filtre === undefined ? bornes : bornes.filter((b) => b.operateur === filtre);
   const visibles = cherche ? duFiltre.filter((b) => [b.numero_serie, b.designation, b.operateur, b.technicien_nom, b.chantier].some((v) => v?.toUpperCase().includes(cherche))) : duFiltre;
   const operateurChoisi = operateur === "+" ? nouvelOperateur.trim() : operateur;
@@ -44,6 +46,11 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
     try { await agir({ data: { token, session, action: "classer", code: b.numero_serie, operateur: nom || null } }); await rafraichir(); }
     catch (e) { setErreur(e instanceof Error ? e.message : "Action impossible."); }
     finally { setEnCours(null); }
+  };
+  const operateurAction = async (a: "creer" | "supprimer", nom: string, prefixe?: string) => {
+    setErreur(null);
+    try { await gererOp({ data: { token, session, action: a, nom, prefixe: prefixe || null } }); await rafraichir(); if (a === "creer") { setNomOp(""); setDebutOp(""); setCreation(false); } }
+    catch (e) { setErreur(e instanceof Error ? e.message : "Action impossible."); }
   };
   const action = async (b: BorneClient, a: "reprendre" | "retour" | "supprimer") => {
     if (a === "supprimer" && !window.confirm(`Retirer la borne ${b.numero_serie} de la liste ?`)) return;
@@ -72,10 +79,26 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
         </button>)}
       </div>
 
-      {operateurs.length > 0 && <div role="group" aria-label="Filtrer par opérateur" className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={filtre === undefined} onClick={() => setFiltre(undefined)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === undefined ? "border-indigo-700 bg-indigo-700 text-white" : "border-border bg-card"}`}>Tous · {bornes.length}</button>
-        {operateurs.map((o) => <button key={o.nom ?? "-"} type="button" aria-pressed={filtre === o.nom} onClick={() => setFiltre(o.nom)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === o.nom ? "border-indigo-700 bg-indigo-700 text-white" : o.nom ? "border-indigo-200 bg-indigo-50 text-indigo-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>{o.nom ?? "Sans opérateur"} · {o.en_stock} en stock{o.total !== o.en_stock ? ` / ${o.total}` : ""}</button>)}
-      </div>}
+      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <h3 className="flex min-w-0 items-center gap-2 text-lg font-bold text-indigo-950"><Tags className="size-5 shrink-0" /><span className="truncate">Vos opérateurs</span></h3>
+          <Button onClick={() => setCreation((c) => !c)} className="shrink-0 bg-indigo-700 font-bold text-white hover:bg-indigo-800"><Plus />Créer un opérateur</Button>
+        </div>
+        <p className="mt-1 text-sm text-indigo-950/80">Créez vos opérateurs (Qovoltis, Bump…) : chaque borne scannée se range ensuite toute seule chez le bon.</p>
+        {creation && <form className="mt-3 space-y-2 rounded-xl border border-indigo-200 bg-white p-3" onSubmit={(e) => { e.preventDefault(); if (nomOp.trim()) void operateurAction("creer", nomOp.trim(), debutOp.trim()); }}>
+          <label className="block text-sm font-semibold">Nom de l'opérateur<input value={nomOp} onChange={(e) => setNomOp(e.target.value)} maxLength={60} required placeholder="Ex. Qovoltis" className="mt-1 w-full rounded-lg border border-border bg-background p-2.5 text-base" /></label>
+          <label className="block text-sm font-semibold">Début de ses numéros de série (facultatif)<input value={debutOp} onChange={(e) => setDebutOp(e.target.value)} maxLength={20} autoCapitalize="characters" placeholder="Ex. QOP" className="mt-1 w-full rounded-lg border border-border bg-background p-2.5 font-mono text-base" /></label>
+          <p className="text-xs text-muted-foreground">Avec ce début, la toute première borne scannée est déjà rangée. Sans lui, choisissez l'opérateur pour la première borne : les suivantes seront reconnues.</p>
+          <Button type="submit" className="h-11 w-full font-bold" disabled={!nomOp.trim()}>Enregistrer l'opérateur</Button>
+        </form>}
+        {operateurs.length > 0 && <div role="group" aria-label="Filtrer par opérateur" className="mt-3 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={filtre === undefined} onClick={() => setFiltre(undefined)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === undefined ? "border-indigo-700 bg-indigo-700 text-white" : "border-border bg-card"}`}>Tous · {bornes.length}</button>
+          {operateurs.map((o) => <span key={o.nom ?? "-"} className="inline-flex items-center">
+            <button type="button" aria-pressed={filtre === o.nom} onClick={() => setFiltre(o.nom)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === o.nom ? "border-indigo-700 bg-indigo-700 text-white" : o.nom ? "border-indigo-200 bg-white text-indigo-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>{o.nom ?? "Sans opérateur"} · {o.en_stock} en stock{o.total !== o.en_stock ? ` / ${o.total}` : ""}</button>
+            {o.nom && o.total === 0 && <button type="button" aria-label={`Supprimer l'opérateur ${o.nom}`} onClick={() => void operateurAction("supprimer", o.nom ?? "")} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-white"><X className="size-4" /></button>}
+          </span>)}
+        </div>}
+      </div>
 
       <label className="relative block"><span className="sr-only">Rechercher une borne</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Numéro de série, opérateur, technicien ou client" className="w-full rounded-xl border border-border bg-card py-3 pl-9 pr-3 text-base" /></label>

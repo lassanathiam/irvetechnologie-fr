@@ -58,4 +58,12 @@ describe("matériel client : bornes scannées", () => {
     expect(nomOperateur("  ", ["Qovoltis"])).toBeNull();
     expect(operateursDuStock([{ operateur: null, statut: "en_stock" }, { operateur: "Bump", statut: "pose" }, { operateur: "Bump", statut: "en_stock" }])).toEqual([{ nom: "Bump", total: 2, en_stock: 1 }, { nom: null, total: 1, en_stock: 1 }]);
   });
+
+  test("un opérateur créé avec le début de ses numéros range la toute première borne", () => {
+    const declares = [{ nom: "Qovoltis", prefixe: "qop" }, { nom: "Bump", prefixe: null }];
+    expect(operateurPourSerie("QOP021041", null, [], declares)).toBe("Qovoltis");
+    expect(operateurPourSerie("XK000001", null, [], declares)).toBeNull();
+    expect(operateurPourSerie("XK000001", "https://bump.example/XK000001", [], declares)).toBe("Bump");
+    expect(operateursDuStock([], ["Bump"])).toEqual([{ nom: "Bump", total: 0, en_stock: 0 }]);
+  });
 });
