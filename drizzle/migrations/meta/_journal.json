@@ -344,6 +344,13 @@
       "when": 1796845377353,
       "tag": "0048_partenaires_acces_sans_code",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796846190613,
+      "tag": "0049_lier_partenaire_chantier",
+      "breakpoints": true
     }
   ]
 }
