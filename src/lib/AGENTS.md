@@ -49,3 +49,5 @@
 - Partner on-screen photos use `photosConsultablesPartenaire` (same ownership + `dossierPartenaireTelechargeable` gate as the zip export, short-lived signed display links), rendered by `PhotosDossierPartenaire` (why: viewing must never widen access beyond the downloadable dossier).
 
 - Planning assignment by name (`affecterTechnicien`) resolves the portal technician with `technicienPortailPourNom` and writes name, portal ID and tour membership together; ambiguous or unknown names grant no portal access and closed chantiers keep their history (why: the displayed assignee must be the one who sees the job).
+
+- Photo OCR (`fichier-chantier-local.ts`) reads in sparse-word mode on the brightest colour channel and rebuilds lines with `lignesDepuisMots`; colon-less table sheets go through `rubriquesTableau` before parsing, and a labelled date without hour is placed at 08:00 with a "to confirm" note (why: tilted, highlighted phone photos of client sheets must read without AI).
