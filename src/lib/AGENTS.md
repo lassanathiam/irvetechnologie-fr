@@ -51,3 +51,5 @@
 - Planning assignment by name (`affecterTechnicien`) resolves the portal technician with `technicienPortailPourNom` and writes name, portal ID and tour membership together; ambiguous or unknown names grant no portal access and closed chantiers keep their history (why: the displayed assignee must be the one who sees the job).
 
 - Photo OCR (`fichier-chantier-local.ts`) reads in sparse-word mode on the brightest colour channel and rebuilds lines with `lignesDepuisMots`; colon-less table sheets go through `rubriquesTableau` before parsing, and a labelled date without hour is placed at 08:00 with a "to confirm" note (why: tilted, highlighted phone photos of client sheets must read without AI).
+
+- Client hardware lives in staff-only `materiel_client` (one row per serial, unique per contractor); every move goes through `materiel-client.server.ts` behind the partner or technician token, with the allowed transitions decided only by browser-safe `src/lib/materiel-client.ts`, and scanning uses the shared `ScanCode` component (why: one stock rule for reception, hand-over and on-site installation; a field scan must not block the technician).

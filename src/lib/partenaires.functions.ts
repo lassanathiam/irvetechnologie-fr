@@ -1021,3 +1021,21 @@ export const lireNotificationPartenaire = createServerFn({method:'POST'})
   await marquerNotificationPartenaire(supabaseAdmin,partenaire.id,data.id);
   return {ok:true};
  });
+
+/** Client hardware entrusted to the contractor: stock list and every move, always behind the private link and code. */
+export const stockMaterielPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {stockPartenaire}=await import('./materiel-client.server');
+  return stockPartenaire(supabaseAdmin,partenaire.id);
+ });
+export const actionMaterielPartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['recevoir','remettre','reprendre','retour','supprimer']),code:z.string().trim().min(1).max(2000),designation:z.string().trim().max(120).nullable().optional(),technicien_id:z.string().uuid().nullable().optional()}).parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {actionStockPartenaire}=await import('./materiel-client.server');
+  return actionStockPartenaire(supabaseAdmin,partenaire.id,{action:data.action,code:data.code,designation:data.designation,technicien_id:data.technicien_id});
+ });

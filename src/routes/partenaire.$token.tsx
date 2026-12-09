@@ -1,3 +1,5 @@
+import { MaterielPartenaire } from "@/components/MaterielPartenaire";
+import { ScanLine } from "lucide-react";
 import { NotificationsPartenaire } from "@/components/NotificationsPartenaire";
 import { Bell } from "lucide-react";
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
@@ -368,7 +370,7 @@ function EspacePartenaire({
   const [carteGrande, setCarteGrande] = useState(false);
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
-  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'stock', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -893,18 +895,20 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-7">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-8">
           {([
             ['accueil', 'Accueil', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
             ['imports', 'Imports', Upload],
             ['suivi', 'Suivi', Activity],
             ['photos', 'Photos', Images],
+            ['stock', 'Bornes', ScanLine],
             ['documents', 'Finances', Euro],
             ['notifications', 'Alertes', Bell],
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm lg:flex-row lg:gap-2 lg:px-3 ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-5 shrink-0 lg:size-4"/><span className="min-w-0 break-words">{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
+        {rubrique==='stock' && <MaterielPartenaire token={token} session={session} />}
         {rubrique==='accueil' && <>
           <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>

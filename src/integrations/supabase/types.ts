@@ -1503,6 +1503,83 @@ export type Database = {
           },
         ]
       }
+      materiel_client: {
+        Row: {
+          code_lu: string | null
+          created_at: string
+          designation: string | null
+          id: string
+          note: string | null
+          numero_serie: string
+          partenaire_id: string | null
+          pose_at: string | null
+          recu_at: string | null
+          remis_at: string | null
+          rendezvous_id: string | null
+          retour_at: string | null
+          statut: string
+          technicien_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_lu?: string | null
+          created_at?: string
+          designation?: string | null
+          id?: string
+          note?: string | null
+          numero_serie: string
+          partenaire_id?: string | null
+          pose_at?: string | null
+          recu_at?: string | null
+          remis_at?: string | null
+          rendezvous_id?: string | null
+          retour_at?: string | null
+          statut?: string
+          technicien_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code_lu?: string | null
+          created_at?: string
+          designation?: string | null
+          id?: string
+          note?: string | null
+          numero_serie?: string
+          partenaire_id?: string | null
+          pose_at?: string | null
+          recu_at?: string | null
+          remis_at?: string | null
+          rendezvous_id?: string | null
+          retour_at?: string | null
+          statut?: string
+          technicien_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "materiel_client_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiel_client_rendezvous_id_fkey"
+            columns: ["rendezvous_id"]
+            isOneToOne: false
+            referencedRelation: "rendezvous"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiel_client_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_notifications: {
         Row: {
           created_at: string

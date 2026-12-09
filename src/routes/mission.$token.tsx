@@ -9,6 +9,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap';
 import { MissionPhotos } from '@/components/MissionPhotos';
+import { MissionBornes } from '@/components/MissionBornes';
 import { MissionPv } from '@/components/MissionPv';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MissionNotifications } from '@/components/MissionNotifications';
@@ -152,7 +153,7 @@ function MissionPage(){
  {!mission.demarre_at&&!missionTerminee&&<Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button>}
  </EtapeMission>
  <EtapeMission titre={mission.type==='maintenance'?'Maintenance, photos et contrôle':'Matériel, photos et métrage'} etat={mission.demarre_at?'active':'attente'} icone={<Camera/>}>
- {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button><Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}
+ {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button>{mission.type!=='maintenance'&&session&&<MissionBornes token={token} session={session} id={mission.id}/>}<Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}
  </EtapeMission>
  <EtapeMission titre="Rapport et signatures" detail="Rapport du donneur d’ordre" etat="attente" icone={<ClipboardCheck/>}>
  {pvPourReseau(mission.reseau_client)?.kind!=='crm'&&<Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPv(true)}><ClipboardCheck/>Ouvrir le PV / rapport</Button>}

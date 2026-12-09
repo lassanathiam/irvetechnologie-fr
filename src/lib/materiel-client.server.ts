@@ -1,0 +1,120 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/integrations/supabase/types';
+import { numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
+
+type Db = SupabaseClient<Database>;
+const CHAMPS = 'id,partenaire_id,numero_serie,designation,statut,technicien_id,rendezvous_id,recu_at,remis_at,pose_at,note';
+type Ligne = { id: string; partenaire_id: string | null; numero_serie: string; designation: string | null; statut: string; technicien_id: string | null; rendezvous_id: string | null; recu_at: string | null; remis_at: string | null; pose_at: string | null; note: string | null };
+
+/** Adds the technician's name and the chantier label; nothing else from the chantier leaves the server. */
+async function habiller(db: Db, lignes: Ligne[]): Promise<BorneClient[]> {
+  const techIds = [...new Set(lignes.flatMap((l) => (l.technicien_id ? [l.technicien_id] : [])))];
+  const rdvIds = [...new Set(lignes.flatMap((l) => (l.rendezvous_id ? [l.rendezvous_id] : [])))];
+  const [techs, rdvs] = await Promise.all([
+    techIds.length ? db.from('mission_techniciens').select('id,nom').in('id', techIds) : Promise.resolve({ data: [] as { id: string; nom: string }[] }),
+    rdvIds.length ? db.from('rendezvous').select('id,client_nom,cp_ville').in('id', rdvIds) : Promise.resolve({ data: [] as { id: string; client_nom: string | null; cp_ville: string | null }[] }),
+  ]);
+  const nomTech = new Map((techs.data ?? []).map((t) => [t.id, t.nom]));
+  const chantier = new Map((rdvs.data ?? []).map((r) => [r.id, [r.client_nom, r.cp_ville].filter(Boolean).join(' · ')]));
+  return lignes.map((l) => ({
+    id: l.id, numero_serie: l.numero_serie, designation: l.designation, statut: l.statut as StatutMateriel,
+    technicien_id: l.technicien_id, technicien_nom: l.technicien_id ? nomTech.get(l.technicien_id) ?? null : null,
+    rendezvous_id: l.rendezvous_id, chantier: l.rendezvous_id ? chantier.get(l.rendezvous_id) || null : null,
+    recu_at: l.recu_at, remis_at: l.remis_at, pose_at: l.pose_at, note: l.note,
+  }));
+}
+
+function serie(code: string): string {
+  const n = numeroSerieDepuisCode(code);
+  if (!n) throw new Error('Code illisible : numéro de série trop court. Saisissez-le à la main.');
+  return n;
+}
+
+async function trouver(db: Db, partenaireId: string | null, numero: string): Promise<BorneClient | null> {
+  const q = db.from('materiel_client').select(CHAMPS).eq('numero_serie', numero);
+  const { data, error } = await (partenaireId ? q.eq('partenaire_id', partenaireId) : q.is('partenaire_id', null)).maybeSingle();
+  if (error) throw new Error('Lecture du stock impossible.');
+  return data ? (await habiller(db, [data]))[0] ?? null : null;
+}
+
+export async function stockPartenaire(db: Db, partenaireId: string) {
+  const [bornes, techs] = await Promise.all([
+    db.from('materiel_client').select(CHAMPS).eq('partenaire_id', partenaireId).order('updated_at', { ascending: false }).limit(2000),
+    db.from('mission_techniciens').select('id,nom').eq('actif', true).order('nom'),
+  ]);
+  if (bornes.error) throw new Error('Lecture du stock impossible.');
+  return { bornes: await habiller(db, bornes.data ?? []), techniciens: techs.data ?? [] };
+}
+
+type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer'; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined };
+
+/** Every stock move by the contractor; the rule is re-read from the stored state, never from the screen. */
+export async function actionStockPartenaire(db: Db, partenaireId: string, a: ActionStock): Promise<{ numero_serie: string; info: string | null }> {
+  const numero = serie(a.code);
+  const existante = await trouver(db, partenaireId, numero);
+  const maintenant = new Date().toISOString();
+  if (a.action === 'recevoir') {
+    const d = peutRecevoir(existante);
+    if (!d.ok) throw new Error(d.message);
+    const designation = a.designation?.trim() || null;
+    const r = existante
+      ? await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, recu_at: maintenant, retour_at: null, ...(designation ? { designation } : {}) }).eq('id', existante.id)
+      : await db.from('materiel_client').insert({ partenaire_id: partenaireId, numero_serie: numero, code_lu: a.code.slice(0, 500), designation, statut: 'en_stock', recu_at: maintenant });
+    if (r.error) throw new Error(r.error.code === '23505' ? 'Borne déjà en stock.' : 'Enregistrement impossible.');
+    return { numero_serie: numero, info: d.info };
+  }
+  if (a.action === 'remettre') {
+    if (!a.technicien_id) throw new Error('Choisissez le technicien.');
+    const { data: tech } = await db.from('mission_techniciens').select('id').eq('id', a.technicien_id).eq('actif', true).maybeSingle();
+    if (!tech) throw new Error('Technicien introuvable.');
+    const d = peutRemettre(existante, tech.id);
+    if (!d.ok || !existante) throw new Error(d.ok ? 'Borne inconnue.' : d.message);
+    const r = await db.from('materiel_client').update({ statut: 'remis', technicien_id: tech.id, remis_at: maintenant }).eq('id', existante.id).in('statut', ['en_stock', 'remis']);
+    if (r.error) throw new Error('Enregistrement impossible.');
+    return { numero_serie: numero, info: d.info };
+  }
+  if (!existante) throw new Error('Borne inconnue dans votre stock.');
+  if (existante.statut === 'pose') throw new Error('Borne déjà posée : elle ne peut plus être modifiée ici.');
+  if (a.action === 'reprendre') {
+    const r = await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, remis_at: null, retour_at: null }).eq('id', existante.id).neq('statut', 'pose');
+    if (r.error) throw new Error('Enregistrement impossible.');
+  } else if (a.action === 'retour') {
+    const r = await db.from('materiel_client').update({ statut: 'retour', technicien_id: null, retour_at: maintenant }).eq('id', existante.id).neq('statut', 'pose');
+    if (r.error) throw new Error('Enregistrement impossible.');
+  } else {
+    if (existante.statut !== 'en_stock') throw new Error('Seule une borne encore en stock peut être retirée de la liste.');
+    const r = await db.from('materiel_client').delete().eq('id', existante.id).eq('statut', 'en_stock');
+    if (r.error) throw new Error('Suppression impossible.');
+  }
+  return { numero_serie: numero, info: null };
+}
+
+/** What the technician sees: stations handed to him, and those recorded on the open chantier. */
+export async function bornesTechnicien(db: Db, technicienId: string, rendezvousId: string | null) {
+  const [remises, posees] = await Promise.all([
+    db.from('materiel_client').select(CHAMPS).eq('technicien_id', technicienId).eq('statut', 'remis').order('remis_at', { ascending: false }).limit(200),
+    rendezvousId ? db.from('materiel_client').select(CHAMPS).eq('rendezvous_id', rendezvousId).eq('statut', 'pose').order('pose_at') : Promise.resolve({ data: [] as Ligne[], error: null }),
+  ]);
+  if (remises.error || posees.error) throw new Error('Lecture du matériel impossible.');
+  return { remises: await habiller(db, remises.data ?? []), posees: await habiller(db, posees.data ?? []) };
+}
+
+export async function poserBorne(db: Db, tech: { id: string }, rdv: { id: string; partenaire_id: string | null }, code: string): Promise<{ numero_serie: string; info: string | null }> {
+  const numero = serie(code);
+  const existante = await trouver(db, rdv.partenaire_id, numero);
+  const d = peutPoser(existante, tech.id, existante?.rendezvous_id === rdv.id);
+  if (!d.ok) throw new Error(d.message);
+  const maintenant = new Date().toISOString();
+  const r = existante
+    ? await db.from('materiel_client').update({ statut: 'pose', technicien_id: tech.id, rendezvous_id: rdv.id, pose_at: maintenant, note: d.info }).eq('id', existante.id).in('statut', ['en_stock', 'remis'])
+    : await db.from('materiel_client').insert({ partenaire_id: rdv.partenaire_id, numero_serie: numero, code_lu: code.slice(0, 500), statut: 'pose', technicien_id: tech.id, rendezvous_id: rdv.id, pose_at: maintenant, note: d.info });
+  if (r.error) throw new Error(r.error.code === '23505' ? 'Cette borne vient d’être enregistrée.' : 'Enregistrement impossible.');
+  return { numero_serie: numero, info: d.info };
+}
+
+/** Undo of a wrong scan: the station goes back to the technician who scanned it, on this chantier only. */
+export async function annulerPose(db: Db, tech: { id: string }, rendezvousId: string, borneId: string) {
+  const r = await db.from('materiel_client').update({ statut: 'remis', rendezvous_id: null, pose_at: null, technicien_id: tech.id, remis_at: new Date().toISOString(), note: null }).eq('id', borneId).eq('rendezvous_id', rendezvousId).eq('statut', 'pose').select('id');
+  if (r.error || !r.data?.length) throw new Error('Annulation impossible.');
+  return { ok: true };
+}

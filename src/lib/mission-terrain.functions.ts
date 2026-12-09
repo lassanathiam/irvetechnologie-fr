@@ -285,3 +285,24 @@ export const partagerPositionMission=createServerFn({method:'POST'}).inputValida
   if(error) throw new Error('Partage de position impossible.');
   return {ok:true};
 });
+/** Client hardware: stations handed to the technician and those he scans as installed on his own chantier. */
+export const bornesMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>acces.extend({id:z.string().uuid().optional()}).parse(raw)).handler(async({data})=>{
+  const {accesMission,dossierMission}=await import('./mission-terrain.server');
+  const {bornesTechnicien}=await import('./materiel-client.server');
+  if(data.id){const {tech,db,rdv}=await dossierMission({token:data.token,session:data.session,id:data.id});return bornesTechnicien(db,tech.id,rdv.id);}
+  const {tech,db}=await accesMission(data);
+  return bornesTechnicien(db,tech.id,null);
+});
+export const poserBorneMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({code:z.string().trim().min(1).max(2000)}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {poserBorne}=await import('./materiel-client.server');
+  const {tech,db,rdv}=await dossierMission(data);
+  const {data:lien}=await db.from('rendezvous').select('partenaire_id').eq('id',rdv.id).maybeSingle();
+  return poserBorne(db,tech,{id:rdv.id,partenaire_id:lien?.partenaire_id??null},data.code);
+});
+export const annulerPoseBorneMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({borne_id:z.string().uuid()}).parse(raw)).handler(async({data})=>{
+  const {dossierMission}=await import('./mission-terrain.server');
+  const {annulerPose}=await import('./materiel-client.server');
+  const {tech,db,rdv}=await dossierMission(data);
+  return annulerPose(db,tech,rdv.id,data.borne_id);
+});
