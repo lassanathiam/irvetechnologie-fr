@@ -80,9 +80,9 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
       </div>
 
       <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <h3 className="flex min-w-0 items-center gap-2 text-lg font-bold text-indigo-950"><Tags className="size-5 shrink-0" /><span className="truncate">Vos opérateurs</span></h3>
-          <Button onClick={() => setCreation((c) => !c)} className="shrink-0 bg-indigo-700 font-bold text-white hover:bg-indigo-800"><Plus />Créer un opérateur</Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-indigo-950"><Tags className="size-5 shrink-0" />Vos opérateurs</h3>
+          <Button onClick={() => setCreation((c) => !c)} className="w-full sm:w-auto bg-indigo-700 font-bold text-white hover:bg-indigo-800"><Plus />Créer un opérateur</Button>
         </div>
         <p className="mt-1 text-sm text-indigo-950/80">Créez vos opérateurs (Qovoltis, Bump…) : chaque borne scannée se range ensuite toute seule chez le bon.</p>
         {creation && <form className="mt-3 space-y-2 rounded-xl border border-indigo-200 bg-white p-3" onSubmit={(e) => { e.preventDefault(); if (nomOp.trim()) void operateurAction("creer", nomOp.trim(), debutOp.trim()); }}>
