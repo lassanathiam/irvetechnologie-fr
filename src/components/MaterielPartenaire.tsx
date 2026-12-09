@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, PackagePlus, Plus, Search, Tags, UserCheck, X } from "lucide-react";
+import { ChevronDown, PackagePlus, Plus, Search, Tags, Trash2, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScanCode, type ResultatScan } from "@/components/ScanCode";
 import { actionMaterielPartenaire, operateurMaterielPartenaire, stockMaterielPartenaire } from "@/lib/partenaires.functions";
@@ -53,7 +53,7 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
     catch (e) { setErreur(e instanceof Error ? e.message : "Action impossible."); }
   };
   const action = async (b: BorneClient, a: "reprendre" | "retour" | "supprimer") => {
-    if (a === "supprimer" && !window.confirm(`Retirer la borne ${b.numero_serie} de la liste ?`)) return;
+    if (a === "supprimer" && !window.confirm(`Supprimer définitivement la borne ${b.numero_serie} de la liste ? Cette action ne peut pas être annulée.`)) return;
     // Annuler la question n'enregistre rien ; le motif peut rester vide.
     const motif = a === "retour" ? window.prompt(`Borne ${b.numero_serie} défectueuse : quel est le problème ? (facultatif)`) : null;
     if (a === "retour" && motif === null) return;
@@ -98,7 +98,7 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
           <button type="button" aria-pressed={filtre === undefined} onClick={() => setFiltre(undefined)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === undefined ? "border-indigo-700 bg-indigo-700 text-white" : "border-border bg-card"}`}>Tous · {bornes.length}</button>
           {operateurs.map((o) => <span key={o.nom ?? "-"} className="inline-flex items-center">
             <button type="button" aria-pressed={filtre === o.nom} onClick={() => setFiltre(o.nom)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filtre === o.nom ? "border-indigo-700 bg-indigo-700 text-white" : o.nom ? "border-indigo-200 bg-white text-indigo-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>{o.nom ?? "Sans opérateur"} · {o.en_stock} en stock{o.total !== o.en_stock ? ` / ${o.total}` : ""}</button>
-            {o.nom && o.total === 0 && <button type="button" aria-label={`Supprimer l'opérateur ${o.nom}`} onClick={() => void operateurAction("supprimer", o.nom ?? "")} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-white"><X className="size-4" /></button>}
+            {o.nom && o.total === 0 && <button type="button" aria-label={`Supprimer l'opérateur ${o.nom}`} onClick={() => { if (window.confirm(`Supprimer l’opérateur ${o.nom} ?`)) void operateurAction("supprimer", o.nom ?? ""); }} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-white"><X className="size-4" /></button>}
           </span>)}
         </div>}
       </div>
@@ -134,6 +134,7 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
                 {s !== "en_stock" && s !== "pose" && <Button size="sm" variant="outline" disabled={enCours === b.id} onClick={() => void action(b, "reprendre")}>Remettre en stock</Button>}
                 {s !== "retour" && <Button size="sm" variant="outline" disabled={enCours === b.id} className="border-red-300 text-red-700" onClick={() => void action(b, "retour")}>Déclarer défectueuse</Button>}
                 {s === "en_stock" && <Button size="sm" variant="ghost" className="text-red-700" disabled={enCours === b.id} onClick={() => void action(b, "supprimer")}>Retirer (erreur de scan)</Button>}
+                {s === "retour" && <Button size="sm" variant="ghost" className="text-red-700" disabled={enCours === b.id} onClick={() => void action(b, "supprimer")}><Trash2 />Supprimer</Button>}
               </div>
             </li>)}
           </ul>}

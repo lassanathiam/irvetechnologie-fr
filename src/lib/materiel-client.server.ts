@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { nomOperateur, operateurPourSerie, numeroSerieDepuisCode, peutDeclarerDefectueuse, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
+import { nomOperateur, operateurPourSerie, numeroSerieDepuisCode, peutDeclarerDefectueuse, peutSupprimerBorne, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
 
 type Db = SupabaseClient<Database>;
 const CHAMPS = 'id,partenaire_id,numero_serie,designation,operateur,statut,technicien_id,rendezvous_id,recu_at,remis_at,pose_at,note';
@@ -106,8 +106,9 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     const r = await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, remis_at: null, retour_at: null, note: null }).eq('id', existante.id).neq('statut', 'pose');
     if (r.error) throw new Error('Enregistrement impossible.');
   } else {
-    if (existante.statut !== 'en_stock') throw new Error('Seule une borne encore en stock peut être retirée de la liste.');
-    const r = await db.from('materiel_client').delete().eq('id', existante.id).eq('statut', 'en_stock');
+    const d = peutSupprimerBorne(existante.statut);
+    if (!d.ok) throw new Error(d.message);
+    const r = await db.from('materiel_client').delete().eq('id', existante.id).eq('statut', existante.statut);
     if (r.error) throw new Error('Suppression impossible.');
   }
   return { numero_serie: numero, info: null, operateur: existante.operateur };

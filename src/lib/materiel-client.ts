@@ -84,6 +84,12 @@ export function peutDeclarerDefectueuse(existante: Etat, origine: "bureau" | "te
   return { ok: true, info: null };
 }
 
+/** Removing a station from the list: only one still in stock (scan mistake) or one declared defective by mistake; the screen always asks to confirm first. */
+export function peutSupprimerBorne(statut: StatutMateriel): Decision {
+  if (statut === "en_stock" || statut === "retour") return { ok: true, info: null };
+  return { ok: false, message: statut === "pose" ? "Borne déjà posée : elle ne peut plus être supprimée." : "Borne chez un technicien : remettez-la d’abord en stock." };
+}
+
 export function totauxMateriel(bornes: { statut: StatutMateriel }[]): Record<StatutMateriel, number> {
   const t: Record<StatutMateriel, number> = { en_stock: 0, remis: 0, pose: 0, retour: 0 };
   for (const b of bornes) t[b.statut]++;

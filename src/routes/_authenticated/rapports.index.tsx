@@ -747,7 +747,7 @@ function RapportsPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => remove.mutate(r.id)}
+                    onClick={() => { if (window.confirm("Supprimer définitivement ce rapport ?")) remove.mutate(r.id); }}
                     className="text-muted-foreground hover:text-destructive"
                     aria-label="Supprimer"
                   >

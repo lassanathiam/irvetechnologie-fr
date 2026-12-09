@@ -1,6 +1,8 @@
 import { MaterielPartenaire } from "@/components/MaterielPartenaire";
 import { ScanLine, HardHat } from "lucide-react";
 import { EquipePartenaire } from "@/components/EquipePartenaire";
+import { DossierChantierPartenaire } from "@/components/DossierChantierPartenaire";
+import { documentsPartenaire, equipePartenaire } from "@/lib/partenaires.functions";
 import { NotificationsPartenaire } from "@/components/NotificationsPartenaire";
 import { Bell } from "lucide-react";
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
@@ -396,6 +398,10 @@ function EspacePartenaire({
     refetchInterval: 30_000,
     refetchOnWindowFocus: "always",
   });
+  const lireDocuments = useServerFn(documentsPartenaire), lireEquipe = useServerFn(equipePartenaire);
+  // Mêmes clés que les rubriques Imports et Équipe : une seule lecture partagée.
+  const documentsChantiers = useQuery({ queryKey: ["documents-partenaire", token, session], queryFn: () => lireDocuments({ data: { token, session } }) });
+  const equipeChantiers = useQuery({ queryKey: ["equipe-partenaire", token], queryFn: () => lireEquipe({ data: { token, session } }) });
   const photos = useQuery({
     queryKey: ["photos-partenaire", token],
     queryFn: () => chargerComptes({ data: { token, session } }),
@@ -715,9 +721,12 @@ function EspacePartenaire({
           </p>
         )}
 
+        <DossierChantierPartenaire d={d} token={token} session={session}
+          fiches={(documentsChantiers.data?.fiches ?? []).filter((f) => f.rendezvous_id === d.id)}
+          equipe={d.interne_partenaire && equipeChantiers.data ? { techniciens: equipeChantiers.data.techniciens, affecte: equipeChantiers.data.chantiers.find((c) => c.id === d.id)?.mission_technicien_id ?? null } : null} />
         <details className="mt-3 rounded-lg border border-border/70 bg-muted/20">
           <summary className="cursor-pointer list-none px-3 py-2 text-xs font-semibold text-primary">
-            Actions et détails du chantier
+            Ouvrir le dossier · photos, matériel et montants
           </summary>
           <div className="border-t border-border px-3 py-3 space-y-3">
           {(d.termine_at || d.statut === "termine" || d.statut === "realise") && (

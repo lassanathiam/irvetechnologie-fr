@@ -4118,7 +4118,7 @@ function PlanningPage() {
                               {v && (
                                 <button
                                   type="button"
-                                  onClick={() => removeVoirie.mutate(v.id)}
+                                  onClick={() => { if (window.confirm("Supprimer cette autorisation de voirie ?")) removeVoirie.mutate(v.id); }}
                                   className="text-mono text-xs text-muted-foreground hover:text-destructive"
                                 >
                                   Supprimer

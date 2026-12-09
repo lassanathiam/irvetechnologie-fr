@@ -349,7 +349,7 @@ export default function RetourTravauxSheet({
                 </span>
                 <button
                   type="button"
-                  onClick={() => void retirerFile(i.id)}
+                  onClick={() => { if (window.confirm("Supprimer cette photo en attente d’envoi ?")) void retirerFile(i.id); }}
                   className="absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-destructive text-destructive-foreground"
                   aria-label="Annuler la photo en attente"
                 >

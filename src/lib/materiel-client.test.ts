@@ -79,3 +79,11 @@ test("borne défectueuse : le bureau à tout moment, le technicien sur son chant
   expect(peutDeclarerDefectueuse({ statut: "pose", technicien_id: "t" }, "technicien", false).ok).toBe(false);
   expect(peutDeclarerDefectueuse({ statut: "retour", technicien_id: null }, "bureau").ok).toBe(false);
 });
+
+import { peutSupprimerBorne } from "./materiel-client";
+test("suppression d'une borne : en stock ou déclarée défectueuse seulement", () => {
+  expect(peutSupprimerBorne("en_stock").ok).toBe(true);
+  expect(peutSupprimerBorne("retour").ok).toBe(true);
+  expect(peutSupprimerBorne("pose").ok).toBe(false);
+  expect(peutSupprimerBorne("remis").ok).toBe(false);
+});
