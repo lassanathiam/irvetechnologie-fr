@@ -7,7 +7,7 @@ import { Button } from './ui/button';
 import { documentsPartenaire, transmettreDocumentPartenaire, lienDocumentPartenaire, creerPlanningPartenaire, demanderCorrectionPartenaire } from '@/lib/partenaires.functions';
 import { TRANSMISSION_STATUTS, transmissionRecevable, dateParisImport } from '@/lib/transmissions-partenaires';
 import { lireRdvSansIA } from '@/lib/import-chantier-local';
-import { texteFichierSansIA } from '@/lib/fichier-chantier-local';
+import { texteFichierSansIA, allegerPhoto } from '@/lib/fichier-chantier-local';
 import type { RdvExtrait } from '@/lib/import-rdv.functions';
 import { AttachementsPartenaireBoard } from './AttachementsPartenaireBoard';
 
@@ -29,7 +29,7 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
  async function lireFichier() {
   if(!fichier) {setError('Choisissez votre planning.');return;}
   setBusy(true);setError('');
-  try {const texte=await texteFichierSansIA(fichier);const res=lireRdvSansIA(texte);if(!res.length) throw new Error('Aucune ligne reconnue : ajoutez un rendez-vous manuellement ou laissez IRVE intégrer le document.');setLignes(res.slice(0,100).map(l=>({...l,id:crypto.randomUUID()})));} catch(e){setError(e instanceof Error?e.message:'Lecture impossible.');} finally{setBusy(false);}
+  try {const texte=await texteFichierSansIA(fichier);const res=lireRdvSansIA(texte);if(!res.length) throw new Error('Aucun rendez-vous reconnu sur ce document. Appuyez quand même sur « Enregistrer et lire le planning » : l’original sera gardé et vous pourrez ajouter les rendez-vous à la main.');setLignes(res.slice(0,100).map(l=>({...l,id:crypto.randomUUID()})));} catch(e){setError(e instanceof Error?e.message:'Lecture impossible.');} finally{setBusy(false);}
  }
  async function creerLignes() {
   if(!transmissionId || !lignes.length) return;
@@ -40,9 +40,13 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
  }
  async function envoyer(e:React.FormEvent<HTMLFormElement>) {
   e.preventDefault(); const form=e.currentTarget; setError('');setMessage('');
-  if(!fichier || !transmissionRecevable(nature,fichier.name,fichier.size,chantier || null)) {setError('Choisissez un fichier de 8 Mo maximum et le chantier concerné pour une fiche.');return;}
+  if(!fichier) {setError('Choisissez un fichier.');return;}
+  const original=fichier;
   setBusy(true);
   try {
+   // Les photos de téléphone sont allégées avant l’envoi : elles ne sont plus refusées pour leur poids.
+   const fichier=await allegerPhoto(original);
+   if(!transmissionRecevable(nature,fichier.name,fichier.size,chantier || null)) throw new Error(nature==='fiche' && !chantier?'Choisissez le chantier concerné par cette fiche.':'Ce fichier ne peut pas être envoyé : PDF, Excel, CSV, texte ou photo, 8 Mo maximum.');
    const data_url=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(new Error('Lecture du fichier impossible.'));r.readAsDataURL(fichier);});
    const r=await transmettre({data:{token,session,id:crypto.randomUUID(),nature,nom:fichier.name,data_url,commentaire,rendezvous_id:chantier || null,mode_integration:mode}});
    // Création directe : le planning est lu tout de suite, sans étape à part, pour ne jamais perdre le fichier choisi.
@@ -51,7 +55,7 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
     setTransmissionId(r.id);
     if(!lues) { try {const res=lireRdvSansIA(await texteFichierSansIA(fichier)).slice(0,100);lues=res.length;setLignes(res.map(l=>({...l,id:crypto.randomUUID()})));} catch {lues=0;} }
    }
-   setMessage(mode==='direct' && nature==='planning'?(lues?`Original enregistré · ${lues} rendez-vous lu(s). Relisez-les ci-dessous puis confirmez leur création.`:'Original enregistré, mais aucun rendez-vous n’a pu être lu automatiquement : IRVE l’intégrera pour vous.'):mode==='direct'?'Fiche rattachée au chantier, sans modification de ses informations.':'Document reçu par IRVE. Il reste à vérifier avant son intégration au planning.');setFichier(null);setCommentaire('');form.reset();
+   setMessage(mode==='direct' && nature==='planning'?(lues?`Original enregistré · ${lues} rendez-vous lu(s). Relisez-les ci-dessous puis confirmez leur création.`:'Original bien enregistré. La lecture automatique n’a pas reconnu de rendez-vous sur ce document : ajoutez-les ci-dessous avec « Ajouter un rendez-vous », ou laissez IRVE l’intégrer.'):mode==='direct'?'Fiche rattachée au chantier, sans modification de ses informations.':'Document reçu par IRVE. Il reste à vérifier avant son intégration au planning.');setFichier(null);setCommentaire('');form.reset();
    await qc.invalidateQueries({queryKey:['documents-partenaire',token]});
   } catch(e) {setError(e instanceof Error?e.message:'Envoi impossible.');} finally {setBusy(false);}
  }
@@ -68,7 +72,7 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
     <label className="text-sm font-semibold sm:col-span-2">Qui s’occupe de l’intégration ?<select aria-label="Qui s’occupe de l’intégration ?" value={mode} onChange={e=>{setMode(e.target.value==='direct'?'direct':'equipe');setTransmissionId(null);}} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="equipe">Laisser IRVE intégrer</option><option value="direct">Créer les rendez-vous / rattacher la fiche moi-même</option></select><span className="mt-1 block text-xs font-normal text-muted-foreground">Création directe : relisez les lignes avant confirmation. Les dossiers déjà existants restent inchangés.</span></label>
     <label className="text-sm font-semibold">Document à transmettre<select aria-label="Document à transmettre" value={nature} onChange={e=>setNature(e.target.value==='fiche'?'fiche':'planning')} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="planning">Planning d’interventions</option><option value="fiche">Fiche technique de chantier</option></select></label>
     <label className="text-sm font-semibold">Chantier concerné {nature==='planning'?'(facultatif)':''}<select aria-label="Chantier concerné" required={nature==='fiche'} value={chantier} onChange={e=>setChantier(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="">{nature==='planning'?'Planning de plusieurs chantiers':'Choisir un chantier'}</option>{dossiers.map(d=><option key={d.id} value={d.id}>{d.client_nom}</option>)}</select></label>
-    <label className="min-w-0 text-sm font-semibold sm:col-span-2">Fichier original<input aria-label="Fichier original" type="file" accept=".pdf,.xlsx,.xls,.ods,.csv,.txt,.png,.jpg,.jpeg,.webp,image/*,application/pdf" required onChange={e=>{setFichier(e.target.files?.[0] ?? null);setLignes([]);setTransmissionId(null);}} className="mt-2 block w-full min-w-0 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-4 text-sm" /><span className="mt-1 block text-xs font-normal text-muted-foreground">PDF, Excel, CSV, texte ou photo · 8 Mo maximum · sans analyse IA automatique</span></label>
+    <label className="min-w-0 text-sm font-semibold sm:col-span-2">Fichier original<input aria-label="Fichier original" type="file" accept=".pdf,.xlsx,.xls,.ods,.csv,.txt,.png,.jpg,.jpeg,.webp,image/*,application/pdf" required onChange={e=>{setFichier(e.target.files?.[0] ?? null);setLignes([]);setTransmissionId(null);}} className="mt-2 block w-full min-w-0 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-4 text-sm" /><span className="mt-1 block text-xs font-normal text-muted-foreground">PDF, Excel, CSV, texte ou photo · les photos de téléphone sont allégées automatiquement</span></label>
     <label className="text-sm font-semibold sm:col-span-2">Précisions pour IRVE<textarea aria-label="Précisions pour IRVE" value={commentaire} onChange={e=>setCommentaire(e.target.value)} maxLength={2000} rows={3} className="mt-2 w-full rounded-lg border border-border bg-background p-3" placeholder="Semaine concernée, modification de date, accès au chantier…" /></label>
     {mode==='direct' && nature==='planning' && <Button type="button" variant="outline" disabled={busy || !fichier} onClick={()=>void lireFichier()}>Lire le planning gratuitement</Button>}
     <Button disabled={busy} type="submit" className="sm:col-span-2">{busy?<Loader2 className="animate-spin"/>:<Upload/>}{busy?'Transmission…':mode==='direct' && nature==='planning'?'Enregistrer et lire le planning':mode==='direct'?'Enregistrer l’original':'Transmettre à IRVE'}</Button>

@@ -1,10 +1,66 @@
 /** All document reading runs in the browser; OCR downloads engines, never sends the document. */
 async function ocrLocal(image: Blob | HTMLCanvasElement): Promise<string> {
   const { createWorker } = await import("tesseract.js");
-  const workerUrl = await import("tesseract.js/dist/worker.min.js?url");
-  const worker = await createWorker("fra", 1, { workerPath: workerUrl.default });
+  // The engine script is loaded as plain text and handed over as a blob: a served URL can be rewritten as a module, which a worker refuses.
+  const source = await import("tesseract.js/dist/worker.min.js?raw");
+  const workerPath = URL.createObjectURL(new Blob([source.default], { type: "text/javascript" }));
+  const worker = await createWorker("fra", 1, { workerPath });
   try { return (await worker.recognize(image)).data.text; }
-  finally { await worker.terminate(); }
+  finally { await worker.terminate(); URL.revokeObjectURL(workerPath); }
+}
+
+/** Phone photos are redrawn upright at a readable size: heavy pictures are accepted and OCR stays fast. */
+async function dessinerPhoto(f: Blob, cote: number, lisible: boolean): Promise<HTMLCanvasElement | null> {
+  let bmp: ImageBitmap;
+  try { bmp = await createImageBitmap(f, { imageOrientation: "from-image" }); } catch { return null; }
+  const k = Math.min(1, cote / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bmp.width * k)); canvas.height = Math.max(1, Math.round(bmp.height * k));
+  const ctx = canvas.getContext("2d", { willReadFrequently: lisible });
+  if (!ctx) { bmp.close(); return null; }
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height); bmp.close();
+  if (lisible) {
+    // Fond local : la même photo réduite 32 fois puis agrandie, soit la clarté moyenne du papier autour de chaque point.
+    const petit = document.createElement("canvas");
+    petit.width = Math.max(1, Math.round(canvas.width / 32)); petit.height = Math.max(1, Math.round(canvas.height / 32));
+    const fond = document.createElement("canvas");
+    fond.width = canvas.width; fond.height = canvas.height;
+    const cp = petit.getContext("2d"), cf = fond.getContext("2d", { willReadFrequently: true });
+    if (cp && cf) {
+      cp.imageSmoothingQuality = "high"; cp.drawImage(canvas, 0, 0, petit.width, petit.height);
+      cf.imageSmoothingQuality = "high"; cf.drawImage(petit, 0, 0, fond.width, fond.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      egaliserEclairage(img.data, cf.getImageData(0, 0, fond.width, fond.height).data);
+      ctx.putImageData(img, 0, 0);
+    }
+    petit.width = 0; fond.width = 0;
+  }
+  return canvas;
+}
+
+const gris = (px: Uint8ClampedArray, i: number) => 0.299 * (px[i] ?? 0) + 0.587 * (px[i + 1] ?? 0) + 0.114 * (px[i + 2] ?? 0);
+
+/** Greyscale where each point is compared with the paper around it: shadows and uneven light stop hiding the text. */
+export function egaliserEclairage(px: Uint8ClampedArray, fond: Uint8ClampedArray): void {
+  for (let i = 0; i < px.length; i += 4) {
+    const rapport = gris(px, i) / Math.max(1, gris(fond, i));
+    const g = Math.max(0, Math.min(255, Math.round(((rapport - 0.45) / 0.45) * 255)));
+    px[i] = g; px[i + 1] = g; px[i + 2] = g;
+  }
+}
+
+const estPhoto = (f: File) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name);
+
+/** Returns a lighter JPEG copy of a phone photo before upload; other files and unreadable pictures come back untouched. */
+export async function allegerPhoto(f: File): Promise<File> {
+  if (!estPhoto(f) || (f.size <= 2_500_000 && /^image\/(jpeg|png|webp)$/.test(f.type))) return f;
+  const canvas = await dessinerPhoto(f, 2600, false);
+  if (!canvas) return f;
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+  canvas.width = 0; canvas.height = 0;
+  if (!blob) return f;
+  return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -52,12 +108,16 @@ export function texteCsv(donnees: ArrayBuffer): string {
 }
 
 export async function texteFichierSansIA(f: File): Promise<string> {
-  if (f.size > 10_000_000) throw new Error("Fichier trop lourd (10 Mo maximum).");
   const nom = f.name.toLowerCase();
+  if (estPhoto(f)) {
+    const canvas = await dessinerPhoto(f, 2600, true);
+    if (!canvas) throw new Error("Photo illisible sur cet appareil : enregistrez-la en JPEG ou envoyez une capture d’écran.");
+    try { return await ocrLocal(canvas); } finally { canvas.width = 0; canvas.height = 0; }
+  }
+  if (f.size > 10_000_000) throw new Error("Fichier trop lourd (10 Mo maximum).");
   if (/\.(txt|md)$/.test(nom) || f.type === "text/plain") return f.text();
   if (/\.csv$/.test(nom)) return texteCsv(await f.arrayBuffer());
   if (/\.(xlsx|xls|ods)$/.test(nom)) return texteClasseur(await f.arrayBuffer());
-  if (f.type.startsWith("image/")) return ocrLocal(f);
   if (f.type === "application/pdf" || nom.endsWith(".pdf")) {
     const pdfjs = await import("pdfjs-dist");
     const workerUrl = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
