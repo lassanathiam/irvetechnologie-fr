@@ -21,6 +21,7 @@ import {
   Camera,
   Download,
   Loader2,
+  ChevronDown,
   Lock,
   LogOut,
   MapPin,
@@ -402,6 +403,8 @@ function EspacePartenaire({
   const [montantBusy, setMontantBusy] = useState<string | null>(null);
   /** Affichage complet d'une section (sinon limité pour éviter les longues pages). */
   const [sectionsEtendues, setSectionsEtendues] = useState<Record<string, boolean>>({});
+  /** Étapes dépliées par le partenaire (repliées par défaut pour ne pas encombrer). */
+  const [sectionsOuvertes, setSectionsOuvertes] = useState<Record<string, boolean>>({});
   /** Filtre texte rapide pour retrouver un chantier sans scroller toute la page. */
   const [filtreTexte, setFiltreTexte] = useState("");
   const [selectionTermines,setSelectionTermines] = useState<string[]>([]);
@@ -1273,22 +1276,26 @@ function EspacePartenaire({
                   items: dossiersFactures,
                   badgeCls: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
                 },
-              ].filter(section => (rubrique!=='planning' || ['a-planifier','planifies'].includes(section.key)) && (!recherche.etape || section.key===recherche.etape || (recherche.etape==='termines' && section.key==='factures'))).map((section) => {
+              ].filter(section => (rubrique!=='planning' || ['a-planifier','planifies'].includes(section.key)) && (!recherche.etape || section.key===recherche.etape || (recherche.etape==='termines' && section.key==='factures'))).filter(section => section.items.length > 0).map((section, _i, toutes) => {
                 const etendue = sectionsEtendues[section.key] === true;
                 const visibles = etendue
                   ? section.items
                   : section.items.slice(0, dossiersParDefaut);
                 const restants = Math.max(0, section.items.length - visibles.length);
+                const ouverte = sectionsOuvertes[section.key] ?? (toutes.length === 1 || filtreTexte.trim() !== '' || recherche.etape === section.key);
                 return (
                 <div key={section.key} className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">{section.title}</h3>
-                    <span className={`text-mono text-[11px] uppercase rounded-full px-2 py-0.5 ${section.badgeCls}`}>
-                      {section.items.length} dossier{section.items.length > 1 ? "s" : ""}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{section.hint}</p>
-                  {section.items.length === 0 ? (
+                  <button
+                    type="button"
+                    aria-expanded={ouverte}
+                    onClick={() => setSectionsOuvertes((prev) => ({ ...prev, [section.key]: !ouverte }))}
+                    className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-card p-3 text-left transition hover:border-primary ${ouverte ? 'border-primary' : 'border-border'}`}
+                  >
+                    <span className={`grid size-12 shrink-0 place-items-center rounded-xl text-2xl font-extrabold ${section.badgeCls}`}>{section.items.length}</span>
+                    <span className="min-w-0"><span className="block text-base font-bold">{section.title}</span><span className="block text-xs text-muted-foreground">{section.hint}</span></span>
+                    <ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform ${ouverte ? 'rotate-180' : ''}`} />
+                  </button>
+                  {!ouverte ? null : section.items.length === 0 ? (
                     <p className="text-xs text-muted-foreground bg-card border border-border rounded-lg px-3 py-2">
                       Aucun dossier dans cette section.
                     </p>

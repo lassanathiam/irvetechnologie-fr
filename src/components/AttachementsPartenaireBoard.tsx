@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, CheckCircle2, FileText, RefreshCw } from 'lucide-react';
 import { Button } from './ui/button';
 import type { documentsPartenaire } from '@/lib/partenaires.functions';
 import { titreAttachement } from '@/lib/attachement-titre';
-import { COLONNES_ATTACHEMENTS_PARTENAIRE, colonneAttachementPartenaire } from '@/lib/attachements-partenaire-suivi';
+import { colonneAttachementPartenaire, moisAttachementsPartenaire, totauxAttachementsPartenaire, type ColonneAttachementPartenaire } from '@/lib/attachements-partenaire-suivi';
 
 type Document = Awaited<ReturnType<typeof documentsPartenaire>>['documents'][number];
 const euros = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v);
@@ -24,7 +25,13 @@ export function AttachementsPartenaireBoard({ documents, busy, refreshing, onRef
   onRefresh: () => void;
   onCorrection: (id: string) => void;
 }) {
-  const colonnes = COLONNES_ATTACHEMENTS_PARTENAIRE.map(c => ({ ...c, documents: documents.filter(a => colonneAttachementPartenaire(a) === c.cle) }));
+  const [mois, setMois] = useState('');
+  const [choix, setChoix] = useState<ColonneAttachementPartenaire | null>(null);
+  const listeMois = moisAttachementsPartenaire(documents);
+  const totaux = totauxAttachementsPartenaire(documents, mois);
+  const colonnes = totaux.colonnes.filter(c => c.cle !== 'correction' || c.documents.length > 0);
+  const ouverte = colonnes.find(c => c.cle === choix && c.documents.length > 0) ?? colonnes.find(c => c.documents.length > 0) ?? null;
+  const nomMois = (m: string) => { const t = new Date(`${m}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
   function carte(a: Document) {
     const colonne = colonneAttachementPartenaire(a);
     const aValider = a.validation_requise && (colonne === 'validation' || colonne === 'correction') && a.statut !== 'refuse';
@@ -44,14 +51,34 @@ export function AttachementsPartenaireBoard({ documents, busy, refreshing, onRef
     </article>;
   }
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-sm text-muted-foreground">Chaque attachement avance automatiquement selon la validation et le suivi réel de sa facture. Aucun dépôt ni paiement n’est déclaré automatiquement.</p><Button variant="outline" size="sm" disabled={refreshing} onClick={onRefresh}><RefreshCw className={refreshing ? 'animate-spin' : ''} />Actualiser le suivi</Button></div>
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      {colonnes.filter(c => c.cle !== 'correction').map(c => <section key={c.cle} aria-label={c.titre} className={`min-w-0 rounded-2xl border border-border border-t-4 bg-muted/20 p-3 ${TONS[c.cle]}`}>
-        <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold">{c.titre}</h3><span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold" aria-label={`${c.documents.length} attachement(s)`}>{c.documents.length}</span></div>
-        <p className="mb-4 mt-2 text-xs text-muted-foreground">{c.detail}</p>
-        <div className="space-y-3 text-foreground">{c.documents.length ? c.documents.map(carte) : <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">Aucun attachement à cette étape.</p>}</div>
-      </section>)}
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <label className="block min-w-0 text-sm font-semibold">Période
+        <select value={mois} onChange={e => setMois(e.target.value)} className="mt-1 block h-11 w-full min-w-48 rounded-lg border border-border bg-card px-3 text-sm font-medium">
+          <option value="">Toute la période</option>
+          {listeMois.map(m => <option key={m} value={m}>{nomMois(m)}</option>)}
+        </select>
+      </label>
+      <Button variant="outline" size="sm" disabled={refreshing} onClick={onRefresh}><RefreshCw className={refreshing ? 'animate-spin' : ''} />Actualiser le suivi</Button>
     </div>
-    {colonnes.filter(c => c.cle === 'correction' && c.documents.length > 0).map(c => <section key={c.cle} aria-label={c.titre} className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4"><h3 className="font-bold text-destructive">{c.titre} ({c.documents.length})</h3><p className="mb-3 mt-1 text-xs text-muted-foreground">{c.detail}</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{c.documents.map(carte)}</div></section>)}
+    <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+      <div className="min-w-0 rounded-2xl border border-primary/30 bg-primary/5 p-4"><p className="text-xs text-muted-foreground">Total attaché · {mois ? nomMois(mois) : 'toute la période'}</p><p className="mt-1 break-words text-2xl font-extrabold text-primary">{euros(totaux.total_ht)} <span className="text-sm font-semibold">HT</span></p><p className="mt-1 text-xs text-muted-foreground">{totaux.nombre} attachement{totaux.nombre > 1 ? 's' : ''}</p></div>
+      <div className="min-w-0 rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">Reste à régler</p><p className="mt-1 break-words text-2xl font-extrabold">{euros(totaux.reste_ht)} <span className="text-sm font-semibold">HT</span></p></div>
+      <div className="min-w-0 rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">Payé / clôturé</p><p className="mt-1 break-words text-2xl font-extrabold text-operational">{euros(totaux.paye_ht)} <span className="text-sm font-semibold">HT</span></p></div>
+    </div>
+    <div role="tablist" aria-label="Étapes des attachements" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      {colonnes.map(c => {
+        const actif = ouverte?.cle === c.cle;
+        return <button key={c.cle} type="button" role="tab" aria-selected={actif} disabled={c.documents.length === 0} onClick={() => setChoix(c.cle)} className={`min-w-0 rounded-xl border border-t-4 p-3 text-left transition disabled:opacity-50 ${TONS[c.cle]} ${actif ? 'bg-card shadow-md ring-2 ring-primary/40' : 'bg-muted/20 hover:bg-card'}`}>
+          <span className="flex items-start justify-between gap-2"><span className="min-w-0 break-words text-xs font-bold leading-tight">{c.titre}</span><span className="shrink-0 text-2xl font-extrabold leading-none">{c.documents.length}</span></span>
+          <span className="mt-2 block break-words text-sm font-bold text-foreground">{euros(c.total_ht)} HT</span>
+        </button>;
+      })}
+    </div>
+    {ouverte ? <section role="tabpanel" aria-label={ouverte.titre} className={`min-w-0 rounded-2xl border border-t-4 bg-muted/20 p-3 sm:p-4 ${TONS[ouverte.cle]}`}>
+      <h3 className="text-sm font-bold">{ouverte.titre} · {euros(ouverte.total_ht)} HT</h3>
+      <p className="mb-3 mt-1 text-xs text-muted-foreground">{ouverte.detail}</p>
+      <div className="grid gap-3 text-foreground sm:grid-cols-2 lg:grid-cols-3">{ouverte.documents.map(carte)}</div>
+    </section> : <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun attachement sur cette période.</p>}
+    <p className="text-xs text-muted-foreground">Chaque attachement avance automatiquement selon la validation et le suivi réel de sa facture. Aucun dépôt ni paiement n’est déclaré automatiquement.</p>
   </div>;
 }

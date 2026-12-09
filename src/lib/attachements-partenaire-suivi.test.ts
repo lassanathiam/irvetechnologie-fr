@@ -1,4 +1,4 @@
-import { expect, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { colonneAttachementPartenaire } from './attachements-partenaire-suivi';
 const envoye = { statut: 'envoye', validation_requise: true };
 it('place un attachement envoyé en attente de validation', () => {
@@ -41,4 +41,28 @@ it('préserve le suivi historique quand aucune facture n’est liée', () => {
   expect(colonneAttachementPartenaire({ ...envoye, paye_at: '2026-12-05' })).toBe('cloture');
   expect(colonneAttachementPartenaire({ ...envoye, depose_at: '2026-12-05' })).toBe('paiement');
   expect(colonneAttachementPartenaire({ ...envoye, statut: 'facture' })).toBe('depot');
+});
+import { moisAttachementsPartenaire, totauxAttachementsPartenaire } from './attachements-partenaire-suivi';
+
+describe('totaux des attachements partenaire', () => {
+  const docs = [
+    { statut: 'envoye', date_emission: '2026-12-04', total_ht: 100.1 },
+    { statut: 'envoye', date_emission: '2026-12-11', total_ht: '200.2' },
+    { statut: 'envoye', accepted_at: '2026-11-20', date_emission: '2026-11-18', total_ht: 50 },
+  ];
+  it('liste les mois du plus récent au plus ancien', () => {
+    expect(moisAttachementsPartenaire(docs)).toEqual(['2026-12', '2026-11']);
+  });
+  it('additionne les montants du mois choisi par étape', () => {
+    const t = totauxAttachementsPartenaire(docs, '2026-12');
+    expect(t.nombre).toBe(2);
+    expect(t.total_ht).toBe(300.3);
+    expect(t.colonnes.find(c => c.cle === 'validation')?.total_ht).toBe(300.3);
+    expect(t.paye_ht).toBe(0);
+  });
+  it('totalise toute la période sans mois', () => {
+    const t = totauxAttachementsPartenaire(docs);
+    expect(t.total_ht).toBe(350.3);
+    expect(t.colonnes.reduce((s, c) => s + c.documents.length, 0)).toBe(3);
+  });
 });
