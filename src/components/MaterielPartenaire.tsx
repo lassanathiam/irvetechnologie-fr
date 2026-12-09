@@ -54,8 +54,11 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
   };
   const action = async (b: BorneClient, a: "reprendre" | "retour" | "supprimer") => {
     if (a === "supprimer" && !window.confirm(`Retirer la borne ${b.numero_serie} de la liste ?`)) return;
+    // Annuler la question n'enregistre rien ; le motif peut rester vide.
+    const motif = a === "retour" ? window.prompt(`Borne ${b.numero_serie} défectueuse : quel est le problème ? (facultatif)`) : null;
+    if (a === "retour" && motif === null) return;
     setErreur(null); setEnCours(b.id);
-    try { await agir({ data: { token, session, action: a, code: b.numero_serie } }); await rafraichir(); }
+    try { await agir({ data: { token, session, action: a, code: b.numero_serie, motif: motif?.trim() || null } }); await rafraichir(); if (a === "retour") setOuverts((o) => ({ ...o, retour: true })); }
     catch (e) { setErreur(e instanceof Error ? e.message : "Action impossible."); }
     finally { setEnCours(null); }
   };
@@ -120,18 +123,18 @@ export function MaterielPartenaire({ token, session }: { token: string; session:
             {liste.map((b) => <li key={b.id} className="space-y-2 p-3">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2"><span className="break-all font-mono text-base font-bold">{b.numero_serie}</span><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${b.operateur ? "bg-indigo-100 text-indigo-900" : "bg-amber-100 text-amber-900"}`}>{b.operateur ?? "Sans opérateur"}</span></p>
-                <p className="text-sm text-muted-foreground">{[b.designation, s === "en_stock" && b.recu_at ? `reçue le ${jour(b.recu_at)}` : null, s === "remis" ? `chez ${b.technicien_nom ?? "technicien"}${b.remis_at ? ` depuis le ${jour(b.remis_at)}` : ""}` : null, s === "pose" ? `posée${b.pose_at ? ` le ${jour(b.pose_at)}` : ""}${b.chantier ? ` · ${b.chantier}` : ""}${b.technicien_nom ? ` · par ${b.technicien_nom}` : ""}` : null].filter(Boolean).join(" · ")}</p>
-                {b.note && <p className="text-xs font-semibold text-amber-700">{b.note}</p>}
+                <p className="text-sm text-muted-foreground">{[b.designation, s === "en_stock" && b.recu_at ? `reçue le ${jour(b.recu_at)}` : null, s === "remis" ? `chez ${b.technicien_nom ?? "technicien"}${b.remis_at ? ` depuis le ${jour(b.remis_at)}` : ""}` : null, (s === "pose" || (s === "retour" && b.chantier)) ? `${s === "pose" ? "posée" : "chantier"}${s === "pose" && b.pose_at ? ` le ${jour(b.pose_at)}` : ""}${b.chantier ? ` · ${b.chantier}` : ""}${b.technicien_nom ? ` · par ${b.technicien_nom}` : ""}` : null].filter(Boolean).join(" · ")}</p>
+                {b.note && <p className={`text-xs font-semibold ${s === "retour" ? "text-red-700" : "text-amber-700"}`}>{b.note}</p>}
               </div>
               <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">Opérateur
                 <select aria-label={`Opérateur de la borne ${b.numero_serie}`} value={b.operateur ?? ""} disabled={enCours === b.id} onChange={(e) => void ranger(b, e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-background p-2 text-sm text-foreground">
                   <option value="">Sans opérateur</option>{nomsOperateurs.map((n) => <option key={n} value={n}>{n}</option>)}<option value="+">+ Nouvel opérateur…</option>
                 </select></label>
-              {s !== "pose" && <div className="flex flex-wrap gap-2">
-                {s !== "en_stock" && <Button size="sm" variant="outline" disabled={enCours === b.id} onClick={() => void action(b, "reprendre")}>Remettre en stock</Button>}
-                {s !== "retour" && <Button size="sm" variant="outline" disabled={enCours === b.id} onClick={() => void action(b, "retour")}>Retour / défectueuse</Button>}
+              <div className="flex flex-wrap gap-2">
+                {s !== "en_stock" && s !== "pose" && <Button size="sm" variant="outline" disabled={enCours === b.id} onClick={() => void action(b, "reprendre")}>Remettre en stock</Button>}
+                {s !== "retour" && <Button size="sm" variant="outline" disabled={enCours === b.id} className="border-red-300 text-red-700" onClick={() => void action(b, "retour")}>Déclarer défectueuse</Button>}
                 {s === "en_stock" && <Button size="sm" variant="ghost" className="text-red-700" disabled={enCours === b.id} onClick={() => void action(b, "supprimer")}>Retirer (erreur de scan)</Button>}
-              </div>}
+              </div>
             </li>)}
           </ul>}
         </div>;

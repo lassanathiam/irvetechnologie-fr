@@ -1068,12 +1068,12 @@ export const stockMaterielPartenaire = createServerFn({method:'POST'})
   return stockPartenaire(supabaseAdmin,partenaire.id);
  });
 export const actionMaterielPartenaire = createServerFn({method:'POST'})
- .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['recevoir','remettre','reprendre','retour','supprimer','classer']),operateur:z.string().trim().max(60).nullable().optional(),code:z.string().trim().min(1).max(2000),designation:z.string().trim().max(120).nullable().optional(),technicien_id:z.string().uuid().nullable().optional()}).parse(raw))
+ .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['recevoir','remettre','reprendre','retour','supprimer','classer']),operateur:z.string().trim().max(60).nullable().optional(),code:z.string().trim().min(1).max(2000),designation:z.string().trim().max(120).nullable().optional(),technicien_id:z.string().uuid().nullable().optional(),motif:z.string().trim().max(200).nullable().optional()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
   if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {actionStockPartenaire}=await import('./materiel-client.server');
-  return actionStockPartenaire(supabaseAdmin,partenaire.id,{action:data.action,code:data.code,designation:data.designation,technicien_id:data.technicien_id,operateur:data.operateur});
+  return actionStockPartenaire(supabaseAdmin,partenaire.id,{action:data.action,code:data.code,designation:data.designation,technicien_id:data.technicien_id,operateur:data.operateur,motif:data.motif});
  });
 export const operateurMaterielPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['creer','supprimer']),nom:z.string().trim().min(1).max(60),prefixe:z.string().trim().max(20).nullable().optional()}).parse(raw))

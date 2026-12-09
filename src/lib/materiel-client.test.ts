@@ -67,3 +67,15 @@ describe("matériel client : bornes scannées", () => {
     expect(operateursDuStock([], ["Bump"])).toEqual([{ nom: "Bump", total: 0, en_stock: 0 }]);
   });
 });
+
+import { peutDeclarerDefectueuse } from "./materiel-client";
+test("borne défectueuse : le bureau à tout moment, le technicien sur son chantier seulement", () => {
+  expect(peutDeclarerDefectueuse({ statut: "en_stock", technicien_id: null }, "bureau").ok).toBe(true);
+  expect(peutDeclarerDefectueuse({ statut: "pose", technicien_id: "t" }, "bureau").ok).toBe(true);
+  expect(peutDeclarerDefectueuse(null, "bureau").ok).toBe(false);
+  expect(peutDeclarerDefectueuse(null, "technicien").ok).toBe(true);
+  expect(peutDeclarerDefectueuse({ statut: "remis", technicien_id: "t" }, "technicien").ok).toBe(true);
+  expect(peutDeclarerDefectueuse({ statut: "pose", technicien_id: "t" }, "technicien", true).ok).toBe(true);
+  expect(peutDeclarerDefectueuse({ statut: "pose", technicien_id: "t" }, "technicien", false).ok).toBe(false);
+  expect(peutDeclarerDefectueuse({ statut: "retour", technicien_id: null }, "bureau").ok).toBe(false);
+});

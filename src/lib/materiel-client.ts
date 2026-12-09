@@ -21,7 +21,7 @@ export const STATUTS_MATERIEL: Record<StatutMateriel, { titre: string; court: st
   en_stock: { titre: "En stock", court: "En stock", pastille: "bg-blue-100 text-blue-800", carte: "border-blue-200 bg-blue-50 text-blue-900", point: "bg-blue-600" },
   remis: { titre: "Chez le technicien", court: "Remise", pastille: "bg-amber-100 text-amber-900", carte: "border-amber-200 bg-amber-50 text-amber-900", point: "bg-amber-500" },
   pose: { titre: "Posées", court: "Posée", pastille: "bg-green-100 text-green-800", carte: "border-green-200 bg-green-50 text-green-900", point: "bg-green-600" },
-  retour: { titre: "Retour / défectueuses", court: "Retour", pastille: "bg-red-100 text-red-800", carte: "border-red-200 bg-red-50 text-red-900", point: "bg-red-600" },
+  retour: { titre: "Bornes défectueuses", court: "Défectueuse", pastille: "bg-red-100 text-red-800", carte: "border-red-200 bg-red-50 text-red-900", point: "bg-red-600" },
 };
 
 const propre = (v: string) => v.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9\-_/.]/g, "").slice(0, 64);
@@ -52,7 +52,7 @@ export type Decision = { ok: true; info: string | null } | { ok: false; message:
 /** Reception: a serial number enters the stock once. */
 export function peutRecevoir(existante: Etat): Decision {
   if (!existante) return { ok: true, info: null };
-  if (existante.statut === "retour") return { ok: true, info: "Cette borne était en retour : elle revient en stock." };
+  if (existante.statut === "retour") return { ok: true, info: "Cette borne était déclarée défectueuse : elle revient en stock." };
   const ou = existante.statut === "en_stock" ? "déjà en stock" : existante.statut === "remis" ? `déjà remise à ${existante.technicien_nom ?? "un technicien"}` : `déjà posée${existante.chantier ? ` chez ${existante.chantier}` : ""}`;
   return { ok: false, message: `Borne ${ou} : elle n'a pas été ajoutée une seconde fois.` };
 }
@@ -61,7 +61,7 @@ export function peutRecevoir(existante: Etat): Decision {
 export function peutRemettre(existante: Etat, technicienId: string): Decision {
   if (!existante) return { ok: false, message: "Borne inconnue : réceptionnez-la d'abord dans le stock." };
   if (existante.statut === "pose") return { ok: false, message: `Borne déjà posée${existante.chantier ? ` chez ${existante.chantier}` : ""} : elle ne peut plus être remise.` };
-  if (existante.statut === "retour") return { ok: false, message: "Borne en retour : remettez-la en stock avant de la confier." };
+  if (existante.statut === "retour") return { ok: false, message: "Borne déclarée défectueuse : remettez-la en stock avant de la confier." };
   if (existante.statut === "remis" && existante.technicien_id === technicienId) return { ok: false, message: "Borne déjà remise à ce technicien." };
   return { ok: true, info: existante.statut === "remis" ? `Borne reprise à ${existante.technicien_nom ?? "l'autre technicien"}.` : null };
 }
@@ -70,9 +70,17 @@ export function peutRemettre(existante: Etat, technicienId: string): Decision {
 export function peutPoser(existante: Etat, technicienId: string, memeChantier: boolean): Decision {
   if (!existante) return { ok: true, info: "Borne absente du stock : elle est enregistrée directement comme posée." };
   if (existante.statut === "pose") return memeChantier ? { ok: false, message: "Cette borne est déjà enregistrée sur ce chantier." } : { ok: false, message: `Cette borne est déjà posée${existante.chantier ? ` chez ${existante.chantier}` : " sur un autre chantier"}.` };
-  if (existante.statut === "retour") return { ok: false, message: "Cette borne est notée en retour / défectueuse : ne la posez pas, prévenez le bureau." };
+  if (existante.statut === "retour") return { ok: false, message: "Cette borne est déclarée défectueuse : ne la posez pas, prévenez le bureau." };
   if (existante.statut === "en_stock") return { ok: true, info: "Borne posée sans avoir été remise : le stock est mis à jour." };
   if (existante.technicien_id !== technicienId) return { ok: true, info: `Borne remise à ${existante.technicien_nom ?? "un collègue"} : elle est notée posée par vous.` };
+  return { ok: true, info: null };
+}
+
+/** Defective station: declared by the office at any time, or by the technician on his own chantier; never one installed elsewhere. */
+export function peutDeclarerDefectueuse(existante: Etat, origine: "bureau" | "technicien", memeChantier = false): Decision {
+  if (!existante) return origine === "bureau" ? { ok: false, message: "Borne inconnue dans votre stock." } : { ok: true, info: "Borne absente du stock : elle est enregistrée comme défectueuse." };
+  if (existante.statut === "retour") return { ok: false, message: "Cette borne est déjà déclarée défectueuse." };
+  if (existante.statut === "pose" && origine === "technicien" && !memeChantier) return { ok: false, message: `Cette borne est posée${existante.chantier ? ` chez ${existante.chantier}` : " sur un autre chantier"} : prévenez le bureau.` };
   return { ok: true, info: null };
 }
 

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { nomOperateur, operateurPourSerie, numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
+import { nomOperateur, operateurPourSerie, numeroSerieDepuisCode, peutDeclarerDefectueuse, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
 
 type Db = SupabaseClient<Database>;
 const CHAMPS = 'id,partenaire_id,numero_serie,designation,operateur,statut,technicien_id,rendezvous_id,recu_at,remis_at,pose_at,note';
@@ -57,7 +57,7 @@ async function classer(db: Db, partenaireId: string | null, numero: string, code
   return nomOperateur(choisi, noms) ?? operateurPourSerie(numero, code, connues, declares);
 }
 
-type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer' | 'classer'; operateur?: string | null | undefined; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined };
+type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer' | 'classer'; operateur?: string | null | undefined; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined; motif?: string | null | undefined };
 
 /** Every stock move by the contractor; the rule is re-read from the stored state, never from the screen. */
 export async function actionStockPartenaire(db: Db, partenaireId: string, a: ActionStock): Promise<{ numero_serie: string; info: string | null; operateur: string | null }> {
@@ -70,7 +70,7 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     const designation = a.designation?.trim() || null;
     const operateur = (await classer(db, partenaireId, numero, a.code, a.operateur)) ?? existante?.operateur ?? null;
     const r = existante
-      ? await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, recu_at: maintenant, retour_at: null, operateur, ...(designation ? { designation } : {}) }).eq('id', existante.id)
+      ? await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, recu_at: maintenant, retour_at: null, note: null, operateur, ...(designation ? { designation } : {}) }).eq('id', existante.id)
       : await db.from('materiel_client').insert({ partenaire_id: partenaireId, numero_serie: numero, code_lu: a.code.slice(0, 500), designation, operateur, statut: 'en_stock', recu_at: maintenant });
     if (r.error) throw new Error(r.error.code === '23505' ? 'Borne déjà en stock.' : 'Enregistrement impossible.');
     return { numero_serie: numero, info: d.info, operateur };
@@ -93,12 +93,17 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     if (r.error) throw new Error('Enregistrement impossible.');
     return { numero_serie: numero, info: null, operateur: a.operateur?.trim() ? operateur : null };
   }
+  if (a.action === 'retour') {
+    // Le bureau peut déclarer défectueuse une borne déjà posée : le chantier reste noté pour garder la trace.
+    const d = peutDeclarerDefectueuse(existante, 'bureau');
+    if (!d.ok) throw new Error(d.message);
+    const r = await db.from('materiel_client').update({ statut: 'retour', retour_at: maintenant, note: noteDefaut('le bureau', a.motif) }).eq('id', existante.id).neq('statut', 'retour');
+    if (r.error) throw new Error('Enregistrement impossible.');
+    return { numero_serie: numero, info: null, operateur: existante.operateur };
+  }
   if (existante.statut === 'pose') throw new Error('Borne déjà posée : elle ne peut plus être modifiée ici.');
   if (a.action === 'reprendre') {
-    const r = await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, remis_at: null, retour_at: null }).eq('id', existante.id).neq('statut', 'pose');
-    if (r.error) throw new Error('Enregistrement impossible.');
-  } else if (a.action === 'retour') {
-    const r = await db.from('materiel_client').update({ statut: 'retour', technicien_id: null, retour_at: maintenant }).eq('id', existante.id).neq('statut', 'pose');
+    const r = await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, remis_at: null, retour_at: null, note: null }).eq('id', existante.id).neq('statut', 'pose');
     if (r.error) throw new Error('Enregistrement impossible.');
   } else {
     if (existante.statut !== 'en_stock') throw new Error('Seule une borne encore en stock peut être retirée de la liste.');
@@ -115,7 +120,8 @@ export async function bornesTechnicien(db: Db, technicienId: string, rendezvousI
     rendezvousId ? db.from('materiel_client').select(CHAMPS).eq('rendezvous_id', rendezvousId).eq('statut', 'pose').order('pose_at') : Promise.resolve({ data: [] as Ligne[], error: null }),
   ]);
   if (remises.error || posees.error) throw new Error('Lecture du matériel impossible.');
-  return { remises: await habiller(db, remises.data ?? []), posees: await habiller(db, posees.data ?? []) };
+  const defaut = rendezvousId ? await db.from('materiel_client').select(CHAMPS).eq('rendezvous_id', rendezvousId).eq('statut', 'retour').order('retour_at') : { data: [] as Ligne[] };
+  return { remises: await habiller(db, remises.data ?? []), posees: await habiller(db, posees.data ?? []), defectueuses: await habiller(db, defaut.data ?? []) };
 }
 
 export async function poserBorne(db: Db, tech: { id: string; nom?: string | null }, rdv: { id: string; partenaire_id: string | null; reseau_client?: string | null }, code: string): Promise<{ numero_serie: string; info: string | null }> {
@@ -131,6 +137,23 @@ export async function poserBorne(db: Db, tech: { id: string; nom?: string | null
   if (r.error) throw new Error(r.error.code === '23505' ? 'Cette borne vient d’être enregistrée.' : 'Enregistrement impossible.');
   // Alerte privée du donneur d'ordre ; un échec d'alerte n'annule jamais la pose enregistrée.
   if (rdv.partenaire_id) await db.rpc('alerter_partenaire', { _rdv: rdv.id, _type: 'materiel', _titre: 'Borne posée', _message: `Numéro de série ${numero}${tech.nom ? ` — posée par ${tech.nom}` : ''}`, _rubrique: 'stock' }).then(() => null, () => null);
+  return { numero_serie: numero, info: d.info };
+}
+
+const noteDefaut = (qui: string, motif: string | null | undefined) => `Déclarée défectueuse par ${qui}${motif?.trim() ? ` : ${motif.trim().slice(0, 200)}` : ''}`;
+
+/** On site: the technician declares the scanned station defective; it leaves the usable stock and the contractor is alerted. */
+export async function declarerBorneDefectueuse(db: Db, tech: { id: string; nom?: string | null }, rdv: { id: string; partenaire_id: string | null; reseau_client?: string | null }, code: string, motif: string | null | undefined): Promise<{ numero_serie: string; info: string | null }> {
+  const numero = serie(code);
+  const existante = await trouver(db, rdv.partenaire_id, numero);
+  const d = peutDeclarerDefectueuse(existante, 'technicien', existante?.rendezvous_id === rdv.id);
+  if (!d.ok) throw new Error(d.message);
+  const maintenant = new Date().toISOString(), note = noteDefaut(tech.nom?.trim() || 'le technicien', motif);
+  const r = existante
+    ? await db.from('materiel_client').update({ statut: 'retour', technicien_id: tech.id, rendezvous_id: rdv.id, retour_at: maintenant, note }).eq('id', existante.id).neq('statut', 'retour')
+    : await db.from('materiel_client').insert({ partenaire_id: rdv.partenaire_id, numero_serie: numero, code_lu: code.slice(0, 500), operateur: (await classer(db, rdv.partenaire_id, numero, code, null)) ?? (await classer(db, rdv.partenaire_id, numero, '', rdv.reseau_client)), statut: 'retour', technicien_id: tech.id, rendezvous_id: rdv.id, retour_at: maintenant, note });
+  if (r.error) throw new Error(r.error.code === '23505' ? 'Cette borne vient d’être enregistrée.' : 'Enregistrement impossible.');
+  if (rdv.partenaire_id) await db.rpc('alerter_partenaire', { _rdv: rdv.id, _type: 'materiel', _titre: 'Borne défectueuse', _message: `Numéro de série ${numero} — ${note}`, _rubrique: 'stock' }).then(() => null, () => null);
   return { numero_serie: numero, info: d.info };
 }
 
