@@ -59,7 +59,9 @@ export function categoriePlanning(r: ChantierPilotage): typeof CATEGORIES_PLANNI
   return estAffectePlanning(r) ? 'programmes' : 'a_affecter';
 }
 
-export function visibleCartePlanning(r: ChantierPilotage): boolean {
+/** Finished, closed and cancelled jobs join the map only when their own tab is chosen. */
+export function visibleCartePlanning(r: ChantierPilotage, vue?: string | null): boolean {
+  if (vue && ['termines', 'clotures', 'annules'].includes(vue) && categoriePlanning(r) === vue) return true;
   return !estCloturePlanning(r) && !r.termine_at && ['planifie', 'confirme', 'en_cours', 'en_pause', 'non_realise'].includes(r.statut);
 }
 

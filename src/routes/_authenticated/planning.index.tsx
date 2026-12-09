@@ -104,6 +104,7 @@ import {
 } from "@/lib/partenaires.functions";
 import { ProShell } from "@/components/ProShell";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
+import { COULEUR_CARTE_CATEGORIE, formeDuClient, formesParClient, traceForme, type FormeCarte } from "@/lib/reperes-carte";
 import { affecterMission, basesTechniciens } from "@/lib/mission-terrain.functions";
 import { memeTechnicien } from "@/lib/mission-terrain";
 import {
@@ -1103,6 +1104,15 @@ function PlanningPage() {
     });
   };
 
+  /** Une forme par donneur d'ordre, calculée sur tous les chantiers pour rester stable d'un filtre à l'autre. */
+  const formesClients = useMemo(
+    () =>
+      formesParClient(
+        toutes.map((r) => r.partenaire),
+        [...(partenaires.data ?? [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((p) => p.nom),
+      ),
+    [toutes, partenaires.data],
+  );
   const points: MapMarker[] = useMemo(
     () =>
       toutes
@@ -1110,7 +1120,7 @@ function PlanningPage() {
           (r) =>
             r.lat != null &&
             r.lng != null &&
-            visibleCartePlanning(r) && rows.some((visible) => visible.id === r.id),
+            visibleCartePlanning(r, vuePilotage) && rows.some((visible) => visible.id === r.id),
         )
         .map((r) => ({
           id: r.id,
@@ -1121,7 +1131,8 @@ function PlanningPage() {
           statut: r.statut,
           probleme: (r as { probleme?: boolean | null }).probleme ?? false,
           triphase: estChantierTriphase(r as { phase_installation?: string | null }),
-          couleur: estAffectePlanning(r) ? "#16a34a" : "#f59e0b",
+          couleur: COULEUR_CARTE_CATEGORIE[categoriePlanning(r)] ?? "#2563eb",
+          forme: formeDuClient(formesClients, r.partenaire),
           date: `${dayKey(r.date_debut)} · ${creneauTexte(r.date_debut, r.creneau_fin, true)}`,
           technicien: r.technicien ?? (r.mission_technicien_id ? "Technicien affecté" : null),
           trajet:
@@ -1130,8 +1141,16 @@ function PlanningPage() {
               : null,
         })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [toutes, rows],
+    [toutes, rows, vuePilotage, formesClients],
   );
+  /** Légende : seulement les états et les clients réellement présents sur la carte. */
+  const legendeCarte = useMemo(() => {
+    const visibles = new Set(points.map((p) => p.id));
+    const sur = toutes.filter((r) => visibles.has(r.id));
+    const etats = CATEGORIES_PLANNING.filter((c) => sur.some((r) => categoriePlanning(r) === c.id));
+    const clients = [...formesClients.values()].filter((f) => sur.some((r) => formeDuClient(formesClients, r.partenaire) === f.forme));
+    return { etats, clients };
+  }, [points, toutes, formesClients]);
 
   /** Chantiers à venir non annulés : base de la tournée optimisée. */
   const aVenir = useMemo(
@@ -2509,12 +2528,6 @@ function PlanningPage() {
                 <Maximize2 className="h-3.5 w-3.5" /> Agrandir la carte
               </Button>
             </div>
-            <div className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-semibold text-muted-foreground sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
-              <Legende color="#16a34a" label="Affecté" />
-              <Legende color="#f59e0b" label="À affecter" />
-              <span>Bord rouge : problème</span>
-              <span>Bord orange : en pause</span>
-            </div>
           </div>
           <div className="w-full min-w-0 max-w-full p-2.5 sm:p-4">
             {modeSelection && (
@@ -2523,6 +2536,20 @@ function PlanningPage() {
                 ensemble ({selection.length} coché{selection.length > 1 ? "s" : ""}).
               </p>
             )}
+            <div data-testid="legende-carte" className="mb-3 grid gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <span className="text-muted-foreground">Couleur = avancement</span>
+                {legendeCarte.etats.map((c) => (
+                  <Legende key={c.id} color={COULEUR_CARTE_CATEGORIE[c.id]!} label={c.label} />
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <span className="text-muted-foreground">Forme = client</span>
+                {legendeCarte.clients.map((f) => (
+                  <LegendeForme key={f.forme + f.nom} forme={f.forme} label={f.nom} />
+                ))}
+              </div>
+            </div>
             <InterventionsMap
               presentationBornes
               markers={points}
@@ -4541,6 +4568,15 @@ function Bilan({ label, valeur }: { label: string; valeur: string }) {
       </p>
       <p className="text-2xl font-bold mt-2">{valeur}</p>
     </div>
+  );
+}
+
+function LegendeForme({ forme, label }: { forme: FormeCarte; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <svg width="16" height="16" viewBox="0 0 34 34" aria-hidden dangerouslySetInnerHTML={{ __html: traceForme(forme, "currentColor", "currentColor") }} />
+      {label}
+    </span>
   );
 }
 

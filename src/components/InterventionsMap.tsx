@@ -3,6 +3,7 @@ import { CalendarClock, LocateFixed, Users } from "lucide-react";
 import { TECHNICIENS } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { couleurTechnicien } from "@/lib/couleurs-techniciens";
+import { traceForme, type FormeCarte } from "@/lib/reperes-carte";
 import { milieuTrace } from "@/lib/ordre-chantiers";
 import { messageErreurLocalisation } from '@/lib/suivi-position';
 
@@ -18,6 +19,8 @@ export type MapMarker = {
   trajet?: string | null;
   /** Couleur du partenaire / donneur d'ordre (repère visuel sur la carte). */
   couleur?: string | null;
+  /** Forme du repère = donneur d'ordre ; la couleur porte alors l'avancement. */
+  forme?: FormeCarte | null;
   /** Chantier signalé problématique / non conforme : point rouge vif. */
   probleme?: boolean | null;
   /** Intervenant affecté. */
@@ -284,15 +287,27 @@ export function InterventionsMap({
     enPause?: boolean,
     technicien?: string | null,
     enCours?: boolean,
+    forme?: FormeCarte | null,
   ) {
     const coche = rang != null;
-    if (probleme && !couleursTechniciens) color = COULEUR_PROBLEME;
+    if (probleme && !couleursTechniciens && !forme) color = COULEUR_PROBLEME;
     const size = coche ? 48 : active ? 44 : 34;
     const anneau = coche
       ? `box-shadow:0 0 0 6px #2563eb;`
       : `box-shadow:0 0 0 ${active ? 8 : 5}px ${presentationBornes ? color : etat ?? color}55;`;
     const texte = coche ? rang : (n ?? "");
     const attributs = `data-testid="repere-chantier" data-technicien="${escapeHtml(technicien ?? "")}" data-couleur="${color}" data-selectionne="${coche}"`;
+    // Planning : la forme dit le client, la couleur dit l'avancement.
+    if (forme) {
+      const pastille = (fond: string, signe: string) =>
+        `<span style="position:absolute;top:-7px;right:-7px;display:grid;place-items:center;min-width:16px;height:16px;border-radius:9999px;background:${fond};color:#fff;border:1.5px solid #fff;font:900 11px/1 system-ui">${signe}</span>`;
+      return L.current.divIcon({
+        className: "",
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        html: `<span ${attributs} data-forme="${forme}" style="position:relative;display:grid;place-items:center;width:${size}px;height:${size}px;filter:drop-shadow(0 0 ${active ? 7 : 3}px ${color}aa);${coche ? "outline:4px solid #2563eb;outline-offset:2px;border-radius:9999px;" : ""}"><svg width="${size}" height="${size}" viewBox="0 0 34 34" style="position:absolute;inset:0;display:block">${traceForme(forme, color)}</svg><span style="position:relative;color:#fff;font:800 ${coche ? 17 : active ? 15 : 12}px/1 system-ui;text-shadow:0 1px 2px rgba(0,0,0,.45)">${texte ?? ""}</span>${probleme ? pastille(COULEUR_PROBLEME, "!") : enPause ? pastille("#b45309", "Ⅱ") : ""}</span>`,
+      });
+    }
     // Triangle rouge = chantier signalé problématique / non conforme.
     if (probleme) {
       return L.current.divIcon({
@@ -400,7 +415,7 @@ export function InterventionsMap({
       const rang = idx >= 0 ? idx + 1 : null;
       const mk = leaflet
         .marker([m.lat, m.lng], {
-          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause", m.technicien, m.statut === "en_cours"),
+          icon: dot(color, activeId === m.id, i + 1, etat, rang, m.probleme, m.statut === "en_pause", m.technicien, m.statut === "en_cours", m.forme),
         })
         .addTo(layer.current);
       if (m.triphase) {
