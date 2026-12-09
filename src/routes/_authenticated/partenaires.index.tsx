@@ -12,6 +12,7 @@ import {
   listPartenaires,
   regenererLienPartenaire,
   reinitialiserPinPartenaire,
+  definirAccesSansCodePartenaire,
   savePartenaire,
 } from "@/lib/partenaires.functions";
 
@@ -55,6 +56,7 @@ function PartenairesAdmin() {
   const remove = useServerFn(deletePartenaire);
   const resetPin = useServerFn(reinitialiserPinPartenaire);
   const nouveauLien = useServerFn(regenererLienPartenaire);
+  const accesSansCode = useServerFn(definirAccesSansCodePartenaire);
   const list = useQuery({ queryKey: ["partenaires"], queryFn: () => fetchAll() });
 
   const [nom, setNom] = useState("");
@@ -489,7 +491,11 @@ function PartenairesAdmin() {
                         {lien(p.token)}
                       </p>
                       <p className="text-[11px] text-mono mt-1">
-                        {p.pin_defini_at ? (
+                        {p.acces_sans_code ? (
+                          <span className="font-semibold text-amber-600 dark:text-amber-400">
+                            Accès sans code — le lien ouvre directement l'espace
+                          </span>
+                        ) : p.pin_defini_at ? (
                           <span className="text-primary">
                             Code à 6 chiffres actif
                             {p.dernier_acces_at
@@ -503,6 +509,25 @@ function PartenairesAdmin() {
                         )}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const activer = !p.acces_sans_code;
+                            if (
+                              !window.confirm(
+                                activer
+                                  ? `Ouvrir l'espace de ${p.nom} sans code ? Toute personne qui a le lien verra ses dossiers. En cas de doute, utilisez « Nouveau lien ».`
+                                  : `Redemander le code à 6 chiffres à ${p.nom} ? Il sera demandé dès la prochaine ouverture.`,
+                              )
+                            )
+                              return;
+                            await accesSansCode({ data: { id: p.id, sans_code: activer } });
+                            await list.refetch();
+                          }}
+                          className="text-mono text-xs font-semibold px-3 py-2 rounded-sm border border-border text-muted-foreground hover:border-primary hover:text-primary"
+                        >
+                          {p.acces_sans_code ? "Redemander le code" : "Accès sans code"}
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {

@@ -54,7 +54,7 @@ export const listPartenaires = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("partenaires")
-      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at")
+      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code")
       .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
 
@@ -259,13 +259,16 @@ async function loadPartenaire(data: { token: string; session?: string | null }) 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: partenaire, error } = await supabaseAdmin
     .from("partenaires")
-    .select("id, nom, raison_sociale, actif, owner_user_id, delai_paiement_jours, pin_hash, type, base_adresse, base_lat, base_lng")
+    .select("id, nom, raison_sociale, actif, owner_user_id, delai_paiement_jours, pin_hash, acces_sans_code, type, base_adresse, base_lat, base_lng")
     .eq("token", data.token)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!partenaire || !partenaire.actif) throw new Error("Ce lien de saisie n'est plus valide.");
 
-  if (partenaire.pin_hash) {
+  const { accesOuvert } = await import("./acces-partenaire");
+  const acces_ouvert = accesOuvert(partenaire);
+  // Avec ou sans code, l'espace ne s'ouvre qu'avec une session valide de ce partenaire.
+  if (acces_ouvert) {
     if (!data.session) throw new Error("Code d'accès requis.");
     const { data: sess } = await supabaseAdmin
       .from("partenaire_sessions")
@@ -277,7 +280,7 @@ async function loadPartenaire(data: { token: string; session?: string | null }) 
       throw new Error("Code d'accès requis.");
     }
   }
-  return { partenaire, supabaseAdmin };
+  return { partenaire: { ...partenaire, acces_ouvert }, supabaseAdmin };
 }
 
 async function ouvrirSession(partenaireId: string) {
@@ -306,7 +309,7 @@ export const getAccesPartenaire = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: partenaire } = await supabaseAdmin
       .from("partenaires")
-      .select("id, nom, actif, pin_hash")
+      .select("id, nom, actif, pin_hash, acces_sans_code")
       .eq("token", data.token)
       .maybeSingle();
     if (!partenaire || !partenaire.actif) throw new Error("Ce lien de saisie n'est plus valide.");
@@ -321,10 +324,17 @@ export const getAccesPartenaire = createServerFn({ method: "GET" })
         .maybeSingle();
       session_valide = Boolean(sess && new Date(sess.expires_at).getTime() > Date.now());
     }
+    // Accès sans code activé par l'équipe : le lien privé ouvre lui-même la session.
+    const { accesSansCode } = await import("./acces-partenaire");
+    const sans_code = accesSansCode(partenaire);
+    const session_ouverte =
+      sans_code && !session_valide ? (await ouvrirSession(partenaire.id)).session : null;
     return {
       nom: partenaire.nom,
       pin_defini: Boolean(partenaire.pin_hash),
       session_valide,
+      sans_code,
+      session_ouverte,
     };
   });
 
@@ -396,6 +406,28 @@ export const reinitialiserPinPartenaire = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin.from("partenaire_sessions").delete().eq("partenaire_id", data.id);
+    return { ok: true as const };
+  });
+
+/** L'équipe choisit si le lien privé suffit, sans code à 6 chiffres. */
+export const definirAccesSansCodePartenaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: { id: string; sans_code: boolean }) =>
+    z.object({ id: z.string().uuid(), sans_code: z.boolean() }).parse(raw),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: row, error } = await context.supabase
+      .from("partenaires")
+      .update({ acces_sans_code: data.sans_code })
+      .eq("id", data.id)
+      .select("id")
+      .maybeSingle();
+    if (error || !row) throw new Error("Modification de l'accès impossible.");
+    if (!data.sans_code) {
+      // Le code redevient obligatoire tout de suite sur tous les appareils.
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("partenaire_sessions").delete().eq("partenaire_id", data.id);
+    }
     return { ok: true as const };
   });
 
@@ -866,7 +898,7 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
  .inputValidator((raw: unknown) => tokenSchema.parse(raw))
  .handler(async ({ data }) => {
   const { partenaire, supabaseAdmin } = await loadPartenaire(data);
-  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
   const { documentsDuPartenaire } = await import('./partenaire-documents.server');
   const [documents, transmissions, dossiers] = await Promise.all([
@@ -885,7 +917,7 @@ export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
  .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),nature:z.enum(['planning','fiche']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
  .handler(async ({ data }) => {
   const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
-  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
   if (data.rendezvous_id) {
    const r = await db.from('rendezvous').select('id').eq('id',data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle();
@@ -921,7 +953,7 @@ export const lienDocumentPartenaire = createServerFn({ method:'GET' })
  .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),nature:z.enum(['transmission','fiche'])}).parse(raw))
  .handler(async ({data}) => {
   const {partenaire,supabaseAdmin:db} = await loadPartenaire(data);
-  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Accès non autorisé.');
   let fichier: {path:string;nom:string}|null=null;
   if (data.nature==='transmission') {
@@ -940,7 +972,7 @@ export const creerPlanningPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({transmission_id:z.string().uuid(),lignes:z.array(z.object({id:z.string().uuid(),client_nom:z.string().trim().min(2).max(160),adresse:z.string().trim().min(3).max(300),cp_ville:z.string().trim().max(160).nullable(),client_telephone:z.string().trim().max(40).nullable(),client_email:z.string().email().nullable(),date_debut:z.string().datetime().nullable(),reseau_client:z.string().max(160).nullable(),designation:z.string().max(200).nullable(),numero_dossier:z.string().max(160).nullable(),notes:z.string().max(2000).nullable(),type:z.enum(['installation','maintenance','sav','visite','controle'])})).min(1).max(100)}).parse(raw))
  .handler(async ({data})=>{
   const {partenaire,supabaseAdmin:db}=await loadPartenaire(data);
-  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if(partenaire.type==='sous_traitant') throw new Error('Accès non autorisé.');
   const t=await db.from('partenaire_transmissions').select('id,statut,nature,mode_integration').eq('id',data.transmission_id).eq('partenaire_id',partenaire.id).single();
   if(t.error || t.data.nature!=='planning' || t.data.mode_integration!=='direct') throw new Error('Planning non accessible pour la création directe.');
@@ -971,7 +1003,7 @@ export const demanderCorrectionPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({id:z.string().uuid(),nom:z.string().trim().min(2).max(120),commentaire:z.string().trim().min(3).max(2000)}).parse(raw))
  .handler(async ({data})=>{
   const {partenaire,supabaseAdmin:db}=await loadPartenaire(data);
-  if (!partenaire.pin_hash || !data.session) throw new Error('Code d’accès requis.');
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if(partenaire.type==='sous_traitant') throw new Error('Accès non autorisé.');
   const {documentsDuPartenaire}=await import('./partenaire-documents.server');
   const docs=await documentsDuPartenaire(db,partenaire);const a=docs.find(a=>a.id===data.id);
@@ -989,7 +1021,7 @@ export const dossierTerminePartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({rendezvous_id:z.string().uuid(),contenu:z.enum(['complet','attachements','factures']).optional()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {dossierCompletPartenaire}=await import('./dossier-partenaire.server');
   return dossierCompletPartenaire(supabaseAdmin,partenaire,data.rendezvous_id,data.contenu);
  });
@@ -999,7 +1031,7 @@ export const photosDossierPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({rendezvous_id:z.string().uuid()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {photosConsultablesPartenaire}=await import('./dossier-partenaire.server');
   return photosConsultablesPartenaire(supabaseAdmin,partenaire,data.rendezvous_id);
  });
@@ -1008,7 +1040,7 @@ export const notificationsPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {lireNotificationsPartenaire}=await import('./notifications-partenaire.server');
   return lireNotificationsPartenaire(supabaseAdmin,partenaire.id);
  });
@@ -1016,7 +1048,7 @@ export const lireNotificationPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({id:z.string().uuid()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {marquerNotificationPartenaire}=await import('./notifications-partenaire.server');
   await marquerNotificationPartenaire(supabaseAdmin,partenaire.id,data.id);
   return {ok:true};
@@ -1027,7 +1059,7 @@ export const stockMaterielPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {stockPartenaire}=await import('./materiel-client.server');
   return stockPartenaire(supabaseAdmin,partenaire.id);
  });
@@ -1035,7 +1067,7 @@ export const actionMaterielPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['recevoir','remettre','reprendre','retour','supprimer','classer']),operateur:z.string().trim().max(60).nullable().optional(),code:z.string().trim().min(1).max(2000),designation:z.string().trim().max(120).nullable().optional(),technicien_id:z.string().uuid().nullable().optional()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {actionStockPartenaire}=await import('./materiel-client.server');
   return actionStockPartenaire(supabaseAdmin,partenaire.id,{action:data.action,code:data.code,designation:data.designation,technicien_id:data.technicien_id,operateur:data.operateur});
  });
@@ -1043,7 +1075,7 @@ export const operateurMaterielPartenaire = createServerFn({method:'POST'})
  .inputValidator((raw:unknown)=>tokenSchema.extend({action:z.enum(['creer','supprimer']),nom:z.string().trim().min(1).max(60),prefixe:z.string().trim().max(20).nullable().optional()}).parse(raw))
  .handler(async({data})=>{
   const {partenaire,supabaseAdmin}=await loadPartenaire(data);
-  if(!partenaire.pin_hash || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {gererOperateur}=await import('./materiel-client.server');
   return gererOperateur(supabaseAdmin,partenaire.id,{action:data.action,nom:data.nom,prefixe:data.prefixe});
  });

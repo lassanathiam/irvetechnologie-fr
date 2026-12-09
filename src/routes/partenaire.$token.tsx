@@ -244,6 +244,14 @@ function PagePartenaire() {
     }
   }
 
+  // Accès sans code : le lien a ouvert la session, on la garde sur cet appareil.
+  const sessionOuverte = acces.data?.session_ouverte ?? null;
+  useEffect(() => {
+    if (!sessionOuverte) return;
+    localStorage.setItem(cleSession(token), sessionOuverte);
+    setSession(sessionOuverte);
+  }, [sessionOuverte, token]);
+
   if (acces.isError) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-6">
@@ -254,7 +262,7 @@ function PagePartenaire() {
     );
   }
 
-  if (!pret || acces.isLoading) {
+  if (!pret || acces.isLoading || sessionOuverte) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />

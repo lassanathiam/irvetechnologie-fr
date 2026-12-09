@@ -337,6 +337,13 @@
       "when": 1796832477030,
       "tag": "0047_materiel_operateurs",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796845377353,
+      "tag": "0048_partenaires_acces_sans_code",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE public.partenaires ADD COLUMN IF NOT EXISTS acces_sans_code boolean NOT NULL DEFAULT false;

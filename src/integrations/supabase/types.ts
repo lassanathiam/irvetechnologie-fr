@@ -2001,6 +2001,7 @@ export type Database = {
       }
       partenaires: {
         Row: {
+          acces_sans_code: boolean
           actif: boolean
           adresse: string | null
           base_adresse: string | null
@@ -2031,6 +2032,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          acces_sans_code?: boolean
           actif?: boolean
           adresse?: string | null
           base_adresse?: string | null
@@ -2060,6 +2062,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acces_sans_code?: boolean
           actif?: boolean
           adresse?: string | null
           base_adresse?: string | null
