@@ -1,0 +1,1 @@
+ALTER TABLE public.partenaire_transmissions ADD COLUMN interne_partenaire boolean NOT NULL DEFAULT false;

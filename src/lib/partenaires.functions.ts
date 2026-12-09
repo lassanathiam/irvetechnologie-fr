@@ -907,7 +907,7 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
   const [documents, transmissions, dossiers] = await Promise.all([
    Promise.all([documentsDuPartenaire(supabaseAdmin, partenaire), facturesDirectesDuPartenaire(supabaseAdmin, partenaire)])
     .then(([attaches, directes]) => [...attaches.map(a => ({ ...a, vente_directe: false as const })), ...directes]),
-   supabaseAdmin.from('partenaire_transmissions').select('id,nature,nom,commentaire,rendezvous_id,statut,reponse,created_at,traite_at,mode_integration').eq('partenaire_id',partenaire.id).order('created_at',{ascending:false}).limit(200),
+    supabaseAdmin.from('partenaire_transmissions').select('id,nature,nom,commentaire,rendezvous_id,statut,reponse,created_at,traite_at,mode_integration,interne_partenaire').eq('partenaire_id',partenaire.id).order('created_at',{ascending:false}).limit(200),
    supabaseAdmin.from('rendezvous').select('id,client_nom').eq('partenaire_id',partenaire.id).limit(2000),
   ]);
   if (transmissions.error || dossiers.error) throw new Error('Lecture des documents impossible.');
@@ -918,11 +918,13 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
  });
 
 export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
- .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),nature:z.enum(['planning','fiche']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),interne:z.boolean().default(false),nature:z.enum(['planning','fiche']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
  .handler(async ({ data }) => {
   const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
   if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
+  const { choixTransmissionValide, notificationEquipeTransmission } = await import('./transmissions-partenaires');
+  if (!choixTransmissionValide(data.nature, data.mode_integration, data.interne)) throw new Error('Le planning interne concerne uniquement la création directe de rendez-vous.');
   if (data.rendezvous_id) {
    const r = await db.from('rendezvous').select('id').eq('id',data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle();
    if (r.error || !r.data) throw new Error('Chantier non accessible.');
@@ -941,15 +943,17 @@ export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
   const bytes = Uint8Array.from(bin,c=>c.charCodeAt(0));
   const up = await db.storage.from('documents').upload(path,bytes,{contentType:mimes[ext]!,upsert:false});
   if (up.error) throw new Error('Envoi du fichier impossible. Réessayez.');
-  const ins = await db.from('partenaire_transmissions').insert({id:data.id,partenaire_id:partenaire.id,nature:data.nature,nom:data.nom,path,mime:mimes[ext]!,commentaire:data.commentaire,rendezvous_id:data.rendezvous_id,mode_integration:data.mode_integration});
+  const ins = await db.from('partenaire_transmissions').insert({id:data.id,partenaire_id:partenaire.id,nature:data.nature,nom:data.nom,path,mime:mimes[ext]!,commentaire:data.commentaire,rendezvous_id:data.rendezvous_id,mode_integration:data.mode_integration,interne_partenaire:data.interne});
   if (ins.error) { await db.storage.from('documents').remove([path]); throw new Error('Transmission non enregistrée.'); }
   if(data.mode_integration==='direct' && data.nature==='fiche' && data.rendezvous_id) {
    const fiche=await db.from('rendezvous_fiches').insert({id:data.id,rendezvous_id:data.rendezvous_id,nom:data.nom,path,mime:mimes[ext]!,resume:data.commentaire || null,created_by:partenaire.owner_user_id});
    if(fiche.error) throw new Error('Original reçu, mais rattachement de la fiche à vérifier par IRVE.');
    await db.from('partenaire_transmissions').update({statut:'traite',reponse:'Fiche rattachée par le partenaire ; aucune information du chantier modifiée.',traite_at:new Date().toISOString()}).eq('id',data.id);
   }
-  const { creerNotification } = await import('./notifications.server');
-  await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:'/partenaires',meta:{transmission_id:data.id}});
+  if (notificationEquipeTransmission(data.interne)) {
+   const { creerNotification } = await import('./notifications.server');
+   await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:'/partenaires',meta:{transmission_id:data.id}});
+  }
   return {ok:true,id:data.id};
  });
 
@@ -978,28 +982,28 @@ export const creerPlanningPartenaire = createServerFn({method:'POST'})
   const {partenaire,supabaseAdmin:db}=await loadPartenaire(data);
   if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if(partenaire.type==='sous_traitant') throw new Error('Accès non autorisé.');
-  const t=await db.from('partenaire_transmissions').select('id,statut,nature,mode_integration').eq('id',data.transmission_id).eq('partenaire_id',partenaire.id).single();
+  const t=await db.from('partenaire_transmissions').select('id,statut,nature,mode_integration,interne_partenaire').eq('id',data.transmission_id).eq('partenaire_id',partenaire.id).single();
   if(t.error || t.data.nature!=='planning' || t.data.mode_integration!=='direct') throw new Error('Planning non accessible pour la création directe.');
   if(t.data.statut==='traite') return {crees:0,existants:0,already:true};
   if(t.data.statut!=='en_attente') throw new Error('Cette transmission a déjà été traitée.');
-  const q=await db.from('rendezvous').select('id,client_nom,adresse,client_telephone,user_id').eq('partenaire_id',partenaire.id).limit(5000);
+  const q=await db.from('rendezvous').select('id,client_nom,adresse,client_telephone,user_id,interne_partenaire').eq('partenaire_id',partenaire.id).limit(5000);
   if(q.error) throw new Error('Lecture des dossiers impossible.');
   const auteurs=[...new Set((q.data??[]).map(r=>r.user_id).filter((id):id is string=>Boolean(id)))];
   const auteur=partenaire.owner_user_id ?? (auteurs.length===1?auteurs[0]:null);
   if(!auteur) throw new Error('La création directe n’est pas encore configurée pour ce partenaire. Choisissez « Laisser IRVE intégrer ».');
   const {estDoublon}=await import('./doublons-import');
   const {telephoneClient}=await import('./telephone-client');
-  const existants=q.data??[];let crees=0,ignores=0;
+  const existants=(q.data??[]).filter(r=>r.interne_partenaire===t.data.interne_partenaire);let crees=0,ignores=0;
   for(const l of data.lignes) {
    if(existants.some(r=>r.id===l.id || estDoublon(l,r))) {ignores++;continue;}
    const geo=await geocode([l.adresse,l.cp_ville].filter(Boolean).join(' '));
-   const row={id:l.id,user_id:auteur,partenaire_id:partenaire.id,partenaire:partenaire.nom,origine:'sous_traitance',client_nom:l.client_nom,adresse:l.adresse,cp_ville:l.cp_ville,client_telephone:telephoneClient(l.client_telephone),client_email:l.client_email,date_debut:l.date_debut??new Date().toISOString(),date_a_confirmer:!l.date_debut,reseau_client:l.reseau_client,designation:l.designation,titre:l.designation??`Intervention ${partenaire.nom}`,type:l.type,notes:[l.numero_dossier?`Dossier : ${l.numero_dossier}`:null,l.notes].filter(Boolean).join('\n'),statut:'planifie',statut_facturation:'a_facturer',duree_min:120,montant_ht:0,lat:geo?.lat??null,lng:geo?.lng??null};
+   const row={id:l.id,user_id:auteur,partenaire_id:partenaire.id,partenaire:partenaire.nom,origine:'sous_traitance',interne_partenaire:t.data.interne_partenaire,client_nom:l.client_nom,adresse:l.adresse,cp_ville:l.cp_ville,client_telephone:telephoneClient(l.client_telephone),client_email:l.client_email,date_debut:l.date_debut??new Date().toISOString(),date_a_confirmer:!l.date_debut,reseau_client:l.reseau_client,designation:l.designation,titre:l.designation??`Intervention ${partenaire.nom}`,type:l.type,notes:[l.numero_dossier?`Dossier : ${l.numero_dossier}`:null,l.notes].filter(Boolean).join('\n'),statut:'planifie',statut_facturation:'a_facturer',duree_min:120,montant_ht:0,lat:geo?.lat??null,lng:geo?.lng??null};
    const ins=await db.from('rendezvous').insert(row);if(ins.error) throw new Error(`${l.client_nom} : création impossible. Les dossiers déjà créés sont conservés ; réessayez sans doublon.`);
-   existants.push({id:l.id,client_nom:l.client_nom,adresse:l.adresse,client_telephone:l.client_telephone,user_id:auteur});crees++;
+   existants.push({id:l.id,client_nom:l.client_nom,adresse:l.adresse,client_telephone:l.client_telephone,user_id:auteur,interne_partenaire:t.data.interne_partenaire});crees++;
   }
-  const up=await db.from('partenaire_transmissions').update({statut:'traite',reponse:`${crees} rendez-vous créé(s) par le partenaire ; ${ignores} dossier(s) existant(s) conservé(s) sans modification.`,traite_at:new Date().toISOString()}).eq('id',t.data.id).eq('statut','en_attente');
+  const up=await db.from('partenaire_transmissions').update({statut:'traite',reponse:`${crees} rendez-vous ${t.data.interne_partenaire?'interne(s) importé(s)':'créé(s) par le partenaire'} ; ${ignores} dossier(s) existant(s) conservé(s) sans modification.`,traite_at:new Date().toISOString()}).eq('id',t.data.id).eq('statut','en_attente');
   if(up.error) throw new Error('Rendez-vous créés, mais suivi non actualisé.');
-  const {creerNotification}=await import('./notifications.server');await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${crees} rendez-vous créé(s)`,message:`${ignores} doublon(s) évité(s).`,lien:'/planning'});
+  if(!t.data.interne_partenaire) {const {creerNotification}=await import('./notifications.server');await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${crees} rendez-vous créé(s)`,message:`${ignores} doublon(s) évité(s).`,lien:'/planning'});}
   return {crees,existants:ignores,already:false};
  });
 

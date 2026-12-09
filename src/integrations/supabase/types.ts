@@ -1948,6 +1948,7 @@ export type Database = {
           commentaire: string
           created_at: string
           id: string
+          interne_partenaire: boolean
           mime: string
           mode_integration: string
           nature: string
@@ -1965,6 +1966,7 @@ export type Database = {
           commentaire?: string
           created_at?: string
           id?: string
+          interne_partenaire?: boolean
           mime: string
           mode_integration?: string
           nature: string
@@ -1981,6 +1983,7 @@ export type Database = {
           commentaire?: string
           created_at?: string
           id?: string
+          interne_partenaire?: boolean
           mime?: string
           mode_integration?: string
           nature?: string

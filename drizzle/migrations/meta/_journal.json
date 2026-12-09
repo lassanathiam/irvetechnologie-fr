@@ -365,6 +365,13 @@
       "when": 1796847276455,
       "tag": "0051_equipe_partenaire",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796851890922,
+      "tag": "0052_planning_interne_partenaire",
+      "breakpoints": true
     }
   ]
 }

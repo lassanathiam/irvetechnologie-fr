@@ -1,4 +1,14 @@
 export const TRANSMISSION_STATUTS = { en_attente: 'À vérifier par IRVE', traite: 'Traité par IRVE', refuse: 'À corriger' } as const;
+
+/** Un planning interne appartient à l'organisation du partenaire : aucune action n'est demandée à IRVE. */
+export function notificationEquipeTransmission(interne: boolean) {
+  return !interne;
+}
+
+export function choixTransmissionValide(nature: string, modeIntegration: string, interne: boolean) {
+  return !interne || (nature === 'planning' && modeIntegration === 'direct');
+}
+
 export function transmissionRecevable(nature: string, nom: string, taille: number, chantier: string | null) {
   if (!['planning', 'fiche'].includes(nature)) return false;
   if (taille <= 0 || taille > 8 * 1024 * 1024) return false;
