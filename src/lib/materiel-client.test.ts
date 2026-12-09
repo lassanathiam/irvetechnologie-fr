@@ -1,5 +1,5 @@
 import { describe, expect, it as test } from "bun:test";
-import { numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, totauxMateriel } from "./materiel-client";
+import { nomOperateur, operateurPourSerie, operateursDuStock, numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, totauxMateriel } from "./materiel-client";
 
 describe("matériel client : bornes scannées", () => {
   test("le numéro de série est extrait d'une étiquette, d'un lien ou d'un code brut", () => {
@@ -37,5 +37,25 @@ describe("matériel client : bornes scannées", () => {
 
   test("les totaux comptent chaque état", () => {
     expect(totauxMateriel([{ statut: "en_stock" }, { statut: "en_stock" }, { statut: "pose" }])).toEqual({ en_stock: 2, remis: 0, pose: 1, retour: 0 });
+  });
+
+  test("une borne se range seule chez l'opérateur dont les numéros commencent pareil", () => {
+    const stock = [{ numero_serie: "QOP021041", operateur: "Qovoltis" }, { numero_serie: "QOP021077", operateur: "Qovoltis" }, { numero_serie: "BMP-55010", operateur: "Bump" }, { numero_serie: "ZZ9", operateur: null }];
+    expect(operateurPourSerie("QOP021999", null, stock)).toBe("Qovoltis");
+    expect(operateurPourSerie("BMP-55999", null, stock)).toBe("Bump");
+    expect(operateurPourSerie("XK000001", null, stock)).toBeNull();
+    expect(operateurPourSerie("QOP9", null, stock)).toBeNull();
+    expect(operateurPourSerie("XK000001", "https://bump-charge.example/b/XK000001", stock)).toBe("Bump");
+  });
+
+  test("deux opérateurs aussi proches : rien n'est deviné", () => {
+    expect(operateurPourSerie("2024-0003", null, [{ numero_serie: "2024-0001", operateur: "Qovoltis" }, { numero_serie: "2024-0002", operateur: "Bump" }])).toBeNull();
+  });
+
+  test("un opérateur déjà créé garde son orthographe", () => {
+    expect(nomOperateur("  qovoltis ", ["Qovoltis", "Bump"])).toBe("Qovoltis");
+    expect(nomOperateur("DKV", ["Qovoltis"])).toBe("DKV");
+    expect(nomOperateur("  ", ["Qovoltis"])).toBeNull();
+    expect(operateursDuStock([{ operateur: null, statut: "en_stock" }, { operateur: "Bump", statut: "pose" }, { operateur: "Bump", statut: "en_stock" }])).toEqual([{ nom: "Bump", total: 2, en_stock: 1 }, { nom: null, total: 1, en_stock: 1 }]);
   });
 });

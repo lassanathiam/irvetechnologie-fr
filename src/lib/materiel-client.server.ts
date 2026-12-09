@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
+import { nomOperateur, operateurPourSerie, numeroSerieDepuisCode, peutPoser, peutRecevoir, peutRemettre, type BorneClient, type StatutMateriel } from './materiel-client';
 
 type Db = SupabaseClient<Database>;
-const CHAMPS = 'id,partenaire_id,numero_serie,designation,statut,technicien_id,rendezvous_id,recu_at,remis_at,pose_at,note';
-type Ligne = { id: string; partenaire_id: string | null; numero_serie: string; designation: string | null; statut: string; technicien_id: string | null; rendezvous_id: string | null; recu_at: string | null; remis_at: string | null; pose_at: string | null; note: string | null };
+const CHAMPS = 'id,partenaire_id,numero_serie,designation,operateur,statut,technicien_id,rendezvous_id,recu_at,remis_at,pose_at,note';
+type Ligne = { id: string; partenaire_id: string | null; numero_serie: string; designation: string | null; operateur: string | null; statut: string; technicien_id: string | null; rendezvous_id: string | null; recu_at: string | null; remis_at: string | null; pose_at: string | null; note: string | null };
 
 /** Adds the technician's name and the chantier label; nothing else from the chantier leaves the server. */
 async function habiller(db: Db, lignes: Ligne[]): Promise<BorneClient[]> {
@@ -17,7 +17,7 @@ async function habiller(db: Db, lignes: Ligne[]): Promise<BorneClient[]> {
   const nomTech = new Map((techs.data ?? []).map((t) => [t.id, t.nom]));
   const chantier = new Map((rdvs.data ?? []).map((r) => [r.id, [r.client_nom, r.cp_ville].filter(Boolean).join(' · ')]));
   return lignes.map((l) => ({
-    id: l.id, numero_serie: l.numero_serie, designation: l.designation, statut: l.statut as StatutMateriel,
+    id: l.id, numero_serie: l.numero_serie, designation: l.designation, operateur: l.operateur, statut: l.statut as StatutMateriel,
     technicien_id: l.technicien_id, technicien_nom: l.technicien_id ? nomTech.get(l.technicien_id) ?? null : null,
     rendezvous_id: l.rendezvous_id, chantier: l.rendezvous_id ? chantier.get(l.rendezvous_id) || null : null,
     recu_at: l.recu_at, remis_at: l.remis_at, pose_at: l.pose_at, note: l.note,
@@ -46,10 +46,19 @@ export async function stockPartenaire(db: Db, partenaireId: string) {
   return { bornes: await habiller(db, bornes.data ?? []), techniciens: techs.data ?? [] };
 }
 
-type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer'; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined };
+/** Operator of a scanned station: the explicit choice first (it teaches the next scans), otherwise recognised from the stock. */
+async function classer(db: Db, partenaireId: string | null, numero: string, code: string, choisi: string | null | undefined): Promise<string | null> {
+  const q = db.from('materiel_client').select('numero_serie,operateur').not('operateur', 'is', null).limit(5000);
+  const { data } = await (partenaireId ? q.eq('partenaire_id', partenaireId) : q.is('partenaire_id', null));
+  const connues = data ?? [];
+  const noms = [...new Set(connues.flatMap((b) => (b.operateur ? [b.operateur] : [])))];
+  return nomOperateur(choisi, noms) ?? operateurPourSerie(numero, code, connues);
+}
+
+type ActionStock = { action: 'recevoir' | 'remettre' | 'reprendre' | 'retour' | 'supprimer' | 'classer'; operateur?: string | null | undefined; code: string; designation?: string | null | undefined; technicien_id?: string | null | undefined };
 
 /** Every stock move by the contractor; the rule is re-read from the stored state, never from the screen. */
-export async function actionStockPartenaire(db: Db, partenaireId: string, a: ActionStock): Promise<{ numero_serie: string; info: string | null }> {
+export async function actionStockPartenaire(db: Db, partenaireId: string, a: ActionStock): Promise<{ numero_serie: string; info: string | null; operateur: string | null }> {
   const numero = serie(a.code);
   const existante = await trouver(db, partenaireId, numero);
   const maintenant = new Date().toISOString();
@@ -57,11 +66,12 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     const d = peutRecevoir(existante);
     if (!d.ok) throw new Error(d.message);
     const designation = a.designation?.trim() || null;
+    const operateur = (await classer(db, partenaireId, numero, a.code, a.operateur)) ?? existante?.operateur ?? null;
     const r = existante
-      ? await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, recu_at: maintenant, retour_at: null, ...(designation ? { designation } : {}) }).eq('id', existante.id)
-      : await db.from('materiel_client').insert({ partenaire_id: partenaireId, numero_serie: numero, code_lu: a.code.slice(0, 500), designation, statut: 'en_stock', recu_at: maintenant });
+      ? await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, rendezvous_id: null, recu_at: maintenant, retour_at: null, operateur, ...(designation ? { designation } : {}) }).eq('id', existante.id)
+      : await db.from('materiel_client').insert({ partenaire_id: partenaireId, numero_serie: numero, code_lu: a.code.slice(0, 500), designation, operateur, statut: 'en_stock', recu_at: maintenant });
     if (r.error) throw new Error(r.error.code === '23505' ? 'Borne déjà en stock.' : 'Enregistrement impossible.');
-    return { numero_serie: numero, info: d.info };
+    return { numero_serie: numero, info: d.info, operateur };
   }
   if (a.action === 'remettre') {
     if (!a.technicien_id) throw new Error('Choisissez le technicien.');
@@ -71,9 +81,16 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     if (!d.ok || !existante) throw new Error(d.ok ? 'Borne inconnue.' : d.message);
     const r = await db.from('materiel_client').update({ statut: 'remis', technicien_id: tech.id, remis_at: maintenant }).eq('id', existante.id).in('statut', ['en_stock', 'remis']);
     if (r.error) throw new Error('Enregistrement impossible.');
-    return { numero_serie: numero, info: d.info };
+    return { numero_serie: numero, info: d.info, operateur: existante.operateur };
   }
   if (!existante) throw new Error('Borne inconnue dans votre stock.');
+  if (a.action === 'classer') {
+    // Changer l'opérateur ne touche ni à l'état ni au chantier : possible même pour une borne posée.
+    const operateur = await classer(db, partenaireId, numero, '', a.operateur);
+    const r = await db.from('materiel_client').update({ operateur: a.operateur?.trim() ? operateur : null }).eq('id', existante.id);
+    if (r.error) throw new Error('Enregistrement impossible.');
+    return { numero_serie: numero, info: null, operateur: a.operateur?.trim() ? operateur : null };
+  }
   if (existante.statut === 'pose') throw new Error('Borne déjà posée : elle ne peut plus être modifiée ici.');
   if (a.action === 'reprendre') {
     const r = await db.from('materiel_client').update({ statut: 'en_stock', technicien_id: null, remis_at: null, retour_at: null }).eq('id', existante.id).neq('statut', 'pose');
@@ -86,7 +103,7 @@ export async function actionStockPartenaire(db: Db, partenaireId: string, a: Act
     const r = await db.from('materiel_client').delete().eq('id', existante.id).eq('statut', 'en_stock');
     if (r.error) throw new Error('Suppression impossible.');
   }
-  return { numero_serie: numero, info: null };
+  return { numero_serie: numero, info: null, operateur: existante.operateur };
 }
 
 /** What the technician sees: stations handed to him, and those recorded on the open chantier. */
@@ -99,7 +116,7 @@ export async function bornesTechnicien(db: Db, technicienId: string, rendezvousI
   return { remises: await habiller(db, remises.data ?? []), posees: await habiller(db, posees.data ?? []) };
 }
 
-export async function poserBorne(db: Db, tech: { id: string }, rdv: { id: string; partenaire_id: string | null }, code: string): Promise<{ numero_serie: string; info: string | null }> {
+export async function poserBorne(db: Db, tech: { id: string; nom?: string | null }, rdv: { id: string; partenaire_id: string | null; reseau_client?: string | null }, code: string): Promise<{ numero_serie: string; info: string | null }> {
   const numero = serie(code);
   const existante = await trouver(db, rdv.partenaire_id, numero);
   const d = peutPoser(existante, tech.id, existante?.rendezvous_id === rdv.id);
@@ -107,8 +124,11 @@ export async function poserBorne(db: Db, tech: { id: string }, rdv: { id: string
   const maintenant = new Date().toISOString();
   const r = existante
     ? await db.from('materiel_client').update({ statut: 'pose', technicien_id: tech.id, rendezvous_id: rdv.id, pose_at: maintenant, note: d.info }).eq('id', existante.id).in('statut', ['en_stock', 'remis'])
-    : await db.from('materiel_client').insert({ partenaire_id: rdv.partenaire_id, numero_serie: numero, code_lu: code.slice(0, 500), statut: 'pose', technicien_id: tech.id, rendezvous_id: rdv.id, pose_at: maintenant, note: d.info });
+    // Borne jamais réceptionnée : rangée chez l'opérateur reconnu, sinon chez celui du chantier.
+    : await db.from('materiel_client').insert({ partenaire_id: rdv.partenaire_id, numero_serie: numero, code_lu: code.slice(0, 500), operateur: (await classer(db, rdv.partenaire_id, numero, code, null)) ?? (await classer(db, rdv.partenaire_id, numero, '', rdv.reseau_client)), statut: 'pose', technicien_id: tech.id, rendezvous_id: rdv.id, pose_at: maintenant, note: d.info });
   if (r.error) throw new Error(r.error.code === '23505' ? 'Cette borne vient d’être enregistrée.' : 'Enregistrement impossible.');
+  // Alerte privée du donneur d'ordre ; un échec d'alerte n'annule jamais la pose enregistrée.
+  if (rdv.partenaire_id) await db.rpc('alerter_partenaire', { _rdv: rdv.id, _type: 'materiel', _titre: 'Borne posée', _message: `Numéro de série ${numero}${tech.nom ? ` — posée par ${tech.nom}` : ''}`, _rubrique: 'stock' }).then(() => null, () => null);
   return { numero_serie: numero, info: d.info };
 }
 

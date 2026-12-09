@@ -1511,6 +1511,7 @@ export type Database = {
           id: string
           note: string | null
           numero_serie: string
+          operateur: string | null
           partenaire_id: string | null
           pose_at: string | null
           recu_at: string | null
@@ -1529,6 +1530,7 @@ export type Database = {
           id?: string
           note?: string | null
           numero_serie: string
+          operateur?: string | null
           partenaire_id?: string | null
           pose_at?: string | null
           recu_at?: string | null
@@ -1546,6 +1548,7 @@ export type Database = {
           id?: string
           note?: string | null
           numero_serie?: string
+          operateur?: string | null
           partenaire_id?: string | null
           pose_at?: string | null
           recu_at?: string | null

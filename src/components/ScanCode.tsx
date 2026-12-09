@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 export type ResultatScan = { ok: boolean; message: string };
 
 /** Camera scanner for QR codes and barcodes, with typing as a fallback; it keeps scanning so several stations can be read in a row. */
-export function ScanCode({ titre, aide, entete, pret = true, onCode, onClose }: {
+export function ScanCode({ titre, aide, entete, pret = true, attente = "Choisissez d'abord le technicien.", onCode, onClose }: {
   titre: string;
   aide: string;
   entete?: ReactNode;
   /** False while a required choice (the technician, for instance) is still missing: nothing is read. */
   pret?: boolean;
+  /** Message shown over the camera while `pret` is false. */
+  attente?: string;
   onCode: (code: string) => Promise<ResultatScan>;
   onClose: () => void;
 }) {
@@ -75,7 +77,7 @@ export function ScanCode({ titre, aide, entete, pret = true, onCode, onClose }: 
           <video ref={video} playsInline muted className="aspect-[4/3] w-full object-cover" data-testid="scan-video" />
           <span className="pointer-events-none absolute inset-x-8 top-1/2 h-0.5 -translate-y-1/2 bg-red-500/80" />
           {camera !== "active" && <p className="absolute inset-0 grid place-items-center bg-black/70 p-4 text-center text-sm font-semibold text-white">{camera === "demarrage" ? "Ouverture de l'appareil photo…" : "Appareil photo indisponible : saisissez le numéro ci-dessous."}</p>}
-          {camera === "active" && !pret && <p className="absolute inset-0 grid place-items-center bg-black/70 p-4 text-center text-sm font-semibold text-white">Choisissez d'abord le technicien.</p>}
+          {camera === "active" && !pret && <p className="absolute inset-0 grid place-items-center bg-black/70 p-4 text-center text-sm font-semibold text-white">{attente}</p>}
         </div>
         <p className="text-sm text-muted-foreground">{aide}</p>
         <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); const c = manuel.trim(); if (!c || !pret) return; setManuel(""); void envoyer(c); }}>

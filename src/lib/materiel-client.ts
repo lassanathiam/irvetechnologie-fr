@@ -5,6 +5,7 @@ export type BorneClient = {
   id: string;
   numero_serie: string;
   designation: string | null;
+  operateur: string | null;
   statut: StatutMateriel;
   technicien_id: string | null;
   technicien_nom: string | null;
@@ -79,4 +80,47 @@ export function totauxMateriel(bornes: { statut: StatutMateriel }[]): Record<Sta
   const t: Record<StatutMateriel, number> = { en_stock: 0, remis: 0, pose: 0, retour: 0 };
   for (const b of bornes) t[b.statut]++;
   return t;
+}
+
+const cle = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** Same operator whatever the typing (« qovoltis », « Qovoltis  ») : the first spelling already used is kept. */
+export function nomOperateur(saisi: string | null | undefined, connus: string[]): string | null {
+  const propre = (saisi ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!propre) return null;
+  return connus.find((c) => cle(c) === cle(propre)) ?? propre;
+}
+
+/**
+ * Files a scanned station under an operator without asking: the label names it (« …qovoltis.com/… »),
+ * or its serial starts like the serials already filed under one single operator (4 characters at least).
+ * Two operators equally close: nothing is guessed.
+ */
+export function operateurPourSerie(numero: string, codeLu: string | null, bornes: { numero_serie: string; operateur: string | null }[]): string | null {
+  const classees = bornes.filter((b): b is { numero_serie: string; operateur: string } => !!b.operateur);
+  const noms = [...new Set(classees.map((b) => b.operateur))];
+  const texte = cle(codeLu ?? "");
+  const nomme = noms.filter((n) => cle(n).length >= 3 && texte.includes(cle(n)));
+  if (nomme.length === 1) return nomme[0] ?? null;
+  const meilleur = new Map<string, number>();
+  for (const b of classees) {
+    let i = 0;
+    while (i < numero.length && i < b.numero_serie.length && numero[i] === b.numero_serie[i]) i++;
+    if (i >= 4 && i > (meilleur.get(b.operateur) ?? 0)) meilleur.set(b.operateur, i);
+  }
+  const tri = [...meilleur.entries()].sort((a, b) => b[1] - a[1]);
+  const premier = tri[0];
+  if (!premier || tri[1]?.[1] === premier[1]) return null;
+  return premier[0];
+}
+
+/** Stock per operator, for the filter chips; stations without operator come last. */
+export function operateursDuStock(bornes: { operateur: string | null; statut: StatutMateriel }[]): { nom: string | null; total: number; en_stock: number }[] {
+  const m = new Map<string | null, { nom: string | null; total: number; en_stock: number }>();
+  for (const b of bornes) {
+    const o = m.get(b.operateur) ?? { nom: b.operateur, total: 0, en_stock: 0 };
+    o.total++; if (b.statut === "en_stock") o.en_stock++;
+    m.set(b.operateur, o);
+  }
+  return [...m.values()].sort((a, b) => (a.nom === null ? 1 : b.nom === null ? -1 : a.nom.localeCompare(b.nom, "fr")));
 }

@@ -323,6 +323,13 @@
       "when": 1796831152268,
       "tag": "0045_materiel_client_bornes",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796831785410,
+      "tag": "0046_materiel_client_operateur",
+      "breakpoints": true
     }
   ]
 }

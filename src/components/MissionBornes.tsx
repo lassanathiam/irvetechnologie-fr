@@ -30,7 +30,7 @@ export function MissionBornes({ token, session, id }: { token: string; session: 
       <Button className="h-12 w-full text-base font-bold" onClick={() => setScan(true)}><ScanLine />Scanner la borne posée</Button>
       {posees.length > 0 && <ul className="mt-2 space-y-1.5">
         {posees.map((b) => <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-green-600/40 bg-green-600/10 px-2.5 py-1.5">
-          <span className="min-w-0"><span className="block break-all font-mono text-sm font-bold">{b.numero_serie}</span>{b.designation && <span className="block text-xs text-muted-foreground">{b.designation}</span>}</span>
+          <span className="min-w-0"><span className="block break-all font-mono text-sm font-bold">{b.numero_serie}</span>{(b.operateur || b.designation) && <span className="block text-xs text-muted-foreground">{[b.operateur, b.designation].filter(Boolean).join(" · ")}</span>}</span>
           <button type="button" aria-label={`Retirer la borne ${b.numero_serie}`} onClick={() => void retirer(b.id, b.numero_serie)} className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-muted"><X className="size-4" /></button>
         </li>)}
       </ul>}
