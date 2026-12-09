@@ -1,5 +1,6 @@
 import { MaterielPartenaire } from "@/components/MaterielPartenaire";
-import { ScanLine, HardHat } from "lucide-react";
+import { TutorielPartenaire } from "@/components/TutorielPartenaire";
+import { BookOpen, ScanLine, HardHat } from "lucide-react";
 import { EquipePartenaire } from "@/components/EquipePartenaire";
 import { DossierChantierPartenaire } from "@/components/DossierChantierPartenaire";
 import { documentsPartenaire, equipePartenaire } from "@/lib/partenaires.functions";
@@ -382,7 +383,7 @@ function EspacePartenaire({
   const [carteGrande, setCarteGrande] = useState(false);
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
-  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'stock', 'equipe', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'stock', 'equipe', 'documents', 'notifications', 'tutoriel'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -922,7 +923,7 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-9">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-10">
           {([
             ['accueil', 'Accueil', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
@@ -933,11 +934,13 @@ function EspacePartenaire({
             ['equipe', 'Équipe', HardHat],
             ['documents', 'Finances', Euro],
             ['notifications', 'Alertes', Bell],
+            ['tutoriel', 'Tutoriel', BookOpen],
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm lg:flex-row lg:gap-2 lg:px-3 ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-5 shrink-0 lg:size-4"/><span className="min-w-0 break-words">{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
         {rubrique==='stock' && <MaterielPartenaire token={token} session={session} />}
         {rubrique==='equipe' && <EquipePartenaire token={token} session={session} entreprise={espace.data?.nom ?? ''} />}
+        {rubrique==='tutoriel' && <TutorielPartenaire token={token} />}
         {rubrique==='accueil' && <>
           <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
@@ -945,6 +948,7 @@ function EspacePartenaire({
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Transmettez votre planning et vos fiches, suivez nos interventions et retrouvez vos attachements dans un seul espace privé.</p>
             <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'photos'}} className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700"><Images className="size-4"/>Voir les photos des chantiers</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes finances<ArrowRight className="size-4"/></Link></div>
           </section>
+          <Link to="/partenaire/$token" params={{token}} search={{rubrique:'tutoriel'}} className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-primary"><BookOpen className="size-6 shrink-0" /><span className="min-w-0"><strong className="block text-foreground">Comment utiliser votre espace ?</strong><span className="text-sm">Suivez le tutoriel : dossier, fiches, planning interne et affectation.</span></span><ArrowRight className="ml-auto size-5 shrink-0" /></Link>
           <nav aria-label="Onglets de la vue d’ensemble" className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-card p-2">
             {([['chantiers','Chantiers',CalendarDays],['materiel','Matériel',Package],['finances','Finances',Euro]] as const).map(([cle,titre,Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:'accueil',vue:cle}} aria-current={vue===cle?'page':undefined} className={`flex min-h-12 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold ${vue===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/>{titre}</Link>)}
           </nav>

@@ -108,6 +108,7 @@ export async function sendTemplateEmail(
     "document-a-signer",
     "bilan-reception",
     "chantier-archive",
+    "guide-partenaire",
   ]);
   const copieEnsioAdresse = options.copieEnsio?.trim().toLowerCase() ?? null;
   const equipe = "contacts@irvetechnologie.fr";

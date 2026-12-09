@@ -345,6 +345,10 @@
 - [x] Fournir un PDF court de présentation sur une page, contrôlé visuellement.
 - [x] Retirer le bandeau fixe ; ouverture, fermeture et rechargement vérifiés sur téléphone, aucun rappel fixe restant.
 
+## Tutoriel et accès ICR — 9 décembre 2026
+- [x] Ajouter un tutoriel partenaire : dossier, fiches, planning interne, invitation et affectation ; raccourcis vérifiés sur téléphone sans débordement ni erreur.
+- [x] Envoyer à Anaïs le lien privé ICR et le guide, avec copie à l’entreprise ; envoi accepté par le service.
+
 ## Imports partenaires — heures et fiches (9 décembre 2026)
 - [x] Conserver les heures de début et de fin à la lecture et à l’enregistrement.
 - [x] Importer les fiches seules ou en lot avec rapprochement privé et confirmation groupée.
