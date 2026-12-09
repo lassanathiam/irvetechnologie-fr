@@ -39,13 +39,17 @@ export function AttachementsPartenaireBoard({ documents, busy, refreshing, onRef
       <p className="break-words text-sm font-bold"><FileText className="mr-1.5 inline size-4 text-primary" />{titreAttachement(a)}</p>
       <p className="text-xs text-muted-foreground">{date(a.date_emission)} · {euros(Number(a.total_ht))} HT</p>
       {a.accepted_at && <p className="break-words text-xs text-muted-foreground"><CheckCircle2 className="mr-1 inline size-3.5" />Validé par {a.signataire_nom || 'le partenaire'} le {date(a.accepted_at)}</p>}
-      <p className="break-words text-xs">{a.bon_commande ? `Commande : ${a.bon_commande}` : 'Commande non renseignée'}</p>
+      {a.vente_directe
+        ? <p className="break-words text-xs font-semibold text-primary">Vente directe — devis accepté{a.objet ? ` · ${a.objet}` : ''}</p>
+        : <p className="break-words text-xs">{a.bon_commande ? `Commande : ${a.bon_commande}` : 'Commande non renseignée'}</p>}
       {a.facture && <div className="space-y-1 rounded-lg bg-muted/40 p-2 text-xs">
         <p className="break-words font-semibold">Facture {a.facture.numero}{a.facture.statut === 'annulee' ? ' · Annulée' : a.facture.statut === 'brouillon' ? ' · Brouillon' : ''}</p>
         {a.facture.depose_at && <p>Déposée le {date(a.facture.depose_at)}</p>}
         {a.facture.paid_at ? <p className="font-semibold text-operational">Payée le {date(a.facture.paid_at)}</p> : a.facture.statut === 'payee' ? <p className="font-semibold text-operational">Paiement enregistré</p> : a.facture.date_echeance ? <p>Échéance : {date(a.facture.date_echeance)}</p> : null}
       </div>}
-      <Button variant="outline" asChild className="h-auto min-h-10 w-full whitespace-normal px-2 py-2 text-xs"><Link to="/attachement/$token" params={{ token: a.public_token }}><ArrowUpRight className="shrink-0" />{aValider ? 'Consulter et valider' : 'Consulter et télécharger'}</Link></Button>
+      <Button variant="outline" asChild className="h-auto min-h-10 w-full whitespace-normal px-2 py-2 text-xs">{a.vente_directe
+        ? <Link to="/facture-client/$token" params={{ token: a.public_token }}><ArrowUpRight className="shrink-0" />Consulter la facture</Link>
+        : <Link to="/attachement/$token" params={{ token: a.public_token }}><ArrowUpRight className="shrink-0" />{aValider ? 'Consulter et valider' : 'Consulter et télécharger'}</Link>}</Button>
       {(colonne === 'validation' || colonne === 'correction') && <Button variant="ghost" className="h-auto min-h-9 w-full whitespace-normal px-2 text-xs" disabled={busy} onClick={() => onCorrection(a.id)}>Demander une correction</Button>}
       {colonne === 'correction' && a.demande_correction && <p className="break-words text-xs text-destructive">Demande transmise : {a.demande_correction}</p>}
     </article>;

@@ -900,9 +900,10 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
   const { partenaire, supabaseAdmin } = await loadPartenaire(data);
   if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
-  const { documentsDuPartenaire } = await import('./partenaire-documents.server');
+  const { documentsDuPartenaire, facturesDirectesDuPartenaire } = await import('./partenaire-documents.server');
   const [documents, transmissions, dossiers] = await Promise.all([
-   documentsDuPartenaire(supabaseAdmin, partenaire),
+   Promise.all([documentsDuPartenaire(supabaseAdmin, partenaire), facturesDirectesDuPartenaire(supabaseAdmin, partenaire)])
+    .then(([attaches, directes]) => [...attaches.map(a => ({ ...a, vente_directe: false as const })), ...directes]),
    supabaseAdmin.from('partenaire_transmissions').select('id,nature,nom,commentaire,rendezvous_id,statut,reponse,created_at,traite_at,mode_integration').eq('partenaire_id',partenaire.id).order('created_at',{ascending:false}).limit(200),
    supabaseAdmin.from('rendezvous').select('id,client_nom').eq('partenaire_id',partenaire.id).limit(2000),
   ]);
