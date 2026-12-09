@@ -5,8 +5,35 @@ async function ocrLocal(image: Blob | HTMLCanvasElement): Promise<string> {
   const source = await import("tesseract.js/dist/worker.min.js?raw");
   const workerPath = URL.createObjectURL(new Blob([source.default], { type: "text/javascript" }));
   const worker = await createWorker("fra", 1, { workerPath });
-  try { return (await worker.recognize(image)).data.text; }
+  try {
+    // Lecture mot par mot : une feuille penchée ou un tableau ne mélangent plus les lignes, reconstruites ensuite.
+    await worker.setParameters({ tessedit_pageseg_mode: "11" as never });
+    const { data } = await worker.recognize(image, {}, { text: true, blocks: true });
+    const mots: MotLu[] = (data.blocks ?? []).flatMap((bl) => bl.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words.map((w) => (
+      { texte: w.text, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, confiance: w.confidence })))));
+    return mots.length ? lignesDepuisMots(mots) : data.text;
+  }
   finally { await worker.terminate(); URL.revokeObjectURL(workerPath); }
+}
+
+export type MotLu = { texte: string; x0: number; x1: number; y0: number; y1: number; confiance: number };
+
+/** Rebuilds text lines from word positions: each word joins the line whose last word sits at its height, so a tilted page keeps label and value together. */
+export function lignesDepuisMots(mots: MotLu[]): string {
+  const utiles = mots.filter((m) => m.texte.trim() && m.confiance >= 30).sort((a, b) => a.x0 - b.x0);
+  const lignes: MotLu[][] = [];
+  for (const m of utiles) {
+    const cy = (m.y0 + m.y1) / 2;
+    let choix: MotLu[] | null = null, ecart = Infinity;
+    for (const l of lignes) {
+      const d = l[l.length - 1];
+      if (!d || m.x0 < d.x1 - 5) continue;
+      const e = Math.abs(cy - (d.y0 + d.y1) / 2);
+      if (e < 0.55 * Math.max(m.y1 - m.y0, d.y1 - d.y0, 20) && e < ecart) { choix = l; ecart = e; }
+    }
+    if (choix) choix.push(m); else lignes.push([m]);
+  }
+  return lignes.sort((a, b) => (a[0]?.y0 ?? 0) + (a[0]?.y1 ?? 0) - (b[0]?.y0 ?? 0) - (b[0]?.y1 ?? 0)).map((l) => l.map((m) => m.texte.trim()).join(" ")).join("\n");
 }
 
 /** Phone photos are redrawn upright at a readable size: heavy pictures are accepted and OCR stays fast. */
@@ -39,12 +66,13 @@ async function dessinerPhoto(f: Blob, cote: number, lisible: boolean): Promise<H
   return canvas;
 }
 
-const gris = (px: Uint8ClampedArray, i: number) => 0.299 * (px[i] ?? 0) + 0.587 * (px[i + 1] ?? 0) + 0.114 * (px[i + 2] ?? 0);
+const clair = (px: Uint8ClampedArray, i: number) => Math.max(px[i] ?? 0, px[i + 1] ?? 0, px[i + 2] ?? 0);
 
 /** Greyscale where each point is compared with the paper around it: shadows and uneven light stop hiding the text. */
 export function egaliserEclairage(px: Uint8ClampedArray, fond: Uint8ClampedArray): void {
   for (let i = 0; i < px.length; i += 4) {
-    const rapport = gris(px, i) / Math.max(1, gris(fond, i));
+    // Canal le plus clair : un surligneur jaune ou vert devient blanc, l'encre noire reste noire.
+    const rapport = clair(px, i) / Math.max(1, clair(fond, i));
     const g = Math.max(0, Math.min(255, Math.round(((rapport - 0.45) / 0.45) * 255)));
     px[i] = g; px[i + 1] = g; px[i + 2] = g;
   }

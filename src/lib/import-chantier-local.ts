@@ -94,6 +94,26 @@ export function remarquesUtiles(texte: string): string | null {
   return out.join("\n").slice(0, 600) || null;
 }
 
+const RE_REFERENCE = /\b[A-Z]{2,4}\d{5,9}\b/;
+const RE_RUBRIQUE = /^[\s|\[\]_.'‘’-]*(client|nom du client|b[ée]n[ée]ficiaire|adresse(?: du chantier| d'intervention)?|t[ée]l[ée]phone|t[ée]l\.?|portable|mail|e-?mail|courriel|date d'intervention|intervention|mat[ée]riel|d[ée]signation|type de pose|r[ée]f[ée]rence|n[°o] ?dossier)\s+(?![:=])(\S.*?)[\s|\\\[\]]*$/i;
+
+/** Fiches en tableau lues en photo (« Client   Jean Dupont », sans deux-points) : chaque rubrique redevient « Libellé : valeur ». */
+export function rubriquesTableau(texte: string): string {
+  const lignes = texte.split("\n");
+  const lues = lignes.map((l) => {
+    if (/[\t;]/.test(l)) return null;
+    const m = l.match(RE_RUBRIQUE);
+    if (!m?.[1] || !m[2]) return null;
+    // « Client Adresse Ville » est une ligne de titres de colonnes, pas une rubrique.
+    if (colonneImport(m[2].split(/\s+/)[0] ?? "")) return null;
+    const libelle = /^intervention$/i.test(m[1]) ? "Date d'intervention" : m[1];
+    return `${libelle} : ${m[2].replace(/\s*@\s*/g, "@")}`;
+  });
+  // Une ligne isolée peut être une phrase ; trois rubriques au moins signalent une fiche.
+  if (lues.filter(Boolean).length < 3) return texte;
+  return lignes.map((l, i) => lues[i] ?? l).join("\n");
+}
+
 function lireClient(texte: string): string | null {
   const explicite = valeur(texte, "client(?:_nom)?|nom(?: et pr[ée]nom)? du client|nom du b[ée]n[ée]ficiaire|b[ée]n[ée]ficiaire|propri[ée]taire|demandeur|occupant|particulier");
   if (explicite) return nomPersonne(explicite) ?? nomPersonne(explicite.match(/\b(?:Mme|Monsieur|Madame|Mr|M\.)\s+[^\n;,|—–.]+/i)?.[0]);
@@ -109,10 +129,15 @@ function analyse(texteBrut: string, maintenant: Date): RdvExtrait & { technicien
   // Les fiches ENSIO impriment le numéro du sous-traitant (IRVE) : on prend le premier numéro qui n'est pas le nôtre.
   const telephone = premierTelephoneClient(texte);
   const cp = texte.match(/\b\d{5}\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ '\-]*/)?.[0]?.trim() ?? null;
-  const adresse = valeur(texte, "adresse(?: du chantier| d'intervention)?") ?? texte.match(/\b\d{1,4}\s*(?:bis\s+|ter\s+)?(?:rue|avenue|av\.|boulevard|bd|route|chemin|impasse|allée|allee|place|lieu-dit)\s+[^\n;,|—–]+/i)?.[0]?.replace(/\s*\d{5}\s.*$/, "").trim() ?? "";
+  const adresse = valeur(texte, "adresse(?: du chantier| d'intervention)?")?.replace(/,?\s*\d{5}\s.*$/, "").trim() || texte.match(/\b\d{1,4}\s*(?:bis\s+|ter\s+)?(?:rue|avenue|av\.|boulevard|bd|route|chemin|impasse|allée|allee|place|lieu-dit)\s+[^\n;,|—–]+/i)?.[0]?.replace(/\s*\d{5}\s.*$/, "").trim() || "";
   const n = norm(texteBrut);
   const type: RdvExtrait["type"] = /depannage|\bsav\b/.test(n) ? "sav" : /maintenance/.test(n) ? "maintenance" : /visite/.test(n) && !/visite technique (?:faite|realisee|effectuee)/.test(n) ? "visite" : /controle/.test(n) ? "controle" : "installation";
-  const debut = dateLocaleImport(texte, maintenant);
+  // Rubrique de date explicite : elle prime sur le reste du document ; sans heure, le rendez-vous est placé à 8 h, à confirmer.
+  const ligneDate = valeur(texte, "date d'intervention|intervention");
+  const dateSeule = ligneDate && RE_DATE.test(norm(ligneDate)) ? ligneDate : null;
+  const dateHeure = dateSeule ? dateLocaleImport(`${dateSeule} ${valeur(texte, "heure|horaire|cr[ée]neau") ?? ""}`, maintenant) : null;
+  const debut = dateSeule ? dateHeure ?? dateLocaleImport(`${dateSeule} 8h00`, maintenant) : dateLocaleImport(texte, maintenant);
+  const heureAConfirmer = dateSeule && !dateHeure && debut ? "Heure à confirmer : non indiquée sur la fiche, rendez-vous placé à 8 h." : null;
   const plage = texte.match(/\b\d{1,2}[h:]\s*\d{0,2}\s*(?:et|à|a|-|–|\/|jusqu'à)\s*(\d{1,2})[h:]?\s*(\d{2})?\b/i);
   const fin = plage && Number(plage[1]) < 24 && Number(plage[2] ?? 0) < 60 ? `${pad(Number(plage[1]))}:${pad(Number(plage[2] ?? 0))}` : null;
   const remarques = remarquesUtiles(texte);
@@ -120,12 +145,12 @@ function analyse(texteBrut: string, maintenant: Date): RdvExtrait & { technicien
     client_nom: lireClient(texte) ?? "Client à préciser",
     reseau_client: valeur(texte, "réseau(?:_client)?|reseau(?:_client)?|enseigne|opérateur|operateur") ?? detecterReseauClient(texte),
     client_telephone: telephone,
-    client_email: texte.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? null,
+    client_email: texte.replace(/\s*@\s*/g, "@").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? null,
     adresse, cp_ville: valeur(texte, "cp.?ville|code postal(?: et ville)?") ?? cp,
     date_debut: debut, creneau_fin: fin, type,
     designation: valeur(texte, "désignation|designation|matériel|materiel|prestation"),
-    numero_dossier: valeur(texte, "(?:n[°o]\\s*)?(?:dossier|ticket|commande|référence|reference)"),
-    notes: [remarques, technicien ? `Visite technique faite par : ${technicien}` : null].filter(Boolean).join("\n") || null,
+    numero_dossier: valeur(texte, "(?:n[°o]\\s*)?(?:dossier|ticket|commande|référence|reference)") ?? texteBrut.match(RE_REFERENCE)?.[0] ?? null,
+    notes: [remarques, heureAConfirmer, technicien ? `Visite technique faite par : ${technicien}` : null].filter(Boolean).join("\n") || null,
     technicien, remarques,
   };
 }
@@ -223,7 +248,7 @@ export function decouperParAdresse(texte: string): { bloc: string; jour: string 
 
 /** Deterministic extraction only: retains source and leaves unknown fields empty for review. */
 export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait[] {
-  const texte = nettoyerTexteLu(brut);
+  const texte = rubriquesTableau(nettoyerTexteLu(brut));
   if (!texte.trim()) return [];
   const lignes = texte.trim().split(/\r?\n/);
   const titres = (l: string) => l.split(separateur(l)).map(colonneImport);
@@ -271,7 +296,9 @@ export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait
     // Les titres du planning ne sont pas des dossiers ; sa date commune reste utilisable.
     return dossiers.map((b) => {
       const rdv = intervention(b, maintenant);
-      return { ...rdv, date_debut: rdv.date_debut ?? dateLocaleImport(`${commun}\n${b}`, maintenant) };
+      // Une seule fiche : la référence imprimée dans son titre (« NOM — QOP021041 ») lui appartient.
+      const reference = dossiers.length === 1 ? commun.match(RE_REFERENCE)?.[0] ?? null : null;
+      return { ...rdv, numero_dossier: rdv.numero_dossier ?? reference, date_debut: rdv.date_debut ?? dateLocaleImport(`${commun}\n${b}`, maintenant) };
     });
   }
   // Planning en texte libre (PDF, photo) : une intervention par adresse. Les fiches à rubriques « Libellé : valeur » restent un seul dossier.
@@ -293,7 +320,7 @@ export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait
 }
 
 export function lireFicheSansIA(brut: string): FicheExtraite {
-  const texte = nettoyerTexteLu(brut);
+  const texte = rubriquesTableau(nettoyerTexteLu(brut));
   const r = analyse(texte, new Date());
   const puissance = texte.match(/\b\d{1,2}(?:[.,]\d)?\s*kW\b/i)?.[0] ?? null;
   const metrage = texte.match(/(?:métrage|metrage|longueur(?: de câble)?|câble|cable)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*m\b/i)?.[1];

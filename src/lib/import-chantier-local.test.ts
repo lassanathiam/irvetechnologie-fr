@@ -1,5 +1,6 @@
 import { describe, expect, it as test } from "bun:test";
-import { dateLocaleImport, lireFicheSansIA, lireRdvSansIA } from "./import-chantier-local";
+import { dateLocaleImport, lireFicheSansIA, lireRdvSansIA, rubriquesTableau } from "./import-chantier-local";
+import { lignesDepuisMots } from "./fichier-chantier-local";
 
 describe("imports de chantier sans IA", () => {
   test("un planning avec un titre et deux clients donne deux interventions gratuites", () => {
@@ -69,5 +70,34 @@ describe("imports de chantier sans IA", () => {
     expect(f.resume).toEqual("7,4 kW\nRemarques : chien dans le jardin");
     const rdv = lireRdvSansIA(`Client : Martin\nAdresse : 12 rue A\n${longue}`)[0];
     expect(rdv?.notes).toEqual(null);
+  });
+});
+
+describe("fiche chantier en tableau prise en photo", () => {
+  const fiche = "HLAVATY — QOP021041\nFiche chantier Qovoltis — informations du portail Softr (cadrage technique)\n[\nClient Jean-Philippe HLAVATY\nAdresse 30 Rue du Docteur Laennec, 35550 Pipriac\nTéléphone 06 15 30 07 98\nMail jean-philippe.hlavaty@ parthena.com\nIntervention Lundi 21/12/2026 — horaire et agent(s) à compléter\nMatériel Qobox mini prise T2S — Parthéna\n| Type de pose Borne murale\n1H PL 4";
+
+  test("les rubriques sans deux-points donnent un rendez-vous complet, placé à 8 h quand l'heure manque", () => {
+    const rows = lireRdvSansIA(fiche, new Date(2026, 11, 9));
+    expect(rows.length).toBe(1);
+    const r = rows[0];
+    expect(r?.client_nom).toBe("Jean-Philippe HLAVATY");
+    expect(r?.adresse).toBe("30 Rue du Docteur Laennec");
+    expect(r?.cp_ville).toBe("35550 Pipriac");
+    expect(r?.client_telephone).toBe("0615300798");
+    expect(r?.client_email).toBe("jean-philippe.hlavaty@parthena.com");
+    expect(r?.date_debut).toBe("2026-12-21T08:00");
+    expect(r?.designation).toBe("Qobox mini prise T2S");
+    expect(r?.numero_dossier).toBe("QOP021041");
+    expect(rows[0]?.notes).toContain("Heure à confirmer");
+  });
+
+  test("une ligne de titres de colonnes ou une phrase isolée ne devient pas une rubrique", () => {
+    expect(rubriquesTableau("Client Adresse Ville\nDupont 3 rue du Stade Nantes")).toBe("Client Adresse Ville\nDupont 3 rue du Stade Nantes");
+    expect(rubriquesTableau("Client absent lors du passage")).toBe("Client absent lors du passage");
+  });
+
+  test("les mots d'une feuille penchée sont remis sur la bonne ligne", () => {
+    const mot = (texte: string, x0: number, y0: number) => ({ texte, x0, x1: x0 + 80, y0, y1: y0 + 30, confiance: 90 });
+    expect(lignesDepuisMots([mot("Dupont", 600, 112), mot("Adresse", 100, 145), mot("Client", 100, 100), mot("Nantes", 600, 157), { ...mot("#", 300, 100), confiance: 5 }])).toBe("Client Dupont\nAdresse Nantes");
   });
 });
