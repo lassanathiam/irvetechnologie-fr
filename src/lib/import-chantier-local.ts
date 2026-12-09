@@ -7,9 +7,14 @@ import { premierTelephoneClient } from "./telephone-client";
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
 const pad = (n: number) => String(n).padStart(2, "0");
+export function heureImport(texte: string): string | null {
+  const m = texte.trim().match(/^(\d{1,2})\s*[hH:.]\s*(\d{2})?$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2] ?? 0) > 59) return null;
+  return `${pad(Number(m[1]))}:${pad(Number(m[2] ?? 0))}`;
+}
 
 export function dateLocaleImport(texte: string, maintenant = new Date()): string | null {
-  const t = norm(texte).replace(/(?:\+33\s?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, " ");
+  const t = norm(texte).replace(/\b(\d{1,2})\s*h\s*(\d{2})\b/g, "$1:$2").replace(/(?:\+33\s?|\b0)[1-9](?:[ .-]?\d{2}){4}\b/g, " ");
   const iso = t.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:t|\s)+(\d{1,2}):(\d{2})/);
   const fr = t.match(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}|\d{2}))?\b/);
   const longue = t.match(new RegExp(`\\b(\\d{1,2})\\s+(${mois.join("|")})(?:\\s+(20\\d{2}))?\\b`));
@@ -133,7 +138,7 @@ function analyse(texteBrut: string, maintenant: Date): RdvExtrait & { technicien
   const n = norm(texteBrut);
   const type: RdvExtrait["type"] = /depannage|\bsav\b/.test(n) ? "sav" : /maintenance/.test(n) ? "maintenance" : /visite/.test(n) && !/visite technique (?:faite|realisee|effectuee)/.test(n) ? "visite" : /controle/.test(n) ? "controle" : "installation";
   // Rubrique de date explicite : elle prime sur le reste du document ; sans heure, le rendez-vous est placé à 8 h, à confirmer.
-  const ligneDate = valeur(texte, "date d'intervention|intervention");
+  const ligneDate = valeur(texte, "date d'intervention|date(?: du)? (?:rdv|rendez-vous)|date|intervention");
   const dateSeule = ligneDate && RE_DATE.test(norm(ligneDate)) ? ligneDate : null;
   const dateHeure = dateSeule ? dateLocaleImport(`${dateSeule} ${valeur(texte, "heure|horaire|cr[ée]neau") ?? ""}`, maintenant) : null;
   const debut = dateSeule ? dateHeure ?? dateLocaleImport(`${dateSeule} 8h00`, maintenant) : dateLocaleImport(texte, maintenant);
@@ -184,7 +189,7 @@ export function colonneImport(cellule: string): string | undefined {
   if (/postal|\bcp\b/.test(c)) return /ville|commune/.test(c) ? "cpville" : "cp";
   if (/ville|commune|localite/.test(c)) return "ville";
   if (/adresse|lieu d'intervention/.test(c)) return "adresse";
-  if (/heure|horaire|creneau/.test(c)) return "heure";
+  if (/heure|horaire|creneau|^(?:debut|fin)$/.test(c)) return /fin/.test(c) ? "fin" : "heure";
   if (/\bdate|\bjour\b|\brdv\b|rendez/.test(c)) return "date";
   if (/reseau|enseigne|operateur/.test(c)) return "reseau";
   if (/client|beneficiaire|\bnom\b|particulier|destinataire/.test(c)) return "client";
@@ -283,7 +288,7 @@ export function lireRdvSansIA(brut: string, maintenant = new Date()): RdvExtrait
       // Une date sans heure n'est pas transformée en rendez-vous, mais elle reste visible pour la relecture.
       const sansHeure = !date && row.date ? `Date indiquée sans heure : ${row.date}` : null;
       return [{ ...r, client_nom: client || "Client à préciser", adresse: row.adresse || "", cp_ville: row.cpville || [row.cp, row.ville].filter(Boolean).join(" ") || null,
-        date_debut: date, reseau_client: row.reseau || r.reseau_client,
+        date_debut: date, creneau_fin: row.fin ? heureImport(row.fin) : r.creneau_fin, reseau_client: row.reseau || r.reseau_client,
         numero_dossier: row.dossier || null, designation: row.designation || null, notes: [row.notes?.trim() || r.notes, sansHeure].filter(Boolean).join("\n") || null }];
     });
   }

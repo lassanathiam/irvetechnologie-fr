@@ -46,3 +46,9 @@ export function chantiersAFicher<T extends { id: string; statut?: string | null 
   const ouverts = chantiers.filter((c) => !CLOS.has(c.statut ?? ""));
   return { ouverts, aChoisir: ouverts.filter((c) => !avecFiche.has(c.id)) };
 }
+
+/** A batch never silently chooses between equally plausible appointments. */
+export function chantierFicheAutomatique(suggestions: { id: string; score: number }[]): string {
+  const [premier, second] = suggestions;
+  return premier && premier.score >= SEUIL_SUR && (!second || premier.score > second.score) ? premier.id : '';
+}
