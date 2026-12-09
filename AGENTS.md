@@ -39,3 +39,4 @@
 - Direct-sale pricing math: only `lib/tarification.ts`; purchase prices, costs and margins stay in admin-only tables via `is_admin()` (why: staff quote without supplier prices).
 - Pro home = /controle; /espace kept under Administration; sidebar has 5 poles (why: no duplicate dashboard).
 - Portal status tabs: `ongletMission` (lib/mission-terrain.ts), one tab per job (why: counts match lists).
+- Map label styles used outside the pro shell (partner space, technician portal) must carry literal fallbacks for `--dashboard-*` variables, which exist only inside `.pro-shell` (why: labels otherwise render as bare black text).

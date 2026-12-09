@@ -60,17 +60,21 @@ export function AttachementsPartenaireBoard({ documents, busy, refreshing, onRef
       </label>
       <Button variant="outline" size="sm" disabled={refreshing} onClick={onRefresh}><RefreshCw className={refreshing ? 'animate-spin' : ''} />Actualiser le suivi</Button>
     </div>
-    <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-      <div className="min-w-0 rounded-2xl border border-primary/30 bg-primary/5 p-4"><p className="text-xs text-muted-foreground">Total attaché · {mois ? nomMois(mois) : 'toute la période'}</p><p className="mt-1 break-words text-2xl font-extrabold text-primary">{euros(totaux.total_ht)} <span className="text-sm font-semibold">HT</span></p><p className="mt-1 text-xs text-muted-foreground">{totaux.nombre} attachement{totaux.nombre > 1 ? 's' : ''}</p></div>
-      <div className="min-w-0 rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">Reste à régler</p><p className="mt-1 break-words text-2xl font-extrabold">{euros(totaux.reste_ht)} <span className="text-sm font-semibold">HT</span></p></div>
-      <div className="min-w-0 rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">Payé / clôturé</p><p className="mt-1 break-words text-2xl font-extrabold text-operational">{euros(totaux.paye_ht)} <span className="text-sm font-semibold">HT</span></p></div>
+    <div className="min-w-0 rounded-2xl border border-primary/30 bg-card p-4 shadow-xs">
+      <p className="text-xs font-semibold text-muted-foreground">Reste à régler · {mois ? nomMois(mois) : 'toute la période'}</p>
+      <p className="mt-1 break-words text-3xl font-extrabold">{euros(totaux.reste_ht)} <span className="text-sm font-semibold">HT</span></p>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Part déjà payée"><div className="h-full rounded-full bg-operational" style={{ width: `${totaux.total_ht > 0 ? Math.min(100, Math.round((totaux.paye_ht / totaux.total_ht) * 100)) : 0}%` }} /></div>
+      <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        <p className="min-w-0"><span className="block text-xs text-muted-foreground">Total attaché · {totaux.nombre} doc.</span><span className="break-words font-bold text-primary">{euros(totaux.total_ht)} HT</span></p>
+        <p className="min-w-0"><span className="block text-xs text-muted-foreground">Déjà payé</span><span className="break-words font-bold text-operational">{euros(totaux.paye_ht)} HT</span></p>
+      </div>
     </div>
     <div role="tablist" aria-label="Étapes des attachements" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
       {colonnes.map(c => {
         const actif = ouverte?.cle === c.cle;
         return <button key={c.cle} type="button" role="tab" aria-selected={actif} disabled={c.documents.length === 0} onClick={() => setChoix(c.cle)} className={`min-w-0 rounded-xl border border-t-4 p-3 text-left transition disabled:opacity-50 ${TONS[c.cle]} ${actif ? 'bg-card shadow-md ring-2 ring-primary/40' : 'bg-muted/20 hover:bg-card'}`}>
           <span className="flex items-start justify-between gap-2"><span className="min-w-0 break-words text-xs font-bold leading-tight">{c.titre}</span><span className="shrink-0 text-2xl font-extrabold leading-none">{c.documents.length}</span></span>
-          <span className="mt-2 block break-words text-sm font-bold text-foreground">{euros(c.total_ht)} HT</span>
+          {c.documents.length > 0 && <span className="mt-2 block break-words text-sm font-bold text-foreground">{euros(c.total_ht)} HT</span>}
         </button>;
       })}
     </div>

@@ -231,6 +231,10 @@ export function InterventionsMap({
         .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
           maxZoom: 19,
+          // Sur téléphone, charger les tuiles pendant le zoom et garder une marge : pas de carrés vides.
+          updateWhenIdle: false,
+          updateWhenZooming: true,
+          keepBuffer: 4,
         })
         .addTo(map.current);
       layer.current = leaflet.layerGroup().addTo(map.current);
@@ -681,8 +685,8 @@ export function InterventionsMap({
   }
 
   return (
-    <div className="relative isolate w-full min-w-0 max-w-full overflow-hidden rounded-sm border border-border">
-      <div ref={el} role="region" aria-label="Carte des interventions" style={{ height }} className="w-full min-w-0 max-w-full bg-muted" />
+    <div className="relative isolate w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-border">
+      <div ref={el} role="region" aria-label="Carte des interventions" style={{ height, background: "#eef1ee" }} className="w-full min-w-0 max-w-full" />
       {locationError && <p role="alert" className="absolute bottom-16 left-3 right-3 z-[500] rounded-md border border-destructive bg-card p-3 text-sm text-foreground">{locationError}</p>}
       {affectationsVisibles && (
         <div className="absolute top-3 right-3 z-[500]">

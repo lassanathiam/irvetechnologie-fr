@@ -883,9 +883,9 @@ function EspacePartenaire({
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <p>Affectations actualisées automatiquement toutes les 30 secondes.</p>
-          <button type="button" disabled={espace.isFetching} onClick={() => void espace.refetch()} className="min-h-11 rounded-lg border border-border px-3 font-semibold text-primary disabled:opacity-50">Actualiser les dossiers</button>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs text-muted-foreground">
+          <p className="min-w-0">Mise à jour automatique toutes les 30 secondes.</p>
+          <button type="button" disabled={espace.isFetching} onClick={() => void espace.refetch()} className="min-h-11 shrink-0 rounded-lg border border-border bg-card px-3 font-semibold text-primary disabled:opacity-50">Actualiser</button>
         </div>
         {notice && (
           <p className="text-sm text-primary inline-flex items-center gap-2">
@@ -893,16 +893,16 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4 lg:grid-cols-7">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-7">
           {([
-            ['accueil', 'Vue d’ensemble', LayoutDashboard],
+            ['accueil', 'Accueil', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
-            ['imports', 'Imports et fiches', Upload],
-            ['suivi', 'Suivi des travaux', Activity],
+            ['imports', 'Imports', Upload],
+            ['suivi', 'Suivi', Activity],
             ['photos', 'Photos', Images],
             ['documents', 'Finances', Euro],
-            ['notifications', 'Notifications', Bell],
-          ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
+            ['notifications', 'Alertes', Bell],
+          ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm lg:flex-row lg:gap-2 lg:px-3 ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-5 shrink-0 lg:size-4"/><span className="min-w-0 break-words">{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
         {rubrique==='accueil' && <>
@@ -966,6 +966,7 @@ function EspacePartenaire({
                   onSelect={ouvrirDossierDepuisCarte}
                   height={380}
                   scrollWheelZoom
+                  bases={[]}
                 />
               ) : (
                 <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
@@ -1006,6 +1007,7 @@ function EspacePartenaire({
                 onSelect={ouvrirDossierDepuisCarte}
                 height={760}
                 scrollWheelZoom
+                bases={[]}
               />
             </div>
           </div>

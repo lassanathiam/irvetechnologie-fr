@@ -33,7 +33,7 @@ export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois,
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-linear-to-r from-sky-600 via-indigo-600 to-emerald-500 p-3 text-white shadow-md sm:p-4">
+      <div className="rounded-2xl bg-linear-to-r from-indigo-600 to-sky-600 p-3 text-white shadow-md sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Mois précédent" className={bouton} onClick={() => onMois(moisVoisin(mois, -1))}><ChevronLeft className="h-5 w-5" /></button>
@@ -50,7 +50,7 @@ export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois,
           return <li key={cle} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${e.pastille}`}><span className={`h-2.5 w-2.5 rounded-full ${e.point}`} />{e.nom}<span className="font-extrabold">{duMois.filter((d) => etatIntervention(d) === cle).length}</span></li>;
         })}
       </ul>
-      <div role="grid" aria-label={`Calendrier ${titre}`} className="rounded-xl border border-indigo-200 bg-card shadow-sm">
+      <div role="grid" aria-label={`Calendrier ${titre}`} className="overflow-visible rounded-xl border border-indigo-200 bg-card shadow-sm">
         <div role="row" className="grid grid-cols-7 rounded-t-xl border-b border-indigo-200 bg-indigo-50 text-center text-xs font-bold text-indigo-800">
           {["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map((j) => <span role="columnheader" key={j} className="py-2">{j}</span>)}
         </div>
@@ -59,13 +59,13 @@ export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois,
             {semaine.map(({ jour, dansMois }, c) => {
               const liste = jours.get(jour) ?? [];
               return (
-                <div role="gridcell" key={jour} className="group relative border-b border-r border-border last:border-r-0">
+                <div role="gridcell" key={jour} className={`group relative border-r border-border last:border-r-0 ${s === semaines.length - 1 ? "" : "border-b"}`}>
                   <button
                     type="button"
                     aria-pressed={choisi === jour}
                     aria-label={`${jourLong(jour)} : ${liste.length ? `${liste.length} rendez-vous` : "aucun rendez-vous"}`}
                     onClick={() => setChoisi(choisi === jour ? null : jour)}
-                    className={`flex min-h-16 w-full flex-col items-center gap-1 p-1.5 text-sm sm:min-h-20 sm:items-start ${dansMois ? "" : "opacity-40"} ${choisi === jour ? "bg-indigo-100 ring-2 ring-inset ring-indigo-500" : jour === aujourdhui ? "bg-indigo-50" : liste.length ? `${ETATS[etatIntervention(liste[0]!)].fond} hover:brightness-95` : ""}`}
+                    className={`${s === semaines.length - 1 ? (c === 0 ? "rounded-bl-[11px] " : c === 6 ? "rounded-br-[11px] " : "") : ""}flex min-h-16 w-full flex-col items-center gap-1 p-1.5 text-sm sm:min-h-20 sm:items-start ${dansMois ? "" : "opacity-40"} ${choisi === jour ? "bg-indigo-100 ring-2 ring-inset ring-indigo-500" : jour === aujourdhui ? "bg-indigo-50" : liste.length ? `${ETATS[etatIntervention(liste[0]!)].fond} hover:brightness-95` : ""}`}
                   >
                     <span className={`grid h-7 w-7 place-items-center rounded-full font-semibold ${jour === aujourdhui ? "bg-indigo-600 text-white shadow" : ""}`}>{Number(jour.slice(8))}</span>
                     {liste.length > 0 && (
@@ -75,7 +75,7 @@ export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois,
                     )}
                   </button>
                   {liste.length > 0 && (
-                    <div role="tooltip" className={`pointer-events-none invisible absolute top-full z-30 w-64 rounded-xl border border-indigo-200 border-t-4 border-t-indigo-500 bg-card p-3 text-left opacity-0 shadow-xl transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${c >= 4 ? "right-0" : "left-0"}`}>
+                    <div role="tooltip" className={`pointer-events-none invisible absolute top-full z-30 w-64 rounded-xl border border-indigo-200 border-t-4 border-t-indigo-500 bg-card p-3 text-left opacity-0 shadow-xl transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${c <= 1 ? "left-0" : c >= 5 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>
                       <p className="text-sm font-bold capitalize">{jourLong(jour)}</p>
                       <ul className="mt-2 space-y-1.5">
                         {liste.slice(0, 6).map((d) => (
