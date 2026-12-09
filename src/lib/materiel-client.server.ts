@@ -40,7 +40,7 @@ async function trouver(db: Db, partenaireId: string | null, numero: string): Pro
 export async function stockPartenaire(db: Db, partenaireId: string) {
   const [bornes, techs, ops] = await Promise.all([
     db.from('materiel_client').select(CHAMPS).eq('partenaire_id', partenaireId).order('updated_at', { ascending: false }).limit(2000),
-    db.from('mission_techniciens').select('id,nom').eq('actif', true).order('nom'),
+    db.from('mission_techniciens').select('id,nom').eq('actif', true).or(`partenaire_id.is.null,partenaire_id.eq.${partenaireId}`).order('nom'),
     db.from('materiel_operateurs').select('id,nom,prefixe').eq('partenaire_id', partenaireId).order('nom'),
   ]);
   if (bornes.error) throw new Error('Lecture du stock impossible.');

@@ -2991,7 +2991,9 @@ function PlanningPage() {
                                     style={{ background: couleurPartenaire(r.partenaire)! }}
                                   />
                                 )}
-                                {r.origine === "sous_traitance"
+                                {r.interne_partenaire
+                                  ? `Chantier interne${r.partenaire ? ` · ${r.partenaire}` : ""} · hors facturation`
+                                  : r.origine === "sous_traitance"
                                   ? `Sous-traitance${r.partenaire ? ` · ${r.partenaire}` : ""}`
                                   : "Client direct"}
                               </span>

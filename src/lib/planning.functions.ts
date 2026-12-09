@@ -2410,7 +2410,7 @@ export const affecterTechnicien = createServerFn({ method: "POST" })
     // Le portail suit toujours l'affectation du Planning ; un chantier clôturé garde son historique.
     let portail: { mission_technicien_id: string | null; tournee_id?: string; tournee_ordre?: number } | null = null;
     if (missionModifiable(rdv.statut, rdv.termine_at)) {
-      const { data: techs } = await context.supabase.from("mission_techniciens").select("id, nom").eq("actif", true);
+      const { data: techs } = await context.supabase.from("mission_techniciens").select("id, nom").eq("actif", true).is("partenaire_id", null);
       const cible = technicienPortailPourNom(tech?.nom ?? data.technicien, techs ?? []);
       portail = { mission_technicien_id: cible?.id ?? null };
       if (cible) {

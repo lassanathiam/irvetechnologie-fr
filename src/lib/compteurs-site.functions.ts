@@ -27,7 +27,7 @@ export function compter(rows: { type: string; statut: string; etiquettes: string
 export const getCompteursPublics = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const [{ data: rows }, { data: reg }] = await Promise.all([
-    supabaseAdmin.from("rendezvous").select("type, statut, etiquettes").in("statut", ["termine", "realise"]).limit(10000),
+    supabaseAdmin.from("rendezvous").select("type, statut, etiquettes").in("statut", ["termine", "realise"]).eq("interne_partenaire", false).limit(10000),
     supabaseAdmin.from("app_settings").select("valeur").eq("cle", CLE).maybeSingle(),
   ]);
   return compter(rows ?? [], lire(reg?.valeur));

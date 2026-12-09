@@ -1,5 +1,6 @@
 import { MaterielPartenaire } from "@/components/MaterielPartenaire";
-import { ScanLine } from "lucide-react";
+import { ScanLine, HardHat } from "lucide-react";
+import { EquipePartenaire } from "@/components/EquipePartenaire";
 import { NotificationsPartenaire } from "@/components/NotificationsPartenaire";
 import { Bell } from "lucide-react";
 import { TelechargerDossiersPartenaire } from "@/components/TelechargerDossiersPartenaire";
@@ -14,7 +15,7 @@ import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import { metrageInclusDefaut } from "@/lib/planning.functions";
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -73,6 +74,7 @@ export const Route = createFileRoute("/partenaire/$token")({
   validateSearch: (s) => ({
     rubrique: typeof s["rubrique"] === "string" ? s["rubrique"] : "accueil",
     ...(typeof s["vue"] === "string" ? { vue: s["vue"] } : {}),
+    ...(typeof s["nouveau"] === "string" ? { nouveau: s["nouveau"] } : {}),
     ...(typeof s["etape"] === "string" ? { etape: s["etape"] } : {}),
     ...(typeof s["periode"] === "string" ? { periode: s["periode"] } : {}),
     ...(typeof s["date_agenda"] === "string" ? { date_agenda: s["date_agenda"] } : {}),
@@ -378,7 +380,7 @@ function EspacePartenaire({
   const [carteGrande, setCarteGrande] = useState(false);
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
-  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'stock', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'stock', 'equipe', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -400,7 +402,11 @@ function EspacePartenaire({
     retry: 1,
   });
 
-  const [form, setForm] = useState(false);
+  const qcEquipe = useQueryClient();
+  const [formOuvert, setForm] = useState(false);
+  const form = formOuvert || recherche.nouveau === 'interne';
+  const [interneChoisi, setInterne] = useState<boolean | null>(null);
+  const interne = interneChoisi ?? recherche.nouveau === 'interne';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -538,6 +544,7 @@ function EspacePartenaire({
           notes: get("notes") || null,
           materiel_statut: (get("materiel_statut") ||
             "en_cours") as (typeof MATERIEL_STATUTS)[number],
+          interne,
           nature_dossier: (get("nature_dossier") || null) as
             | "installation"
             | "remplacement"
@@ -558,8 +565,11 @@ function EspacePartenaire({
         },
       });
       if (!resultat?.ok) throw new Error("Le dossier n'a pas pu être enregistré.");
-      setNotice("Dossier transmis à IRVE Technologie.");
+      setNotice(interne ? "Chantier interne créé. Affectez-le à un technicien dans « Équipe »." : "Dossier transmis à IRVE Technologie.");
       setForm(false);
+      setInterne(null);
+      void qcEquipe.invalidateQueries({ queryKey: ["equipe-partenaire", token] });
+      if (recherche.nouveau) void navigate({ to: "/partenaire/$token", params: { token }, search: { rubrique: interne ? "equipe" : "planning" }, replace: true });
       setRdvAPrendre(true);
       setMaterielFourni({});
       setMaterielAutre("");
@@ -903,7 +913,7 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-8">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xs lg:grid-cols-9">
           {([
             ['accueil', 'Accueil', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
@@ -911,12 +921,14 @@ function EspacePartenaire({
             ['suivi', 'Suivi', Activity],
             ['photos', 'Photos', Images],
             ['stock', 'Bornes', ScanLine],
+            ['equipe', 'Équipe', HardHat],
             ['documents', 'Finances', Euro],
             ['notifications', 'Alertes', Bell],
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm lg:flex-row lg:gap-2 lg:px-3 ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-5 shrink-0 lg:size-4"/><span className="min-w-0 break-words">{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
         {rubrique==='stock' && <MaterielPartenaire token={token} session={session} />}
+        {rubrique==='equipe' && <EquipePartenaire token={token} session={session} entreprise={espace.data?.nom ?? ''} />}
         {rubrique==='accueil' && <>
           <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-7">
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
@@ -1039,6 +1051,15 @@ function EspacePartenaire({
         ) : (
           <form onSubmit={submit} className="bg-card border border-border rounded-xl p-5 grid gap-4">
             <h1 className="font-semibold text-sm">Nouveau dossier d'intervention</h1>
+
+            <fieldset className="grid grid-cols-2 gap-2" aria-label="Qui réalise le chantier ?">
+              {([[false, "Confié à IRVE Technologie", "Nos techniciens interviennent"], [true, "Chantier interne", "Votre équipe intervient"]] as const).map(([valeur, titre, aide]) => (
+                <button key={titre} type="button" aria-pressed={interne === valeur} onClick={() => setInterne(valeur)} className={`rounded-lg border px-3 py-2.5 text-left ${interne === valeur ? "border-primary bg-primary/10" : "border-border"}`}>
+                  <span className="block text-sm font-bold">{titre}</span>
+                  <span className="block text-xs text-muted-foreground">{aide}</span>
+                </button>
+              ))}
+            </fieldset>
 
             <div>
               <span className="text-mono text-xs text-muted-foreground">Nature du dossier</span>
@@ -1203,7 +1224,7 @@ function EspacePartenaire({
               </button>
               <button
                 type="button"
-                onClick={() => setForm(false)}
+                onClick={() => { setForm(false); setInterne(null); if (recherche.nouveau) void navigate({ to: "/partenaire/$token", params: { token }, search: { rubrique: "planning" }, replace: true }); }}
                 className="text-sm text-muted-foreground px-4 py-2.5"
               >
                 Annuler

@@ -21,6 +21,7 @@ export const Route = createFileRoute("/api/public/hooks/rappels-rdv")({
           .from("rendezvous")
           .select("id, client_nom, adresse, cp_ville, date_debut, technicien, reseau_client, creneau_fin")
           .eq("archive", false)
+          .eq("interne_partenaire", false)
           .neq("statut", "annule")
           .gte("date_debut", new Date(Date.now()).toISOString())
           .lte("date_debut", new Date(Date.now() + 2 * 86400_000).toISOString())

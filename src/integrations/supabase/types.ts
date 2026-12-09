@@ -1739,6 +1739,7 @@ export type Database = {
           email_copie: string | null
           id: string
           nom: string
+          partenaire_id: string | null
           pin_hash: string | null
           telephone: string | null
           tentatives: number
@@ -1755,6 +1756,7 @@ export type Database = {
           email_copie?: string | null
           id?: string
           nom: string
+          partenaire_id?: string | null
           pin_hash?: string | null
           telephone?: string | null
           tentatives?: number
@@ -1770,12 +1772,21 @@ export type Database = {
           email_copie?: string | null
           id?: string
           nom?: string
+          partenaire_id?: string | null
           pin_hash?: string | null
           telephone?: string | null
           tentatives?: number
           token?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "mission_techniciens_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       mission_tournee_membres: {
         Row: {
@@ -2548,6 +2559,7 @@ export type Database = {
           etiquettes: string[]
           facture_envoyee_at: string | null
           id: string
+          interne_partenaire: boolean
           lat: number | null
           lng: number | null
           maintenance_type: string | null
@@ -2638,6 +2650,7 @@ export type Database = {
           etiquettes?: string[]
           facture_envoyee_at?: string | null
           id?: string
+          interne_partenaire?: boolean
           lat?: number | null
           lng?: number | null
           maintenance_type?: string | null
@@ -2727,6 +2740,7 @@ export type Database = {
           etiquettes?: string[]
           facture_envoyee_at?: string | null
           id?: string
+          interne_partenaire?: boolean
           lat?: number | null
           lng?: number | null
           maintenance_type?: string | null

@@ -358,6 +358,13 @@
       "when": 1796846895289,
       "tag": "0050_lier_partenaire_nom_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796847276455,
+      "tag": "0051_equipe_partenaire",
+      "breakpoints": true
     }
   ]
 }

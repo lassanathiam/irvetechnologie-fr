@@ -102,7 +102,8 @@ function ControlePage() {
     return () => window.clearInterval(minute);
   }, []);
 
-  const rows = (list.data ?? []) as ChantierControle[];
+  // Les chantiers internes d'un partenaire ne sont pas le travail de l'entreprise : hors pilotage.
+  const rows = (list.data ?? []).filter((r) => !r.interne_partenaire) as ChantierControle[];
   const duJour = useMemo(() => chantiersDuJour(rows, maintenant), [rows, maintenant]);
   const periode: PeriodeControle = periodeChoisie ?? (duJour.length > 0 ? "jour" : "semaine");
   const periodeInfo = PERIODES.find((p) => p.id === periode) ?? PERIODES[0]!;

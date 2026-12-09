@@ -17,8 +17,8 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   const {data:staff}=await context.supabase.rpc('is_staff');
   if(!staff) throw new Error('Accès réservé aux responsables.');
   const [ts,rs]=await Promise.all([
-    context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif,base_adresse,base_lat,base_lng').order('nom'),
-    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
+    context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif,base_adresse,base_lat,base_lng').is('partenaire_id',null).order('nom'),
+    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).eq('interne_partenaire',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
   ]);
   if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
   return {techniciens:ts.data??[],rdvs:rs.data??[]};
@@ -26,7 +26,7 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
 export const basesTechniciens = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const {data:staff}=await context.supabase.rpc('is_staff');
   if(!staff) return [];
-  const {data,error}=await context.supabase.from('mission_techniciens').select('id,nom,base_adresse,base_lat,base_lng').eq('actif',true).order('nom');
+  const {data,error}=await context.supabase.from('mission_techniciens').select('id,nom,base_adresse,base_lat,base_lng').eq('actif',true).is('partenaire_id',null).order('nom');
   if(error) return [];
   return data??[];
 });
@@ -59,7 +59,7 @@ export const supprimerTechnicien=createServerFn({method:'POST'}).middleware([req
 export const affecterMission=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((raw:unknown)=>z.object({id:z.string().uuid(),technicien_id:z.string().uuid().nullable(),tournee_id:z.string().uuid().nullable().default(null),ordre:z.number().int().min(1).max(10000).default(1)}).parse(raw)).handler(async({data,context})=>{
   const {data:staff}=await context.supabase.rpc('is_staff');
   if(!staff) throw new Error('Accès réservé aux responsables.');
-  const {data:tech}=data.technicien_id ? await context.supabase.from('mission_techniciens').select('id,nom').eq('id',data.technicien_id).eq('actif',true).maybeSingle():{data:null};
+  const {data:tech}=data.technicien_id ? await context.supabase.from('mission_techniciens').select('id,nom').eq('id',data.technicien_id).eq('actif',true).is('partenaire_id',null).maybeSingle():{data:null};
   if(data.technicien_id&&!tech) throw new Error('Technicien inactif ou introuvable.');
   const {data:rdv,error:read}=await context.supabase.from('rendezvous').select('id,tournee_id,mission_technicien_id,statut,termine_at,updated_at').eq('id',data.id).eq('archive',false).single();
   if(read||!rdv||rdv.termine_at||['termine','realise','annule'].includes(rdv.statut)) throw new Error('Ce chantier est déjà terminé : il ne peut plus être envoyé à un technicien. Reprogrammez-le d’abord s’il faut y retourner.');
@@ -170,7 +170,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     const patch=patchReplanificationMission(data.motif??'',now);
     const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).eq('updated_at',rdv.updated_at).is('termine_at',null).select('id').maybeSingle();
     if(error||!saved)throw new Error('Le chantier a changé. Actualisez avant de réessayer.');
-    await db.from('notifications').insert({type:'chantier_non_realise',titre:`Dossier à replanifier — ${tech.nom}`,message:`${rdv.client_nom} · ${patch.echec_motif}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+    if(!rdv.interne_partenaire) await db.from('notifications').insert({type:'chantier_non_realise',titre:`Dossier à replanifier — ${tech.nom}`,message:`${rdv.client_nom} · ${patch.echec_motif}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
     return {ok:true};
   }
   if(data.action==='cloturer'&&!rdv.demarre_at) throw new Error('Commencez le chantier avant de le clôturer.');
@@ -189,6 +189,8 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
   if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');
   if(data.action==='cloturer') {
     await db.from('mission_positions').delete().eq('technicien_id',tech.id);
+    // Chantier interne d'un partenaire : ni alerte au bureau ni email de l'entreprise.
+    if(rdv.interne_partenaire) return {ok:true};
     await db.from('notifications').insert({type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
     // Email de fin de chantier envoyé dès la clôture terrain ; un échec d'envoi ne bloque jamais la clôture et ne touche pas à la facturation.
     try {
@@ -201,7 +203,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
 });
 export const ressourcesDossierMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
-  const {db,rdv}=await dossierMission(data);
+  const {db,rdv,tech}=await dossierMission(data);
   const donneur=/axians|infratel/i.test(rdv.partenaire??'')?'axians':'ensio';
   const [catalogue,fiches]=await Promise.all([
     db.from('bordereau_prestations').select('id,actif,donneur_ordre,reference,libelle,prix_unitaire,unite,section').eq('actif',true).eq('donneur_ordre',donneur).order('ordre'),
@@ -212,7 +214,8 @@ export const ressourcesDossierMission=createServerFn({method:'GET'}).inputValida
     const {data:url}=await db.storage.from('documents').createSignedUrl(f.path,120);
     return {id:f.id,nom:f.nom,resume:f.resume,url:url?.signedUrl??null};
   }));
-  return {catalogue:catalogue.data??[],documents};
+  // Les techniciens d'un partenaire ne reçoivent jamais le bordereau de prix de l'entreprise.
+  return {catalogue:tech.partenaire_id?[]:catalogue.data??[],documents};
 });
 export const enregistrerDossierMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({updated_at:z.string(),saisie:saisieDossierMission}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');

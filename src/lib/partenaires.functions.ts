@@ -485,7 +485,7 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
     const { data: dossiers } = await supabaseAdmin
       .from("rendezvous")
       .select(
-        "id, titre, designation, reseau_client, mission_technicien_id, technicien, probleme, probleme_note, echec_motif, client_nom, client_telephone, adresse, cp_ville, lat, lng, date_debut, date_a_confirmer, statut, montant_ht, notes, metrage_m, puissance_borne, phase_installation, type_pose, materiel_statut, materiel_maj_at, nature_dossier, materiel_fourni, demarre_at, termine_at, created_at, metrage_inclus_m, metrage_reel_m, retour_delestage, retour_observations, statut_facturation, echeance_paiement, montant_propose_ht, montant_propose_note, montant_propose_at, montant_valide_at",
+        "id, interne_partenaire, titre, designation, reseau_client, mission_technicien_id, technicien, probleme, probleme_note, echec_motif, client_nom, client_telephone, adresse, cp_ville, lat, lng, date_debut, date_a_confirmer, statut, montant_ht, notes, metrage_m, puissance_borne, phase_installation, type_pose, materiel_statut, materiel_maj_at, nature_dossier, materiel_fourni, demarre_at, termine_at, created_at, metrage_inclus_m, metrage_reel_m, retour_delestage, retour_observations, statut_facturation, echeance_paiement, montant_propose_ht, montant_propose_note, montant_propose_at, montant_valide_at",
       )
       .eq("partenaire_id", partenaire.id)
       .order("created_at", { ascending: false })
@@ -543,6 +543,8 @@ const dossierSchema = tokenSchema.extend({
   notes: z.string().trim().max(2000).optional().nullable(),
   materiel_statut: materielPartenaireSchema.default("en_cours"),
   nature_dossier: z.enum(["installation", "remplacement", "maintenance"]).optional().nullable(),
+  /** Chantier réalisé par l'équipe du partenaire, hors facturation de l'entreprise. */
+  interne: z.boolean().default(false),
   materiel_fourni: z
     .array(z.object({ libelle: z.string().trim().min(1).max(120), quantite: z.number().min(0).max(10000) }))
     .max(40)
@@ -586,7 +588,8 @@ export const creerDossierPartenaire = createServerFn({ method: "POST" })
       date_debut: (dateValide ?? new Date()).toISOString(),
       date_a_confirmer: !dateValide,
       duree_min: 120,
-      montant_ht: data.montant_ht,
+      montant_ht: data.interne ? 0 : data.montant_ht,
+      interne_partenaire: data.interne,
       statut_facturation: "a_facturer",
       materiel_statut: data.materiel_statut,
       materiel_maj_at: new Date().toISOString(),
@@ -1080,3 +1083,23 @@ export const operateurMaterielPartenaire = createServerFn({method:'POST'})
   const {gererOperateur}=await import('./materiel-client.server');
   return gererOperateur(supabaseAdmin,partenaire.id,{action:data.action,nom:data.nom,prefixe:data.prefixe});
  });
+
+/* --------------------- Équipe propre du partenaire -------------------- */
+export const equipePartenaire = createServerFn({method:'POST'}).inputValidator((raw:unknown)=>tokenSchema.parse(raw)).handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  const {equipeDuPartenaire}=await import('./equipe-partenaire.server');
+  return equipeDuPartenaire(supabaseAdmin,partenaire.id);
+});
+export const gererEquipePartenaire = createServerFn({method:'POST'}).inputValidator((raw:unknown)=>tokenSchema.and(z.discriminatedUnion('action',[
+  z.object({action:z.literal('inviter'),nom:z.string().trim().min(2).max(160),telephone:z.string().trim().max(40).nullable()}),
+  z.object({action:z.enum(['revoquer','reactiver','nouveau_lien','supprimer']),id:z.string().uuid()}),
+  z.object({action:z.literal('affecter'),rendezvous_id:z.string().uuid(),technicien_id:z.string().uuid().nullable()}),
+])).parse(raw)).handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(partenaire.type==='sous_traitant') throw new Error('Rubrique réservée aux donneurs d’ordre.');
+  const equipe=await import('./equipe-partenaire.server');
+  if(data.action==='inviter') await equipe.inviterTechnicienPartenaire(supabaseAdmin,partenaire.id,{nom:data.nom,telephone:data.telephone||null});
+  else if(data.action==='affecter') await equipe.affecterChantierPartenaire(supabaseAdmin,partenaire.id,data.rendezvous_id,data.technicien_id);
+  else await equipe.accesTechnicienPartenaire(supabaseAdmin,partenaire.id,data.id,data.action);
+  return {ok:true};
+});

@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { missionAffectee, missionModifiable, positionMissionVisible } from './mission-terrain';
 import { modelePourReseau, modelePourPartenaire } from './rapport-modeles';
-export const MISSION_SELECT = 'id,titre,client_nom,client_email,client_telephone,adresse,cp_ville,date_debut,creneau_fin,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_m,metrage_inclus_m,metrage_reel_m,retour_observations,retour_delestage,retour_repartiteur,maintenance_type,retour_articles,materiel_statut,mission_technicien_id,archive,updated_at';
+export const MISSION_SELECT = 'id,titre,client_nom,client_email,client_telephone,adresse,cp_ville,date_debut,creneau_fin,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_m,metrage_inclus_m,metrage_reel_m,retour_observations,retour_delestage,retour_repartiteur,maintenance_type,retour_articles,materiel_statut,mission_technicien_id,archive,interne_partenaire,updated_at';
 export async function hashSecret(secret: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -21,7 +21,7 @@ export async function codeValide(pin: string, stored: string) {
   return difference === 0;
 }
 export async function accesMission(data: {token:string;session:string}) {
-  const {data:tech,error} = await supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif,pin_hash,base_adresse,base_lat,base_lng').eq('token',data.token).maybeSingle();
+  const {data:tech,error} = await supabaseAdmin.from('mission_techniciens').select('id,nom,telephone,actif,pin_hash,base_adresse,base_lat,base_lng,partenaire_id').eq('token',data.token).maybeSingle();
   if(error || !tech?.actif || !tech.pin_hash) throw new Error('Accès terrain indisponible ou révoqué.');
   const {data:session} = await supabaseAdmin.from('mission_sessions').select('id').eq('technicien_id',tech.id).eq('secret_hash',await hashSecret(data.session)).gt('expires_at',new Date().toISOString()).maybeSingle();
   if(!session) throw new Error('Votre session a expiré. Saisissez votre code personnel.');

@@ -174,7 +174,7 @@ export const listChantiersPeriode = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: rows, error } = await context.supabase
       .from("rendezvous")
-      .select("id, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire, designation, titre")
+      .select("id, interne_partenaire, type, maintenance_type, retour_articles, client_nom, reseau_client, adresse, cp_ville, date_debut, termine_at, montant_ht, puissance_borne, metrage_m, metrage_reel_m, metrage_inclus_m, retour_repartiteur, partenaire, designation, titre")
       .gte("date_debut", `${data.du}T00:00:00`)
       .lte("date_debut", `${data.au}T23:59:59`)
       .ilike("partenaire", `%${data.motcle}%`)
