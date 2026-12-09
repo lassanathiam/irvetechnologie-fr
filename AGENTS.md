@@ -36,5 +36,5 @@
 - PV signatures merge through the browser-safe `src/lib/signatures-pv.ts` rule in every PV save handler: a stored signature and its original signed date are never cleared by a later save (why: signatures must survive dossier closure).
 - Lead origin: `lib/lead-source.ts`; city pages+sitemap: `lib/zones-intervention.ts`; NAP: `config/company.ts`; Google tags via `lib/analytics.ts` after `lib/consentement.ts` consent (why: one source; consent law).
 - Direct-sale pricing math: only `lib/tarification.ts`; purchase prices, costs and margins stay in admin-only tables via `is_admin()` (why: staff quote without supplier prices).
-- Pro home and global manifest start at /controle; legacy /espace and /espace/dashboard permanently redirect there with history replacement. Keep RappelsRdvPopup in ProShell and RappelsRdvBandeau in /controle (why: one home without losing appointment reminders).
+- Pro home and global manifest start at /controle; legacy /espace and /espace/dashboard permanently redirect there with history replacement. Keep RappelsRdvPopup in ProShell only, with no fixed reminder banner in /controle (why: reminders dismiss without cluttering the home).
 - Portal status tabs: `ongletMission` (lib/mission-terrain.ts), one tab per job (why: counts match lists).

@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { ProShell } from "@/components/ProShell";
-import { RappelsRdvBandeau } from "@/components/RappelsRdv";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
@@ -203,8 +202,6 @@ function ControlePage() {
               </Button>
             </div>
           </header>
-
-          <RappelsRdvBandeau />
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             <Carte label={`Rendez-vous (${periodeInfo.label.toLowerCase()})`} valeur={String(avancement.total)} detail={`${km} km planifiés`} accent="blue" onClick={()=>setConsultation({titre:'Rendez-vous',type:'tous'})} />

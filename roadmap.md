@@ -340,3 +340,7 @@
 - [x] Permettre au technicien d’annuler une validation accidentelle sans effacer les preuves ni modifier la facturation ; annulation et rechargement vérifiés sur téléphone, aucun email envoyé.
 - [x] Bloquer la validation et la clôture sans photo enregistrée, dans le portail et le Planning ; 46 tests réussis, ajout/retrait de la dernière photo vérifiés dans le portail.
 - [x] Vérifier les règles et les boutons sur téléphone ; dossier et accès temporaires supprimés, aucune modification de chantier réel.
+
+## Support réunion et rappels — 9 décembre 2026
+- [x] Fournir un PDF court de présentation sur une page, contrôlé visuellement.
+- [x] Retirer le bandeau fixe ; ouverture, fermeture et rechargement vérifiés sur téléphone, aucun rappel fixe restant.
