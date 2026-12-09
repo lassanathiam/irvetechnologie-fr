@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { DocumentsPartenaire } from "@/components/DocumentsPartenaire";
 import { PhotosDossierPartenaire } from "@/components/PhotosDossierPartenaire";
+import { GaleriePhotosPartenaire } from "@/components/GaleriePhotosPartenaire";
+import { Images } from "lucide-react";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AdresseFields } from "@/components/AdresseFields";
@@ -366,7 +368,7 @@ function EspacePartenaire({
   const [carteGrande, setCarteGrande] = useState(false);
   const rubriqueLue = recherche.rubrique;
   const vue = recherche.vue === 'materiel' || recherche.vue === 'finances' ? recherche.vue : 'chantiers';
-  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
+  const rubrique = ['accueil', 'planning', 'imports', 'suivi', 'photos', 'documents', 'notifications'].includes(rubriqueLue) ? rubriqueLue : 'accueil';
   const charger = useServerFn(getEspacePartenaire);
   const creer = useServerFn(creerDossierPartenaire);
   const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
@@ -626,7 +628,7 @@ function EspacePartenaire({
   function renderDossier(d: (typeof dossiers)[number]) {
     return (
       <li key={d.id} className="bg-card border border-border rounded-lg p-3">
-        {dossierPartenaireTelechargeable(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><PhotosDossierPartenaire id={d.id} client={d.client_nom} token={token} session={session}/><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
+        {dossierPartenaireTelechargeable(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><PhotosDossierPartenaire id={d.id} client={d.client_nom} token={token} session={session} nombre={photos.data?.[d.id]?.total ?? 0}/><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
         <ReseauClientBadge nom={d.reseau_client} />
         <ResponsableDossierPartenaire {...d} />
         {etatIntervention(d)==='probleme' && <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><p className="font-semibold text-destructive">{d.statut==='en_pause'?'Intervention en pause':'Problème à traiter'}</p><p className="mt-1 break-words">{d.probleme_note || d.echec_motif || 'Motif non renseigné — à préciser avec l’équipe.'}</p><p className="mt-1 text-xs text-muted-foreground">À reprendre ou reprogrammer avec IRVE. Ce dossier reste visible jusqu’à sa résolution.</p></div>}
@@ -891,15 +893,16 @@ function EspacePartenaire({
           </p>
         )}
 
-        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-6">
+        <nav aria-label="Rubriques de l’espace partenaire" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-2 sm:grid-cols-4 lg:grid-cols-7">
           {([
             ['accueil', 'Vue d’ensemble', LayoutDashboard],
             ['planning', 'Planning', CalendarDays],
             ['imports', 'Imports et fiches', Upload],
             ['suivi', 'Suivi des travaux', Activity],
+            ['photos', 'Photos', Images],
             ['documents', 'Finances', Euro],
             ['notifications', 'Notifications', Bell],
-          ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
+          ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-3 text-center text-sm font-semibold transition ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/><span>{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
         {rubrique==='accueil' && <>
@@ -907,7 +910,7 @@ function EspacePartenaire({
             <p className="text-sm font-semibold text-primary">Votre espace de collaboration</p>
             <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Vos chantiers, du planning au paiement.</h1>
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Transmettez votre planning et vos fiches, suivez nos interventions et retrouvez vos attachements dans un seul espace privé.</p>
-            <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes finances<ArrowRight className="size-4"/></Link></div>
+            <div className="mt-5 flex flex-wrap gap-3"><Link to="/partenaire/$token" params={{token}} search={{rubrique:'imports'}} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><Upload className="size-4"/>Transmettre un planning ou une fiche</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'photos'}} className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700"><Images className="size-4"/>Voir les photos des chantiers</Link><Link to="/partenaire/$token" params={{token}} search={{rubrique:'documents'}} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold">Mes finances<ArrowRight className="size-4"/></Link></div>
           </section>
           <nav aria-label="Onglets de la vue d’ensemble" className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-card p-2">
             {([['chantiers','Chantiers',CalendarDays],['materiel','Matériel',Package],['finances','Finances',Euro]] as const).map(([cle,titre,Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:'accueil',vue:cle}} aria-current={vue===cle?'page':undefined} className={`flex min-h-12 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold ${vue===cle?'bg-primary text-primary-foreground':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-4 shrink-0"/>{titre}</Link>)}
@@ -926,6 +929,7 @@ function EspacePartenaire({
           {vue==='finances' && <DocumentsPartenaire token={token} session={session} rubrique="documents" dossiers={dossiers} />}
           <InstallerApp />
         </>}
+        {rubrique==='photos' && <GaleriePhotosPartenaire dossiers={dossiers} comptes={photos.data} token={token} session={session} />}
         {(rubrique==='imports' || rubrique==='documents') && <DocumentsPartenaire token={token} session={session} rubrique={rubrique} dossiers={dossiers} />}
 
 

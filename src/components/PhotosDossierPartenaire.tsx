@@ -8,7 +8,7 @@ import { RETOUR_CATEGORIES_LABELS } from "@/lib/planning.functions";
 import { photosParEtape } from "@/lib/photos-etapes";
 
 /** Galerie à l'écran des photos d'un chantier : rien n'est téléchargé, les photos s'ouvrent en grand au toucher. */
-export function PhotosDossierPartenaire({ id, client, token, session }: { id: string; client: string; token: string; session: string }) {
+export function PhotosDossierPartenaire({ id, client, token, session, nombre }: { id: string; client: string; token: string; session: string; nombre?: number }) {
   const charger = useServerFn(photosDossierPartenaire);
   const [ouvert, setOuvert] = useState(false);
   const [grand, setGrand] = useState<number | null>(null);
@@ -38,22 +38,23 @@ export function PhotosDossierPartenaire({ id, client, token, session }: { id: st
 
   return (
     <div className="space-y-3">
-      <Button type="button" variant="outline" className="min-h-11" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>
-        <Images /> {ouvert ? "Masquer les photos" : "Voir les photos"}
+      <Button type="button" className="min-h-12 w-full justify-center gap-2 bg-violet-600 text-base font-bold text-white shadow-md hover:bg-violet-700 sm:w-auto" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>
+        <Images className="size-5" /> {ouvert ? "Masquer les photos" : "Voir les photos"}
+        {!ouvert && nombre !== undefined && <span className="rounded-full bg-white px-2 py-0.5 text-sm font-extrabold text-violet-700">{nombre}</span>}
       </Button>
       {ouvert && (
-        <section aria-label={`Photos du chantier ${client}`} className="rounded-xl border border-border bg-background p-3 space-y-4">
+        <section aria-label={`Photos du chantier ${client}`} className="rounded-xl border-2 border-violet-200 bg-violet-50 p-3 space-y-4">
           {q.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Chargement des photos…</p>}
           {q.error && <p role="alert" className="text-sm text-destructive">{q.error.message}</p>}
           {q.isSuccess && !photos.length && <p className="text-sm text-muted-foreground">Aucune photo enregistrée sur ce chantier pour le moment.</p>}
           {q.isSuccess && photos.length > 0 && <p className="text-sm font-semibold">{photos.length} photo{photos.length > 1 ? "s" : ""} · touchez une photo pour l’agrandir</p>}
           {etapes.map((e) => (
             <div key={e.id} className="space-y-2">
-              <h4 className="text-sm font-bold">{e.nom}</h4>
+              <h4 className="inline-flex rounded-full bg-violet-600 px-3 py-1 text-sm font-bold text-white">{e.nom}</h4>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 {e.categories.flatMap((c) => photos.filter((p) => p.categorie === c)).map((p) => (
                   <li key={p.id} className="min-w-0">
-                    <button type="button" onClick={() => setGrand(ordonnees.indexOf(p))} aria-label={`Agrandir : ${libelle(p.categorie)}`} className="block w-full overflow-hidden rounded-lg border border-border bg-muted hover:border-primary">
+                    <button type="button" onClick={() => setGrand(ordonnees.indexOf(p))} aria-label={`Agrandir : ${libelle(p.categorie)}`} className="block w-full overflow-hidden rounded-lg border-2 border-white bg-muted shadow-sm hover:border-violet-500">
                       <img src={p.url} alt={libelle(p.categorie)} loading="lazy" className="aspect-square w-full object-cover" />
                     </button>
                     <p className="mt-1 break-words text-xs text-muted-foreground">{libelle(p.categorie)}{p.legende ? ` — ${p.legende}` : ""}</p>
