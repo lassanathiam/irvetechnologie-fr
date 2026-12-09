@@ -2,7 +2,7 @@
   "name": "Borne de l'Ouest — IRVE Technologie",
   "short_name": "Borne Ouest",
   "description": "Application professionnelle de Borne de l'Ouest, marque de la société IRVE Technologie.",
-  "start_url": "/espace",
+  "start_url": "/controle",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

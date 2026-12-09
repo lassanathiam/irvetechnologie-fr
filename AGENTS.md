@@ -11,7 +11,6 @@
 - Le retour terrain utilise le type du rendez-vous : installation = preuves complètes, maintenance = deux preuves essentielles et câble/métrage seulement si des travaux de câble ont réellement lieu (pourquoi : éviter des photos et champs inutiles en maintenance).
 - Les retours donneur d’ordre utilisent l’email principal et l’email de copie de la fiche partenaire, avec un envoi individuel et dédupliqué à chacun (pourquoi : le service d’email ne propose pas de champ CC natif).
 - Resolve ENSIO document copies through the authenticated partner record and send a separate deduplicated copy; signature copies exclude individual signing links and internal appointment reminders never use document-copy rules, to preserve access boundaries.
-- Le tableau de bord `/espace` utilise seul la composition de référence ; son graphique compte les interventions réellement terminées et son indicateur bleu compte les chantiers terminés à facturer (pourquoi : ne pas présenter les montants cumulés de documents comme de l’activité réelle).
 - Toutes les pages partagent un axe mobile de pleine largeur avec des marges intérieures régulières et sans débordement horizontal (pourquoi : conserver une présentation centrée et stable sur téléphone).
 - Les rapports donneurs d'ordre avec original importé utilisent ce fichier intact comme fond et superposent seulement les valeurs et signatures (pourquoi : préserver le document officiel accepté par le donneur d'ordre).
 - Imported-report values snap above detected printed underlines at document scale; yes/no answers render as prominent text in a separate right-hand response zone, never on printed choices, so the original form stays untouched.
@@ -37,5 +36,5 @@
 - PV signatures merge through the browser-safe `src/lib/signatures-pv.ts` rule in every PV save handler: a stored signature and its original signed date are never cleared by a later save (why: signatures must survive dossier closure).
 - Lead origin: `lib/lead-source.ts`; city pages+sitemap: `lib/zones-intervention.ts`; NAP: `config/company.ts`; Google tags via `lib/analytics.ts` after `lib/consentement.ts` consent (why: one source; consent law).
 - Direct-sale pricing math: only `lib/tarification.ts`; purchase prices, costs and margins stay in admin-only tables via `is_admin()` (why: staff quote without supplier prices).
-- Pro home = /controle; /espace kept under Administration; sidebar has 5 poles (why: no duplicate dashboard).
+- Pro home and global manifest start at /controle; legacy /espace and /espace/dashboard permanently redirect there with history replacement. Keep RappelsRdvPopup in ProShell and RappelsRdvBandeau in /controle (why: one home without losing appointment reminders).
 - Portal status tabs: `ongletMission` (lib/mission-terrain.ts), one tab per job (why: counts match lists).

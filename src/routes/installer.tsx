@@ -58,7 +58,7 @@ function Installer() {
             Accueil
           </Link>
           <span className="text-muted-foreground">·</span>
-          <Link to="/espace" className="text-muted-foreground hover:text-primary underline-offset-2 hover:underline">
+          <Link to="/controle" className="text-muted-foreground hover:text-primary underline-offset-2 hover:underline">
             Espace pro
           </Link>
         </nav>
@@ -126,7 +126,7 @@ function Installer() {
 
         <p className="text-sm text-muted-foreground">
           Une fois installée, l'application s'ouvre directement sur l'espace pro.{" "}
-          <Link to="/espace" className="underline">
+          <Link to="/controle" className="underline">
             Ouvrir l'espace pro
           </Link>
         </p>
