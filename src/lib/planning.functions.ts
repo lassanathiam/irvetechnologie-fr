@@ -1,3 +1,4 @@
+import { missionModifiable, technicienPortailPourNom } from "./mission-terrain";
 import { verifierPhotosChantier } from './validation-chantier';
 import { minutesTravaillees } from "@/lib/planning-terrain";
 import { metrageInclusDefaut } from "@/lib/metrage-inclus";
@@ -2403,9 +2404,22 @@ export const affecterTechnicien = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { data: rdv, error: e1 } = await context.supabase
-      .from("rendezvous").select("lat, lng").eq("id", data.id).single();
+      .from("rendezvous").select("lat, lng, statut, termine_at, tournee_id, mission_technicien_id").eq("id", data.id).single();
     if (e1) throw new Error(e1.message);
     const tech = technicienByNom(data.technicien);
+    // Le portail suit toujours l'affectation du Planning ; un chantier clôturé garde son historique.
+    let portail: { mission_technicien_id: string | null; tournee_id?: string; tournee_ordre?: number } | null = null;
+    if (missionModifiable(rdv.statut, rdv.termine_at)) {
+      const { data: techs } = await context.supabase.from("mission_techniciens").select("id, nom").eq("actif", true);
+      const cible = technicienPortailPourNom(tech?.nom ?? data.technicien, techs ?? []);
+      portail = { mission_technicien_id: cible?.id ?? null };
+      if (cible) {
+        const tour = rdv.tournee_id ?? crypto.randomUUID();
+        const { error: eTour } = await context.supabase.from("mission_tournee_membres").upsert({ tournee_id: tour, technicien_id: cible.id });
+        if (eTour) throw new Error("Inscription à la tournée impossible.");
+        if (!rdv.tournee_id) portail = { ...portail, tournee_id: tour, tournee_ordre: 1 };
+      }
+    }
     const trajet =
       rdv.lat != null && rdv.lng != null
         ? await trajetDepuisBase(Number(rdv.lat), Number(rdv.lng), tech ? { lat: tech.lat, lng: tech.lng } : undefined)
@@ -2414,10 +2428,15 @@ export const affecterTechnicien = createServerFn({ method: "POST" })
       .from("rendezvous")
       .update({
         technicien: tech?.nom ?? data.technicien,
+        ...(portail ?? {}),
         ...(trajet ? { distance_km: trajet.distance_km, duree_trajet_min: trajet.duree_trajet_min } : {}),
       })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (portail && rdv.mission_technicien_id && rdv.mission_technicien_id !== portail.mission_technicien_id) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("mission_positions").delete().eq("technicien_id", rdv.mission_technicien_id);
+    }
     return { ok: true };
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { positionMissionVisible, positionMissionAncienne, missionAffectee, missionModifiable, classerMissionsTerrain, missionsCartographiables, joursMissionTerrain, lundiMissionTerrain, semaineMissionTerrain, rechercherMission, ongletMission, compterOngletsMission, prochaineMission, missionDuJour } from './mission-terrain';
-import { identiteAffectationMission } from './mission-terrain';
+import { identiteAffectationMission, memeTechnicien, technicienPortailPourNom } from './mission-terrain';
 const maintenant = new Date('2026-12-04T10:10:00Z').getTime();
 it('affectation et retrait synchronisent identité et nom sans toucher à la facturation', () => {
   expect(identiteAffectationMission({id:'rayen',nom:'Rayen'})).toEqual({mission_technicien_id:'rayen',technicien:'Rayen'});
@@ -136,5 +136,20 @@ describe('Chantier ouvert à l’arrivée dans le portail', () => {
   it('sans chantier aujourd’hui, ouvre le prochain à venir', () => {
     expect(missionDuJour([m('ancien', '2026-12-01T08:00:00Z'), m('demain', '2026-12-09T08:00:00Z')], matin)?.id).toBe('demain');
     expect(missionDuJour([], matin)).toBeNull();
+  });
+});
+
+describe('Affectation depuis Planning', () => {
+  const portail = [{id:'a',nom:'ALTAJ'},{id:'l',nom:'LASSANA'},{id:'r',nom:'Rayen'}];
+  it('retrouve le portail du technicien à partir du nom du Planning', () => {
+    expect(technicienPortailPourNom('Altaj Mohamed', portail)?.id).toBe('a');
+    expect(technicienPortailPourNom('rayen', portail)?.id).toBe('r');
+    expect(memeTechnicien('LASSANA', 'Lassana Thiam')).toBe(true);
+  });
+  it('ne donne aucun accès sans nom, pour un inconnu ou en cas d’homonymes', () => {
+    expect(technicienPortailPourNom(null, portail)).toBeNull();
+    expect(technicienPortailPourNom('Paul Martin', portail)).toBeNull();
+    expect(technicienPortailPourNom('Altaj Mohamed', [...portail, {id:'x',nom:'Altaj Bis'}])).toBeNull();
+    expect(memeTechnicien(null, null)).toBe(false);
   });
 });

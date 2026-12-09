@@ -105,6 +105,7 @@ import {
 import { ProShell } from "@/components/ProShell";
 import { InterventionsMap, type MapMarker } from "@/components/InterventionsMap";
 import { affecterMission, basesTechniciens } from "@/lib/mission-terrain.functions";
+import { memeTechnicien } from "@/lib/mission-terrain";
 import {
   itineraireEnchaine,
   itineraireDepuisBase,
@@ -608,6 +609,7 @@ function PlanningPage() {
     mutationFn: (p: { id: string; technicien: string | null }) => affecterFn({ data: p }),
     onSuccess: (_r, p) => {
       refresh();
+      qc.invalidateQueries({ queryKey: ["gestion-techniciens"] });
       // Sélectionne le chantier pour redessiner le trajet depuis le domicile du nouvel intervenant.
       setActive(p.id);
       toast.success(p.technicien ? `Chantier affecté à ${p.technicien}` : "Affectation retirée");
@@ -620,6 +622,10 @@ function PlanningPage() {
     queryFn: () => basesTechFn(),
     staleTime: 60_000,
   });
+  // Même liste partout : les techniciens qui ont un portail, sinon les intervenants connus du Planning.
+  const choixTechniciens = techsTerrain.length
+    ? techsTerrain.map((t) => ({ id: t.id, nom: t.nom, prenom: (t.nom.split(" ")[0] ?? t.nom).replace(/^(.)(.*)$/, (_m, a: string, b: string) => a.toUpperCase() + b.toLowerCase()) }))
+    : TECHNICIENS.map((t) => ({ id: t.id, nom: t.nom, prenom: t.nom.split(" ")[0] ?? t.nom }));
   const affecterMissionFn = useServerFn(affecterMission);
   const affecterDepuisCarte = useMutation({
     mutationFn: (p: { id: string; technicien_id: string | null; nom: string | null }) =>
@@ -1433,13 +1439,28 @@ function PlanningPage() {
               <div className="space-y-0 p-5 sm:p-6">
                 <DetailsMissionButton ouvert={plusPour === missionTerrain.id} voisins onToggle={() => setPlusPour((v) => v === missionTerrain.id ? null : missionTerrain.id)} />
                 {plusPour === missionTerrain.id && <div>
-                <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-border pb-4">
-                  <span className="text-sm font-semibold text-muted-foreground">Affectation :</span>
-                  {TECHNICIENS.map((t) => (
-                    <Button key={t.id} size="sm" variant={missionTerrain.technicien === t.nom ? "default" : "outline"} className="h-9" disabled={affecter.isPending || missionTerrain.technicien === t.nom} onClick={() => affecter.mutate({ id: missionTerrain.id, technicien: t.nom })}>
-                      {t.nom.split(" ")[0]}
-                    </Button>
-                  ))}
+                <div className="mb-5 border-b border-border pb-4">
+                  <p className="text-sm font-semibold text-muted-foreground">Technicien affecté</p>
+                  <p className={`mt-1 text-lg font-bold ${missionTerrain.technicien ? "text-foreground" : "text-amber-600"}`}>
+                    {missionTerrain.technicien ? (choixTechniciens.find((t) => memeTechnicien(t.nom, missionTerrain.technicien))?.prenom ?? missionTerrain.technicien) : "Personne pour l’instant"}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">{missionTerrain.technicien ? "Changer de technicien :" : "Affecter à :"}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {choixTechniciens.map((t) => {
+                      const actuel = memeTechnicien(t.nom, missionTerrain.technicien);
+                      return (
+                        <Button key={t.id} size="sm" variant={actuel ? "default" : "outline"} className="h-10 min-w-20" disabled={affecter.isPending || actuel} onClick={() => affecter.mutate({ id: missionTerrain.id, technicien: t.nom })}>
+                          {t.prenom}
+                        </Button>
+                      );
+                    })}
+                    {missionTerrain.technicien && (
+                      <Button size="sm" variant="outline" className="h-10 border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700" disabled={affecter.isPending} onClick={() => { if (window.confirm(`Désaffecter le chantier de ${missionTerrain.client_nom} ?`)) affecter.mutate({ id: missionTerrain.id, technicien: null }); }}>
+                        Désaffecter
+                      </Button>
+                    )}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Le chantier apparaît aussitôt dans le portail du technicien choisi, et disparaît de celui du précédent.</p>
                 </div>
                 {estChantierTriphase(missionTerrain) && <div className="mb-5"><TriphasePreparation phase={missionTerrain.phase_installation} /></div>}
 
@@ -2815,19 +2836,19 @@ function PlanningPage() {
                               <span className="text-mono text-[10px] font-bold uppercase tracking-wide text-muted-foreground inline-flex items-center gap-1">
                                 <Users className="h-3.5 w-3.5" /> Affectation
                               </span>
-                              {TECHNICIENS.map((t) => (
+                              {choixTechniciens.map((t) => (
                                 <button
                                   key={t.id}
                                   type="button"
-                                  disabled={affecter.isPending || r.technicien === t.nom}
+                                  disabled={affecter.isPending || memeTechnicien(t.nom, r.technicien)}
                                   onClick={() => affecter.mutate({ id: r.id, technicien: t.nom })}
                                   className={`text-mono text-[11px] px-2.5 py-1 rounded-full border inline-flex items-center gap-1.5 transition disabled:opacity-60 ${
-                                    r.technicien === t.nom
+                                    memeTechnicien(t.nom, r.technicien)
                                       ? "border-primary bg-primary text-primary-foreground"
                                       : "border-border text-muted-foreground hover:border-primary hover:text-primary"
                                   }`}
                                 >
-                                  {t.nom.split(" ")[0]}
+                                  {t.prenom}
                                 </button>
                               ))}
                               {r.technicien && (
@@ -2835,12 +2856,12 @@ function PlanningPage() {
                                   type="button"
                                   disabled={affecter.isPending}
                                   onClick={() => {
-                                    if (window.confirm(`Retirer l'affectation du chantier de ${r.client_nom} ?`))
+                                    if (window.confirm(`Désaffecter le chantier de ${r.client_nom} ?`))
                                       affecter.mutate({ id: r.id, technicien: null });
                                   }}
                                   className="text-mono text-[11px] px-2.5 py-1 rounded-full border border-border text-muted-foreground transition hover:border-red-400 hover:text-red-600 disabled:opacity-60"
                                 >
-                                  Retirer
+                                  Désaffecter
                                 </button>
                               )}
                             </div>

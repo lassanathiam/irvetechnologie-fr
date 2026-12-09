@@ -14,6 +14,21 @@ export function missionAffectee(affectation: string | null, technicienId: string
   return affectation === technicienId && !archive;
 }
 
+const cleNomTechnicien = (nom: string | null | undefined) => (nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+/** Deux écritures du même technicien (« ALTAJ » et « Altaj Mohamed ») désignent la même personne. */
+export function memeTechnicien(a: string | null | undefined, b: string | null | undefined) {
+  const x = cleNomTechnicien(a), y = cleNomTechnicien(b);
+  return Boolean(x) && Boolean(y) && (x === y || x.split(' ')[0] === y.split(' ')[0]);
+}
+/** Retrouve le technicien du portail visé par un nom du Planning ; en cas de doute (homonymes), personne. */
+export function technicienPortailPourNom<T extends { id: string; nom: string }>(nom: string | null | undefined, techs: T[]): T | null {
+  const cle = cleNomTechnicien(nom);
+  if (!cle) return null;
+  const exact = techs.filter(t => cleNomTechnicien(t.nom) === cle);
+  if (exact.length === 1) return exact[0]!;
+  const proches = techs.filter(t => memeTechnicien(t.nom, nom));
+  return proches.length === 1 ? proches[0]! : null;
+}
 export function identiteAffectationMission(tech: {id: string; nom: string} | null) {
   return { mission_technicien_id: tech?.id ?? null, technicien: tech?.nom ?? null };
 }
