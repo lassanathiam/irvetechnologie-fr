@@ -83,7 +83,7 @@ describe('catégories et équipes du jour', () => {
   ];
 
   it('place un chantier signalé en problématique et retire les catégories vides', () => {
-    const categories = compterParCategorie(rows);
+    const categories = compterParCategorie(rows, new Date(2026, 11, 6, 12).getTime());
     expect(categories.map((c) => [c.id, c.total])).toEqual([
       ['problemes', 1],
       ['a_affecter', 1],

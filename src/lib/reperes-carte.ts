@@ -9,6 +9,7 @@ import { nomDonneur } from "./etape-chantier";
 /** Couleur de repère par avancement, alignée sur les onglets du Planning. */
 export const COULEUR_CARTE_CATEGORIE: Record<string, string> = {
   problemes: "#dc2626",
+  a_replanifier: "#f97316",
   partiels: "#f59e0b",
   en_cours: "#8b5cf6",
   a_planifier: "#0ea5e9",

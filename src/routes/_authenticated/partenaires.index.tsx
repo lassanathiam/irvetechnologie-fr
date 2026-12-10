@@ -13,6 +13,7 @@ import {
   regenererLienPartenaire,
   reinitialiserPinPartenaire,
   definirAccesSansCodePartenaire,
+  definirSuiviBornesPartenaire,
   savePartenaire,
 } from "@/lib/partenaires.functions";
 
@@ -57,6 +58,7 @@ function PartenairesAdmin() {
   const resetPin = useServerFn(reinitialiserPinPartenaire);
   const nouveauLien = useServerFn(regenererLienPartenaire);
   const accesSansCode = useServerFn(definirAccesSansCodePartenaire);
+  const suiviBornes = useServerFn(definirSuiviBornesPartenaire);
   const list = useQuery({ queryKey: ["partenaires"], queryFn: () => fetchAll() });
 
   const [nom, setNom] = useState("");
@@ -528,6 +530,28 @@ function PartenairesAdmin() {
                         >
                           {p.acces_sans_code ? "Redemander le code" : "Accès sans code"}
                         </button>
+                        {p.type !== "sous_traitant" && (
+                          <button
+                            type="button"
+                            aria-pressed={p.suivi_bornes}
+                            onClick={async () => {
+                              const activer = !p.suivi_bornes;
+                              if (
+                                !window.confirm(
+                                  activer
+                                    ? `Activer le scan des bornes pour ${p.nom} ? Ses techniciens verront « Scanner la borne posée » et son espace aura la rubrique Bornes.`
+                                    : `Retirer le scan des bornes pour ${p.nom} ? Les bornes déjà enregistrées sont conservées.`,
+                                )
+                              )
+                                return;
+                              await suiviBornes({ data: { id: p.id, actif: activer } });
+                              await list.refetch();
+                            }}
+                            className={`text-mono text-xs font-semibold px-3 py-2 rounded-sm border hover:border-primary hover:text-primary ${p.suivi_bornes ? "border-primary text-primary" : "border-border text-muted-foreground"}`}
+                          >
+                            {p.suivi_bornes ? "Scan des bornes : activé" : "Scan des bornes : désactivé"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={async () => {

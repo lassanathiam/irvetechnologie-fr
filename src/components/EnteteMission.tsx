@@ -5,14 +5,15 @@ import { ReseauClientBadge } from './ReseauClientBadge';
 import { TriphaseBadge } from './TriphaseBadge';
 import { creneauTexte } from '@/lib/creneau';
 import { styleStatut } from '@/lib/planning-styles';
+import { statutAffiche } from '@/lib/echec-chantier';
 import { telLien, wazeLien } from '@/lib/contact-client';
 const departement=(cp:string|null)=>cp?.match(/\b(\d{2})\d{3}\b/)?.[1];
-type Rdv={client_nom:string;client_telephone:string|null;adresse:string;cp_ville:string|null;date_debut:string;creneau_fin?:string|null;statut:string;titre:string;technicien:string|null;type?:string|null;nature_dossier?:string|null;phase_installation?:string|null;reseau_client?:string|null;lat:number|null;lng:number|null;tournee_ordre?:number|null};
+type Rdv={demarre_at?:string|null;termine_at?:string|null;client_nom:string;client_telephone:string|null;adresse:string;cp_ville:string|null;date_debut:string;creneau_fin?:string|null;statut:string;titre:string;technicien:string|null;type?:string|null;nature_dossier?:string|null;phase_installation?:string|null;reseau_client?:string|null;lat:number|null;lng:number|null;tournee_ordre?:number|null};
 export function EnteteMission({rdv}:{rdv:Rdv}) { return (
               <div className="bg-mission-header p-5 text-mission-on-header dark:bg-mission-header-dark sm:p-6">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
                   <div className="min-w-0">
-                    <span className="inline-flex rounded-md bg-mission-date-tint/20 px-2 py-1 text-xs font-semibold text-mission-date-label">{styleStatut(rdv.statut).label}</span>
+                    <span className="inline-flex rounded-md bg-mission-date-tint/20 px-2 py-1 text-xs font-semibold text-mission-date-label">{styleStatut(statutAffiche(rdv)).label}</span>
                     {(rdv as { tournee_ordre?: number | null }).tournee_ordre != null && (
                       <span className="ml-2 inline-flex rounded-md bg-mission-done/25 px-2 py-1 text-xs font-bold text-mission-done-label">
                         Tournée · Étape {(rdv as { tournee_ordre?: number | null }).tournee_ordre}

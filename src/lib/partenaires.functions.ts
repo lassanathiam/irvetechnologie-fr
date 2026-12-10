@@ -54,7 +54,7 @@ export const listPartenaires = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("partenaires")
-      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code")
+      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code, suivi_bornes")
       .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
 
@@ -259,7 +259,7 @@ async function loadPartenaire(data: { token: string; session?: string | null }) 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: partenaire, error } = await supabaseAdmin
     .from("partenaires")
-    .select("id, nom, raison_sociale, actif, owner_user_id, delai_paiement_jours, pin_hash, acces_sans_code, type, base_adresse, base_lat, base_lng")
+    .select("id, nom, raison_sociale, actif, owner_user_id, delai_paiement_jours, pin_hash, acces_sans_code, suivi_bornes, type, base_adresse, base_lat, base_lng")
     .eq("token", data.token)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -431,6 +431,23 @@ export const definirAccesSansCodePartenaire = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+/** L'équipe choisit les donneurs d'ordre dont les bornes sont suivies par scan. */
+export const definirSuiviBornesPartenaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: { id: string; actif: boolean }) =>
+    z.object({ id: z.string().uuid(), actif: z.boolean() }).parse(raw),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: row, error } = await context.supabase
+      .from("partenaires")
+      .update({ suivi_bornes: data.actif })
+      .eq("id", data.id)
+      .select("id")
+      .maybeSingle();
+    if (error || !row) throw new Error("Modification impossible.");
+    return { ok: true as const };
+  });
+
 /** Fuite ou départ : nouveau lien, l'ancien devient inutilisable. */
 export const regenererLienPartenaire = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -469,6 +486,7 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
       return {
         nom: partenaire.nom,
         type: "sous_traitant" as const,
+        suivi_bornes: false,
         base_adresse: partenaire.base_adresse ?? null,
         base,
         delai_paiement_jours: partenaire.delai_paiement_jours ?? 30,
@@ -501,6 +519,7 @@ export const getEspacePartenaire = createServerFn({ method: "GET" })
     return {
       nom: partenaire.nom,
       type: "donneur_ordre" as const,
+      suivi_bornes: Boolean(partenaire.suivi_bornes),
       base_adresse: null as string | null,
       base: null as { lat: number; lng: number } | null,
       delai_paiement_jours: partenaire.delai_paiement_jours ?? 30,

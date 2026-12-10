@@ -4,10 +4,11 @@ import { ReseauClientBadge } from './ReseauClientBadge';
 import { TriphaseBadge } from './TriphaseBadge';
 import { creneauTexte } from '@/lib/creneau';
 import { styleStatut } from '@/lib/planning-styles';
+import { statutAffiche } from '@/lib/echec-chantier';
 
-type RendezVous={client_nom:string;date_debut:string;creneau_fin:string|null;adresse:string;cp_ville:string|null;statut:string;technicien:string|null;reseau_client:string|null;nature_dossier:string|null;type:string;phase_installation:string|null;probleme:boolean};
+type RendezVous={client_nom:string;date_debut:string;creneau_fin:string|null;adresse:string;cp_ville:string|null;statut:string;technicien:string|null;reseau_client:string|null;nature_dossier:string|null;type:string;phase_installation:string|null;probleme:boolean;demarre_at?:string|null;termine_at?:string|null};
 export function MissionRdvCard({rdv,actif,onSelect}:{rdv:RendezVous;actif:boolean;onSelect:()=>void}) {
-  const st=styleStatut(rdv.statut),date=new Date(rdv.date_debut);
+  const st=styleStatut(statutAffiche(rdv)),date=new Date(rdv.date_debut);
   const departement=rdv.cp_ville?.match(/\b(\d{2})\d{3}\b/)?.[1];
   return <Button variant="ghost" aria-pressed={actif} onClick={onSelect} className={`h-auto w-full whitespace-normal rounded-lg border border-l-4 p-3 text-left ${st.fond} ${st.bordureGauche} ${actif?'ring-2 ring-primary':''}`}>
     <span className="flex w-full items-start gap-3">

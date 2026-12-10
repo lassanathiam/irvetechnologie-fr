@@ -111,10 +111,10 @@ export function avancementJour<T extends ChantierControle>(rows: T[]): Avancemen
 }
 
 /** Compteurs par catégorie de rangement, dans l'ordre du Planning, vides retirés. */
-export function compterParCategorie<T extends ChantierControle>(rows: T[]) {
+export function compterParCategorie<T extends ChantierControle>(rows: T[], maintenant: number = Date.now()) {
   const comptes = new Map<string, number>();
   for (const r of rows) {
-    const cle = categoriePlanning(r);
+    const cle = categoriePlanning(r, maintenant);
     comptes.set(cle, (comptes.get(cle) ?? 0) + 1);
   }
   return CATEGORIES_PLANNING.map(({ id, label }) => ({

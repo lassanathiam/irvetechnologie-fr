@@ -12,6 +12,7 @@ import { AgendaPartenaire } from "@/components/AgendaPartenaire";
 import { cleNomEquipe, construireCarteNomsEquipe, nomEquipeUnifie } from "@/lib/centre-controle";
 import { ResponsableDossierPartenaire } from "@/components/ResponsableDossierPartenaire";
 import { etatIntervention } from "@/lib/agenda-partenaire";
+import { rendezVousPasseNonFait } from "@/lib/echec-chantier";
 import { ReseauClientBadge } from "@/components/ReseauClientBadge";
 import { nomReseauClient } from "@/lib/reseau-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
@@ -711,7 +712,9 @@ function EspacePartenaire({
                 ? "Réalisé"
                 : d.date_a_confirmer
                   ? "En attente de planification"
-                  : "Planifié"}
+                  : rendezVousPasseNonFait(d)
+                    ? "À replanifier — date passée, non réalisé"
+                    : "Planifié"}
         </p>
         {(d.metrage_m != null || d.puissance_borne || d.phase_installation || d.type_pose) && (
           <p className="text-[11px] text-muted-foreground mt-1 flex flex-wrap gap-x-2 gap-y-1">
@@ -930,7 +933,7 @@ function EspacePartenaire({
             ['imports', 'Imports', Upload],
             ['suivi', 'Suivi', Activity],
             ['photos', 'Photos', Images],
-            ['stock', 'Bornes', ScanLine],
+            ...(espace.data?.suivi_bornes ? [['stock', 'Bornes', ScanLine] as const] : []),
             ['equipe', 'Équipe', HardHat],
             ['documents', 'Finances', Euro],
             ['notifications', 'Alertes', Bell],
@@ -938,7 +941,7 @@ function EspacePartenaire({
           ] as const).map(([cle, titre, Icone]) => <Link key={cle} to="/partenaire/$token" params={{token}} search={{rubrique:cle}} aria-current={rubrique===cle?'page':undefined} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm lg:flex-row lg:gap-2 lg:px-3 ${rubrique===cle?(cle==='photos'?'bg-violet-600 text-white':'bg-primary text-primary-foreground'):cle==='photos'?'bg-violet-100 text-violet-800 hover:bg-violet-200':'text-muted-foreground hover:bg-muted'}`}><Icone className="size-5 shrink-0 lg:size-4"/><span className="min-w-0 break-words">{titre}</span></Link>)}
         </nav>
         <NotificationsPartenaire token={token} session={session} ouvert={rubrique==='notifications'} />
-        {rubrique==='stock' && <MaterielPartenaire token={token} session={session} />}
+        {rubrique==='stock' && espace.data?.suivi_bornes && <MaterielPartenaire token={token} session={session} />}
         {rubrique==='equipe' && <EquipePartenaire token={token} session={session} entreprise={espace.data?.nom ?? ''} />}
         {rubrique==='tutoriel' && <TutorielPartenaire token={token} />}
         {rubrique==='accueil' && <>

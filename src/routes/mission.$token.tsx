@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap';
 import { MissionPhotos } from '@/components/MissionPhotos';
 import { MissionBornes } from '@/components/MissionBornes';
+import { statutAffiche } from '@/lib/echec-chantier';
 import { MissionPv } from '@/components/MissionPv';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MissionNotifications } from '@/components/MissionNotifications';
@@ -132,7 +133,7 @@ function MissionPage(){
  }
  const minutes=mission?minutesTravaillees(mission,maintenant):null;
  const retard=mission&&!mission.demarre_at&&new Date(mission.date_debut).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})===aujourdHui?Math.floor((maintenant-new Date(mission.date_debut).getTime())/60_000):0;
- const stMission=mission?styleStatut(mission.statut):null;
+ const stMission=mission?styleStatut(statutAffiche(mission)):null;
  const carte=<InterventionsMap markers={markers} activeId={mission?.id} onSelect={id=>void choisirCarte(id)} height={carteGrande?Math.max(300,window.innerHeight-200):380} positionLive={position} bases={base?[{lat:base.lat,lng:base.lng,label:`${q.data?.nom??'Moi'} · ${base.adresse}`}]:[]} routeCoords={arrivee.data&&!arrivee.data.indisponible?arrivee.data.coords:null} routeLabel={arrivee.data&&!arrivee.data.indisponible?`Départ → chantier · ${arrivee.data.km} km · ${arrivee.data.minutes} min`:undefined} scrollWheelZoom={carteGrande}/>;
  return <main className="pro-shell min-h-screen w-full overflow-x-hidden bg-background text-foreground"><div className="mx-auto w-full max-w-6xl px-3 py-3 sm:px-4 sm:py-4 space-y-4">
  <header className="flex items-center justify-between gap-3 border-b border-border pb-4"><div className="flex items-center gap-3 min-w-0"><BrandLogo className="h-12 w-12"/><div><h1 className="font-bold text-xl">Mission chantier</h1><p className="text-sm text-primary font-semibold">{q.data?.nom??e.data?.nom??'Borne de l’Ouest'}</p></div></div><div className="flex gap-1 items-center"><ThemeToggle/>{session&&q.data&&<><Button variant="ghost" size="icon" aria-label="Mon adresse de départ" onClick={()=>setAdresseOuverte(true)}><Home/></Button><MissionNotifications token={token} session={session} onSelect={id=>void choisirCarte(id)}/></>}{session&&<Button variant="ghost" size="icon" aria-label="Déconnexion terrain" onClick={async()=>{setGeo(false);try{await quitter({data:{token,session}});}catch{}localStorage.removeItem(`mission-session-${token}`);setSession(null);qc.removeQueries({queryKey:['mission-terrain',token]});qc.removeQueries({queryKey:['mission-collegues',token]});qc.removeQueries({queryKey:['mission-notifications',token]});}}><LogOut/></Button>}</div></header>
@@ -153,7 +154,7 @@ function MissionPage(){
  {!mission.demarre_at&&!missionTerminee&&<Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button>}
  </EtapeMission>
  <EtapeMission titre={mission.type==='maintenance'?'Maintenance, photos et contrôle':'Matériel, photos et métrage'} etat={mission.demarre_at?'active':'attente'} icone={<Camera/>}>
- {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button>{mission.type!=='maintenance'&&session&&<MissionBornes token={token} session={session} id={mission.id}/>}<Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}
+ {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button>{mission.type!=='maintenance'&&mission.suivi_bornes&&session&&<MissionBornes token={token} session={session} id={mission.id}/>}<Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}
  </EtapeMission>
  <EtapeMission titre="Rapport et signatures" detail="Rapport du donneur d’ordre" etat="attente" icone={<ClipboardCheck/>}>
  {pvPourReseau(mission.reseau_client)?.kind!=='crm'&&<Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPv(true)}><ClipboardCheck/>Ouvrir le PV / rapport</Button>}

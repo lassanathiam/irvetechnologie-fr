@@ -121,7 +121,7 @@ import { telLien, whatsappLien, wazeLien } from "@/lib/contact-client";
 import { estNoteAutoDepuisDevis } from "@/lib/devis-to-planning";
 import { dureeFr, TECHNICIENS, technicienByNom } from "@/lib/geo";
 import { EchecChantierDialog } from "@/components/EchecChantierDialog";
-import { estEnRetardNonRealise } from "@/lib/echec-chantier";
+import { estEnRetardNonRealise, statutAffiche } from "@/lib/echec-chantier";
 import { chantiersVoisins, RAYON_VOISIN_KM, RAYON_VOISIN_ELARGI_KM } from "@/lib/voisins";
 import { economieCarburant, groupesProximite, optimiserTournee, planifierCampagne } from "@/lib/tournee";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -247,6 +247,7 @@ const STATUT_STYLE: Record<
 /** Une couleur par avancement, identique sur les boutons du haut et sur chaque dossier. */
 const COULEUR_CATEGORIE: Record<string, { point: string; actif: string }> = {
   problemes: { point: "bg-red-600", actif: "border-red-600/60 bg-red-600/15 text-red-700 dark:text-red-300" },
+  a_replanifier: { point: "bg-orange-500", actif: "border-orange-500/60 bg-orange-500/20 text-orange-700 dark:text-orange-300" },
   partiels: { point: "bg-amber-500", actif: "border-amber-500/60 bg-amber-500/20 text-amber-700 dark:text-amber-300" },
   en_cours: { point: "bg-violet-500", actif: "border-violet-500/60 bg-violet-500/20 text-violet-700 dark:text-violet-300" },
   a_planifier: { point: "bg-sky-500", actif: "border-sky-500/60 bg-sky-500/20 text-sky-700 dark:text-sky-300" },
@@ -1802,7 +1803,7 @@ function PlanningPage() {
                         <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
                         <span className="block truncate text-xs text-muted-foreground">{r.adresse}{r.cp_ville ? `, ${r.cp_ville}` : ""}</span>
                       </span>
-                      <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(r.statut).label}</span>
+                      <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(statutAffiche(r)).label}</span>
                     </button>
                     {estEnRetard && (
                       <p className="mt-1 rounded-lg border border-red-500/60 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-500/10 dark:text-red-300">
@@ -1862,7 +1863,7 @@ function PlanningPage() {
                                   {r.technicien && <span className="block truncate text-xs font-semibold text-primary">Affecté à {technicienByNom(r.technicien)?.nom.split(" ")[0] ?? r.technicien}</span>}
                                   <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
                                 </span>
-                                <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(r.statut).label}</span>
+                                <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(statutAffiche(r)).label}</span>
                               </button>
                             </li>
                           );

@@ -42,3 +42,23 @@ export function estEnRetardNonRealise(
   if (["annule", "termine", "realise", "en_pause"].includes(r.statut ?? "")) return false;
   return new Date(r.date_debut).getTime() < debutJour.getTime();
 }
+
+const jourParisCle = (d: string | number | Date) => new Date(d).toLocaleDateString("en-CA", { timeZone: "Europe/Paris" });
+
+/**
+ * Rendez-vous passé qui n'a pas été fait : jamais démarré, jamais terminé, et son jour (heure de Paris) est écoulé.
+ * Il est présenté « À replanifier » partout, sans écriture : une nouvelle date le remet simplement en planifié.
+ */
+export function rendezVousPasseNonFait(
+  r: { date_debut?: string | null; statut?: string | null; demarre_at?: string | null; termine_at?: string | null; date_a_confirmer?: boolean | null; archive?: boolean | null },
+  maintenant: number = Date.now(),
+): boolean {
+  if (!r.date_debut || r.termine_at || r.demarre_at || r.date_a_confirmer || r.archive) return false;
+  if (!["planifie", "confirme"].includes(r.statut ?? "planifie")) return false;
+  return jourParisCle(r.date_debut) < jourParisCle(maintenant);
+}
+
+/** Statut à afficher : un rendez-vous passé non fait se lit « À replanifier ». */
+export function statutAffiche(r: Parameters<typeof rendezVousPasseNonFait>[0], maintenant: number = Date.now()): string {
+  return rendezVousPasseNonFait(r, maintenant) ? "non_realise" : (r.statut ?? "planifie");
+}

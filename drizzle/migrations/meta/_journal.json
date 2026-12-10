@@ -372,6 +372,13 @@
       "when": 1796851890922,
       "tag": "0052_planning_interne_partenaire",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796940964551,
+      "tag": "0053_suivi_bornes_partenaire",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,5 @@
+import { rendezVousPasseNonFait } from './echec-chantier';
+
 export const VUES_PILOTAGE = [
   { id: 'tous', label: 'Tous les chantiers' },
   { id: 'a_planifier', label: 'À planifier' },
@@ -13,6 +15,7 @@ export const VUES_PILOTAGE = [
 
 type ChantierPilotage = {
   statut: string;
+  date_debut?: string | null;
   archive?: boolean | null;
   date_a_confirmer?: boolean | null;
   technicien?: string | null;
@@ -37,6 +40,7 @@ export function estAffectePlanning(r: ChantierPilotage): boolean {
 
 export const CATEGORIES_PLANNING = [
   { id: 'problemes', label: 'Problématiques' },
+  { id: 'a_replanifier', label: 'À replanifier' },
   { id: 'partiels', label: 'En pause' },
   { id: 'en_cours', label: 'En cours' },
   { id: 'a_planifier', label: 'Date à fixer' },
@@ -48,12 +52,14 @@ export const CATEGORIES_PLANNING = [
 ] as const;
 
 /** One exclusive category per dossier; alerts never reopen closed records. */
-export function categoriePlanning(r: ChantierPilotage): typeof CATEGORIES_PLANNING[number]['id'] {
+/** Past appointments never done are shown « À replanifier » without any write. */
+export function categoriePlanning(r: ChantierPilotage, maintenant: number = Date.now()): typeof CATEGORIES_PLANNING[number]['id'] {
   if (r.statut === 'annule') return 'annules';
   if (estCloturePlanning(r)) return 'clotures';
   if (r.probleme) return 'problemes';
   if (r.termine_at || ['termine', 'realise'].includes(r.statut)) return 'termines';
-  if (r.statut === 'en_pause' || r.statut === 'non_realise' || (r.demarre_at && r.statut !== 'en_cours')) return 'partiels';
+  if (r.statut === 'non_realise' || rendezVousPasseNonFait(r, maintenant)) return 'a_replanifier';
+  if (r.statut === 'en_pause' || (r.demarre_at && r.statut !== 'en_cours')) return 'partiels';
   if (r.statut === 'en_cours') return 'en_cours';
   if (r.date_a_confirmer) return 'a_planifier';
   return estAffectePlanning(r) ? 'programmes' : 'a_affecter';
@@ -74,7 +80,7 @@ export function correspondPilotage(r: ChantierPilotage, vue: string): boolean {
   if (vue === 'tous') return true;
   if (r.statut === 'annule') return false;
   if (vue === 'clotures') return estCloturePlanning(r);
-  if (vue === 'partiels' || vue === 'programmes' || vue === 'a_affecter') return categoriePlanning(r) === vue;
+  if (vue === 'partiels' || vue === 'programmes' || vue === 'a_affecter' || vue === 'a_replanifier') return categoriePlanning(r) === vue;
   const termine = Boolean(r.termine_at) || ['termine', 'realise'].includes(r.statut);
   if (vue === 'termines') return termine;
   if (vue === 'problemes') return Boolean(r.probleme) || (!termine && r.statut === 'en_pause');

@@ -182,3 +182,12 @@ export async function gererOperateur(db: Db, partenaireId: string, a: { action: 
   if (r.error) throw new Error('Enregistrement impossible.');
   return { nom };
 }
+
+/** Contractors whose stations are tracked by scan; everywhere else the scan is neither shown nor accepted. */
+export async function partenairesAvecBornes(db: Db): Promise<Set<string>> {
+  const { data } = await db.from('partenaires').select('id').eq('suivi_bornes', true);
+  return new Set((data ?? []).map((p) => p.id));
+}
+export async function exigerSuiviBornes(db: Db, partenaireId: string | null): Promise<void> {
+  if (!partenaireId || !(await partenairesAvecBornes(db)).has(partenaireId)) throw new Error('Le scan des bornes n’est pas utilisé sur ce chantier.');
+}

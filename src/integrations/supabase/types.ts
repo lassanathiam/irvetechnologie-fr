@@ -2038,6 +2038,7 @@ export type Database = {
           pin_hash: string | null
           raison_sociale: string | null
           siret: string | null
+          suivi_bornes: boolean
           telephone: string | null
           token: string
           tva_intracom: string | null
@@ -2069,6 +2070,7 @@ export type Database = {
           pin_hash?: string | null
           raison_sociale?: string | null
           siret?: string | null
+          suivi_bornes?: boolean
           telephone?: string | null
           token?: string
           tva_intracom?: string | null
@@ -2099,6 +2101,7 @@ export type Database = {
           pin_hash?: string | null
           raison_sociale?: string | null
           siret?: string | null
+          suivi_bornes?: boolean
           telephone?: string | null
           token?: string
           tva_intracom?: string | null

@@ -114,7 +114,10 @@ export const lireMission=createServerFn({method:'GET'}).inputValidator((raw:unkn
   const {tech,db}=await accesMission(data);
   const {data:rs,error}=await db.from('rendezvous').select(MISSION_SELECT).eq('mission_technicien_id',tech.id).eq('archive',false).neq('statut','annule').order('date_debut').order('tournee_ordre').limit(1000);
   if(error) throw new Error('Lecture des missions impossible.');
-  return {nom:tech.nom,telephone:tech.telephone,base:baseMission(tech),missions:rs??[]};
+  // Le scan des bornes n'est proposé que pour les donneurs d'ordre qui l'ont activé (ICR), jamais ailleurs.
+  const {partenairesAvecBornes}=await import('./materiel-client.server');
+  const avecBornes=await partenairesAvecBornes(db);
+  return {nom:tech.nom,telephone:tech.telephone,base:baseMission(tech),missions:(rs??[]).map(r=>({...r,suivi_bornes:Boolean(r.partenaire_id&&avecBornes.has(r.partenaire_id))}))};
 });
 export const notificationsMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
   const {accesMission}=await import('./mission-terrain.server');
@@ -298,16 +301,18 @@ export const bornesMission=createServerFn({method:'GET'}).inputValidator((raw:un
 });
 export const poserBorneMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({code:z.string().trim().min(1).max(2000)}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
-  const {poserBorne}=await import('./materiel-client.server');
+  const {poserBorne,exigerSuiviBornes}=await import('./materiel-client.server');
   const {tech,db,rdv}=await dossierMission(data);
   const {data:lien}=await db.from('rendezvous').select('partenaire_id').eq('id',rdv.id).maybeSingle();
+  await exigerSuiviBornes(db,lien?.partenaire_id??null);
   return poserBorne(db,tech,{id:rdv.id,partenaire_id:lien?.partenaire_id??null,reseau_client:rdv.reseau_client},data.code);
 });
 export const borneDefectueuseMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({code:z.string().trim().min(1).max(2000),motif:z.string().trim().max(200).nullable().optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
-  const {declarerBorneDefectueuse}=await import('./materiel-client.server');
+  const {declarerBorneDefectueuse,exigerSuiviBornes}=await import('./materiel-client.server');
   const {tech,db,rdv}=await dossierMission(data);
   const {data:lien}=await db.from('rendezvous').select('partenaire_id').eq('id',rdv.id).maybeSingle();
+  await exigerSuiviBornes(db,lien?.partenaire_id??null);
   return declarerBorneDefectueuse(db,tech,{id:rdv.id,partenaire_id:lien?.partenaire_id??null,reseau_client:rdv.reseau_client},data.code,data.motif);
 });
 export const annulerPoseBorneMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({borne_id:z.string().uuid()}).parse(raw)).handler(async({data})=>{
