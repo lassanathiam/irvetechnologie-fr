@@ -31,14 +31,18 @@ export const listNotifications = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     let query = context.supabase
       .from("notifications")
-      .select("id, type, titre, message, lien, montant, lu_at, created_at")
+      .select("id, type, titre, message, lien, montant, lu_at, created_at, meta")
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.type) query = query.eq("type", data.type);
     if (data.non_lues) query = query.is("lu_at", null);
     const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
-    return rows ?? [];
+    // Un document déposé par un partenaire s'ouvre directement depuis sa notification.
+    return (rows ?? []).map(({ meta, ...r }) => {
+      const doc = meta && typeof meta === "object" && !Array.isArray(meta) ? meta["transmission_id"] : null;
+      return { ...r, document_id: typeof doc === "string" && /^[0-9a-f-]{36}$/i.test(doc) ? doc : null };
+    });
   });
 
 /** Nombre d'événements non lus, pour la pastille du menu. */

@@ -4,7 +4,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { Link } from '@tanstack/react-router';
 import { Upload, Loader2, Download } from 'lucide-react';
 import { Button } from './ui/button';
-import { documentsPartenaire, transmettreDocumentPartenaire, lienDocumentPartenaire, creerPlanningPartenaire, demanderCorrectionPartenaire } from '@/lib/partenaires.functions';
+import { documentsPartenaire, transmettreDocumentPartenaire, lienDocumentPartenaire, creerPlanningPartenaire, demanderCorrectionPartenaire, lireDepotPartenaire } from '@/lib/partenaires.functions';
 import { TRANSMISSION_STATUTS, transmissionRecevable, dateParisImport } from '@/lib/transmissions-partenaires';
 import { lireRdvSansIA } from '@/lib/import-chantier-local';
 import { texteFichierSansIA, allegerPhoto } from '@/lib/fichier-chantier-local';
@@ -14,7 +14,7 @@ import { AttachementsPartenaireBoard } from './AttachementsPartenaireBoard';
 
 export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:string;session:string;rubrique:'imports'|'documents';dossiers:{id:string;client_nom:string}[]}) {
  const lire=useServerFn(documentsPartenaire), transmettre=useServerFn(transmettreDocumentPartenaire), lien=useServerFn(lienDocumentPartenaire);
- const creer=useServerFn(creerPlanningPartenaire);
+ const creer=useServerFn(creerPlanningPartenaire), lireDepot=useServerFn(lireDepotPartenaire);
  const correction=useServerFn(demanderCorrectionPartenaire);
  const qc=useQueryClient();
  const q=useQuery({queryKey:['documents-partenaire',token,session],queryFn:()=>lire({data:{token,session}}),refetchOnMount:'always',refetchOnWindowFocus:'always'});
@@ -56,7 +56,12 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
     setTransmissionId(r.id);
     if(!lues) { try {const res=lireRdvSansIA(await texteFichierSansIA(fichier)).slice(0,100);lues=res.length;setLignes(res.map(l=>({...l,id:crypto.randomUUID()})));} catch {lues=0;} }
    }
-   setMessage(mode!=='equipe' && nature==='planning'?(lues?`Original enregistré · ${lues} rendez-vous lu(s). Relisez-les ci-dessous puis confirmez leur création.`:`Original bien enregistré. La lecture automatique n’a pas reconnu de rendez-vous : ajoutez-les ci-dessous avec « Ajouter un rendez-vous ».${mode==='interne'?' Aucun document n’est transmis à IRVE pour intégration.':' Vous pouvez aussi laisser IRVE l’intégrer.'}`):mode==='direct'?'Fiche rattachée au chantier, sans modification de ses informations.':'Document reçu par IRVE. Il reste à vérifier avant son intégration au planning.');setFichier(null);setCommentaire('');form.reset();
+   // Document confié à IRVE : il est lu tout de suite, sans attendre l'équipe. Un échec de lecture ne remet jamais le dépôt en cause.
+   if(mode==='equipe') {
+    const texte=/\.(xlsx|xls|ods)$/i.test(fichier.name)?await texteFichierSansIA(fichier).catch(()=>null):null;
+    void lireDepot({data:{token,session,id:r.id,texte:texte?texte.slice(0,200_000):null}}).catch(()=>null).finally(()=>void qc.invalidateQueries({queryKey:['documents-partenaire',token]}));
+   }
+   setMessage(mode!=='equipe' && nature==='planning'?(lues?`Original enregistré · ${lues} rendez-vous lu(s). Relisez-les ci-dessous puis confirmez leur création.`:`Original bien enregistré. La lecture automatique n’a pas reconnu de rendez-vous : ajoutez-les ci-dessous avec « Ajouter un rendez-vous ».${mode==='interne'?' Aucun document n’est transmis à IRVE pour intégration.':' Vous pouvez aussi laisser IRVE l’intégrer.'}`):mode==='direct'?'Fiche rattachée au chantier, sans modification de ses informations.':'Document reçu par IRVE. Il est lu automatiquement : le résultat apparaîtra dans « Mes transmissions » dans un instant.');setFichier(null);setCommentaire('');form.reset();
    await qc.invalidateQueries({queryKey:['documents-partenaire',token]});
   } catch(e) {setError(e instanceof Error?e.message:'Envoi impossible.');} finally {setBusy(false);}
  }
@@ -71,7 +76,7 @@ export function DocumentsPartenaire({token,session,rubrique,dossiers}:{token:str
   {rubrique==='imports' ? <>
    <FichesPartenaire token={token} session={session} candidats={q.data?.candidats??[]} avecFiche={new Set((q.data?.fiches??[]).map(f=>f.rendezvous_id))}/>
    <form onSubmit={e=>void envoyer(e)} className="grid gap-4 rounded-2xl border border-border bg-card p-5 sm:grid-cols-2">
-    <label className="text-sm font-semibold sm:col-span-2">Que souhaitez-vous faire ?<select aria-label="Que souhaitez-vous faire ?" value={mode} onChange={e=>{const valeur=e.target.value;setMode(valeur==='interne'?'interne':valeur==='direct'?'direct':'equipe');setTransmissionId(null);setLignes([]);}} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="equipe">Transmettre à IRVE pour intégration</option><option value="direct">Créer des rendez-vous confiés à IRVE</option>{nature==='planning' && <option value="interne">Planning interne · mon équipe</option>}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">{mode==='interne'?'Vos rendez-vous internes n’arrivent pas dans la boîte de réception IRVE et restent hors facturation IRVE. Vous les affectez ensuite dans « Équipe ».':'Création directe : relisez les lignes avant confirmation. Les dossiers déjà existants restent inchangés.'}</span></label>
+    <label className="text-sm font-semibold sm:col-span-2">Que souhaitez-vous faire ?<select aria-label="Que souhaitez-vous faire ?" value={mode} onChange={e=>{const valeur=e.target.value;setMode(valeur==='interne'?'interne':valeur==='direct'?'direct':'equipe');setTransmissionId(null);setLignes([]);}} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="equipe">Transmettre à IRVE pour intégration</option><option value="direct">Créer des rendez-vous confiés à IRVE</option>{nature==='planning' && <option value="interne">Planning interne · mon équipe</option>}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">{mode==='interne'?'Vos rendez-vous internes n’arrivent pas dans la boîte de réception IRVE et restent hors facturation IRVE. Vous les affectez ensuite dans « Équipe ».':mode==='equipe'?'IRVE reçoit votre document et le lit automatiquement à son arrivée : un planning crée ses rendez-vous, une fiche est rangée sur son chantier.':'Création directe : relisez les lignes avant confirmation. Les dossiers déjà existants restent inchangés.'}</span></label>
     <label className="text-sm font-semibold">Document à transmettre<select aria-label="Document à transmettre" value={nature} onChange={e=>{const valeur=e.target.value==='fiche'?'fiche':'planning';setNature(valeur);if(valeur==='fiche'&&mode==='interne')setMode('direct');setTransmissionId(null);setLignes([]);}} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="planning">Planning d’interventions</option><option value="fiche">Fiche technique de chantier</option></select></label>
     <label className="text-sm font-semibold">Chantier concerné {nature==='planning'?'(facultatif)':''}<select aria-label="Chantier concerné" required={nature==='fiche'} value={chantier} onChange={e=>setChantier(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background p-3"><option value="">{nature==='planning'?'Planning de plusieurs chantiers':'Choisir un chantier'}</option>{dossiers.map(d=><option key={d.id} value={d.id}>{d.client_nom}</option>)}</select></label>
     <label className="min-w-0 text-sm font-semibold sm:col-span-2">Fichier original<input aria-label="Fichier original" type="file" accept=".pdf,.xlsx,.xls,.ods,.csv,.txt,.png,.jpg,.jpeg,.webp,image/*,application/pdf" required onChange={e=>{setFichier(e.target.files?.[0] ?? null);setLignes([]);setTransmissionId(null);}} className="mt-2 block w-full min-w-0 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-4 text-sm" /><span className="mt-1 block text-xs font-normal text-muted-foreground">PDF, Excel, CSV, texte ou photo · les photos de téléphone sont allégées automatiquement</span></label>

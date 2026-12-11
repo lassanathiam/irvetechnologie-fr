@@ -184,7 +184,13 @@ function NotificationsPage() {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {n.lien ? (
+                    {n.document_id ? (
+                      <Button asChild size="sm">
+                        <Link to="/documents-recus/$id" params={{ id: n.document_id }}>
+                          Lire le document <ArrowRight className="ml-1 h-4 w-4" />
+                        </Link>
+                      </Button>
+                    ) : n.lien ? (
                       <Button asChild size="sm" variant="outline">
                         <Link to={n.lien as never}>
                           Ouvrir <ArrowRight className="ml-1 h-4 w-4" />

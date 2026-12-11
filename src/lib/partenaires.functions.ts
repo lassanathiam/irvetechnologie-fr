@@ -973,9 +973,21 @@ export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
   }
   if (notificationEquipeTransmission(data.interne || chantierInterne)) {
    const { creerNotification } = await import('./notifications.server');
-   await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:'/partenaires',meta:{transmission_id:data.id}});
+   await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:`/documents-recus/${data.id}`,meta:{transmission_id:data.id}});
   }
   return {ok:true,id:data.id};
+ });
+
+/** Dès le dépôt, le document confié à l'entreprise est lu automatiquement ; le partenaire ne reçoit aucun détail. */
+export const lireDepotPartenaire = createServerFn({ method: 'POST' })
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),texte:z.string().max(200_000).nullable().default(null)}).parse(raw))
+ .handler(async ({ data }) => {
+  const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
+  if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
+  if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
+  const { lireDepot } = await import('./lecture-depot.server');
+  const r = await lireDepot(db, data.id, { partenaireId: partenaire.id, texte: data.texte });
+  return { lu: r.lu };
  });
 
 export const lienDocumentPartenaire = createServerFn({ method:'GET' })

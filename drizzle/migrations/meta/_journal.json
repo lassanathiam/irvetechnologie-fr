@@ -379,6 +379,13 @@
       "when": 1796940964551,
       "tag": "0053_suivi_bornes_partenaire",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796995073243,
+      "tag": "0054_lecture_auto_depots_partenaires",
+      "breakpoints": true
     }
   ]
 }

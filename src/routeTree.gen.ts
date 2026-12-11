@@ -57,6 +57,7 @@ import { Route as AuthenticatedChantierRapportRdvIdRouteImport } from './routes/
 import { Route as AuthenticatedDemandesIndexRouteImport } from './routes/_authenticated/demandes.index'
 import { Route as AuthenticatedDevisIndexRouteImport } from './routes/_authenticated/devis.index'
 import { Route as AuthenticatedDevisIdRouteImport } from './routes/_authenticated/devis.$id'
+import { Route as AuthenticatedDocumentsRecusIdRouteImport } from './routes/_authenticated/documents-recus.$id'
 import { Route as AuthenticatedDocumentsIndexRouteImport } from './routes/_authenticated/documents.index'
 import { Route as AuthenticatedDocumentsIdRouteImport } from './routes/_authenticated/documents.$id'
 import { Route as AuthenticatedEspaceIndexRouteImport } from './routes/_authenticated/espace.index'
@@ -339,6 +340,12 @@ const AuthenticatedDevisIdRoute = AuthenticatedDevisIdRouteImport.update({
   path: '/devis/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDocumentsRecusIdRoute =
+  AuthenticatedDocumentsRecusIdRouteImport.update({
+    id: '/documents-recus/$id',
+    path: '/documents-recus/$id',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDocumentsIndexRoute =
   AuthenticatedDocumentsIndexRouteImport.update({
     id: '/documents/',
@@ -539,6 +546,7 @@ export interface FileRoutesByFullPath {
   '/chantier-cri-total/$rdvId': typeof AuthenticatedChantierCriTotalRdvIdRoute
   '/chantier-rapport/$rdvId': typeof AuthenticatedChantierRapportRdvIdRoute
   '/devis/$id': typeof AuthenticatedDevisIdRoute
+  '/documents-recus/$id': typeof AuthenticatedDocumentsRecusIdRoute
   '/documents/$id': typeof AuthenticatedDocumentsIdRoute
   '/espace/dashboard': typeof AuthenticatedEspaceDashboardRoute
   '/factures/$id': typeof AuthenticatedFacturesIdRoute
@@ -615,6 +623,7 @@ export interface FileRoutesByTo {
   '/chantier-cri-total/$rdvId': typeof AuthenticatedChantierCriTotalRdvIdRoute
   '/chantier-rapport/$rdvId': typeof AuthenticatedChantierRapportRdvIdRoute
   '/devis/$id': typeof AuthenticatedDevisIdRoute
+  '/documents-recus/$id': typeof AuthenticatedDocumentsRecusIdRoute
   '/documents/$id': typeof AuthenticatedDocumentsIdRoute
   '/espace/dashboard': typeof AuthenticatedEspaceDashboardRoute
   '/factures/$id': typeof AuthenticatedFacturesIdRoute
@@ -693,6 +702,7 @@ export interface FileRoutesById {
   '/_authenticated/chantier-cri-total/$rdvId': typeof AuthenticatedChantierCriTotalRdvIdRoute
   '/_authenticated/chantier-rapport/$rdvId': typeof AuthenticatedChantierRapportRdvIdRoute
   '/_authenticated/devis/$id': typeof AuthenticatedDevisIdRoute
+  '/_authenticated/documents-recus/$id': typeof AuthenticatedDocumentsRecusIdRoute
   '/_authenticated/documents/$id': typeof AuthenticatedDocumentsIdRoute
   '/_authenticated/espace/dashboard': typeof AuthenticatedEspaceDashboardRoute
   '/_authenticated/factures/$id': typeof AuthenticatedFacturesIdRoute
@@ -771,6 +781,7 @@ export interface FileRouteTypes {
     | '/chantier-cri-total/$rdvId'
     | '/chantier-rapport/$rdvId'
     | '/devis/$id'
+    | '/documents-recus/$id'
     | '/documents/$id'
     | '/espace/dashboard'
     | '/factures/$id'
@@ -847,6 +858,7 @@ export interface FileRouteTypes {
     | '/chantier-cri-total/$rdvId'
     | '/chantier-rapport/$rdvId'
     | '/devis/$id'
+    | '/documents-recus/$id'
     | '/documents/$id'
     | '/espace/dashboard'
     | '/factures/$id'
@@ -924,6 +936,7 @@ export interface FileRouteTypes {
     | '/_authenticated/chantier-cri-total/$rdvId'
     | '/_authenticated/chantier-rapport/$rdvId'
     | '/_authenticated/devis/$id'
+    | '/_authenticated/documents-recus/$id'
     | '/_authenticated/documents/$id'
     | '/_authenticated/espace/dashboard'
     | '/_authenticated/factures/$id'
@@ -1337,6 +1350,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDevisIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/documents-recus/$id': {
+      id: '/_authenticated/documents-recus/$id'
+      path: '/documents-recus/$id'
+      fullPath: '/documents-recus/$id'
+      preLoaderRoute: typeof AuthenticatedDocumentsRecusIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/documents/': {
       id: '/_authenticated/documents/'
       path: '/documents'
@@ -1545,6 +1565,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChantierCriTotalRdvIdRoute: typeof AuthenticatedChantierCriTotalRdvIdRoute
   AuthenticatedChantierRapportRdvIdRoute: typeof AuthenticatedChantierRapportRdvIdRoute
   AuthenticatedDevisIdRoute: typeof AuthenticatedDevisIdRoute
+  AuthenticatedDocumentsRecusIdRoute: typeof AuthenticatedDocumentsRecusIdRoute
   AuthenticatedDocumentsIdRoute: typeof AuthenticatedDocumentsIdRoute
   AuthenticatedEspaceDashboardRoute: typeof AuthenticatedEspaceDashboardRoute
   AuthenticatedFacturesIdRoute: typeof AuthenticatedFacturesIdRoute
@@ -1587,6 +1608,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChantierRapportRdvIdRoute:
     AuthenticatedChantierRapportRdvIdRoute,
   AuthenticatedDevisIdRoute: AuthenticatedDevisIdRoute,
+  AuthenticatedDocumentsRecusIdRoute: AuthenticatedDocumentsRecusIdRoute,
   AuthenticatedDocumentsIdRoute: AuthenticatedDocumentsIdRoute,
   AuthenticatedEspaceDashboardRoute: AuthenticatedEspaceDashboardRoute,
   AuthenticatedFacturesIdRoute: AuthenticatedFacturesIdRoute,

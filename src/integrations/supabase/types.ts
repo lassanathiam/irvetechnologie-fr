@@ -1949,6 +1949,9 @@ export type Database = {
           created_at: string
           id: string
           interne_partenaire: boolean
+          lecture_at: string | null
+          lecture_resultat: Json | null
+          lecture_statut: string | null
           mime: string
           mode_integration: string
           nature: string
@@ -1967,6 +1970,9 @@ export type Database = {
           created_at?: string
           id?: string
           interne_partenaire?: boolean
+          lecture_at?: string | null
+          lecture_resultat?: Json | null
+          lecture_statut?: string | null
           mime: string
           mode_integration?: string
           nature: string
@@ -1984,6 +1990,9 @@ export type Database = {
           created_at?: string
           id?: string
           interne_partenaire?: boolean
+          lecture_at?: string | null
+          lecture_resultat?: Json | null
+          lecture_statut?: string | null
           mime?: string
           mode_integration?: string
           nature?: string
