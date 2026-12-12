@@ -28,6 +28,11 @@ export function dossierImportProtege(d: DossierImport) {
   return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
 }
 const termine = (d: DossierImport) => Boolean(d.termine_at) || ["termine", "realise"].includes(d.statut ?? "");
+const jourParis = (t: number | string) => new Date(t).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+/** Chantier clôturé le jour même : une mise à jour de planning reçue ensuite est déjà dépassée, la ligne n'est pas reprise d'office. */
+export function termineAujourdhui(d: DossierImport | null | undefined, maintenant = Date.now()) {
+  return Boolean(d?.termine_at) && jourParis(d!.termine_at!) === jourParis(maintenant);
+}
 
 /**
  * Tous les chantiers existants du donneur d'ordre (sauf annulés) sont rapprochables, même terminés,

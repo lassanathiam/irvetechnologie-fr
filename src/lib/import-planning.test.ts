@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { patchImportPlanning, rapprochementPlanning } from "./import-planning";
+import { patchImportPlanning, rapprochementPlanning, termineAujourdhui } from "./import-planning";
 import type { RdvExtrait } from "./import-rdv.functions";
 
 const ligne: RdvExtrait = { client_nom: "Marie Dupont", adresse: "12 rue du Stade", client_telephone: "0611223344", client_email: null, cp_ville: null, reseau_client: null, designation: null, numero_dossier: "CST 02012345", notes: null, date_debut: "2026-12-10T09:00:00Z", creneau_fin: null, type: "installation" };
@@ -62,5 +62,17 @@ describe("Import : chantiers existants", () => {
     expect(rapprochementPlanning(becquet, [autreClient], "ENSIO").dossier).toBeNull();
     // Même avec un code quelconque partagé entre deux clients différents, aucun rapprochement abusif.
     expect(rapprochementPlanning({ ...becquet, numero_dossier: "REF-COMMUNE-99" }, [{ ...autreClient, notes: "N° dossier : REF-COMMUNE-99" }], "ENSIO").dossier).toBeNull();
+  });
+});
+
+describe("Import : chantier terminé le jour même", () => {
+  const soir = Date.parse("2026-12-12T20:42:00Z");
+  it("n'est pas repris d'office quand il a été terminé aujourd'hui", () => {
+    expect(termineAujourdhui({ ...dossier, statut: "termine", termine_at: "2026-12-12T13:50:14Z" }, soir)).toBe(true);
+  });
+  it("reste repris quand il a été terminé un autre jour ou n'est pas terminé", () => {
+    expect(termineAujourdhui({ ...dossier, statut: "termine", termine_at: "2026-12-11T13:50:14Z" }, soir)).toBe(false);
+    expect(termineAujourdhui(dossier, soir)).toBe(false);
+    expect(termineAujourdhui(null, soir)).toBe(false);
   });
 });

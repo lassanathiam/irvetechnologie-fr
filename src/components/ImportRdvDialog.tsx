@@ -12,7 +12,7 @@ import { DONNEUR_ORDRE_DEFAUT, donneurOrdreImport } from "@/lib/donneur-defaut";
 import { texteFichierSansIA } from "@/lib/fichier-chantier-local";
 import { telephoneClient } from "@/lib/telephone-client";
 import { estDoublon } from "@/lib/doublons-import";
-import { memeRepereClient, rapprochementPlanning, referenceDossier, type DossierImport } from "@/lib/import-planning";
+import { memeRepereClient, rapprochementPlanning, referenceDossier, type DossierImport, termineAujourdhui } from "@/lib/import-planning";
 import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
 const ETATS: Record<string, string> = { planifie: "planifié", confirme: "confirmé", en_cours: "en cours", en_pause: "en attente", termine: "terminé", realise: "réalisé" };
@@ -108,7 +108,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
       else {
         // Chantier existant : par défaut seule la date change ; type différent → intervention supplémentaire proposée.
         const match = rapprochementPlanning(ligne, existants, donneurOrdreImport(partenaire));
-        suivantes.push({ ...ligne, garder: true, dossierChoisi: match.dossier?.id ?? null, nouveau: match.supplementaireConseille });
+        suivantes.push({ ...ligne, garder: !termineAujourdhui(match.dossier), dossierChoisi: match.dossier?.id ?? null, nouveau: match.supplementaireConseille });
       }
     }
     lignesRef.current = suivantes;
@@ -289,6 +289,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                     {match.correspondances.map((d) => <option key={d.id} value={d.id}>{new Date(d.date_debut).toLocaleDateString("fr-FR")} · {d.adresse} · {d.type ?? "Intervention"} · {etatChantier(d)}</option>)}
                   </select>
                 </label>}
+                {termineAujourdhui(existant) && <p className="mt-2 font-semibold text-amber-600 dark:text-amber-400">Terminé aujourd'hui : cette ligne n'est pas reprise, le chantier reste terminé. Cochez-la seulement s'il faut y retourner.</p>}
                 <p className="mt-2 font-semibold">Intervention supplémentaire ?</p>
                 <div className="mt-1 grid gap-2 sm:grid-cols-2" role="group" aria-label={`Intervention supplémentaire pour ${l.client_nom}`}>
                   <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.nouveau ? "default" : "outline"} aria-pressed={!l.nouveau} onClick={() => maj(i, { nouveau: false, garder: true })}>Non · mettre à jour la date de ce chantier</Button>
