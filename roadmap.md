@@ -360,3 +360,7 @@
 - [ ] Relier automatiquement les chantiers affectés à Rayen à MR PRO — attend l'accord du propriétaire.
 
 - [x] Portail sous-traitant sans mode chantier : avancement, finances avec factures par chantier, pièces administratives ; suivi côté bureau sur la fiche (12/12/2026)
+
+## Échanges libres MR PRO
+- [x] Ajouter les sujets, réponses et pièces jointes privés dans le portail et sur la fiche bureau.
+- [x] Vérifier les formats et protections par partenaire ; sujet, réponse, relecture, fichier téléchargé identique et téléphone vérifiés côté bureau. Portail MR PRO non essayé avec son code personnel ; sujets et fichiers d’essai retirés.

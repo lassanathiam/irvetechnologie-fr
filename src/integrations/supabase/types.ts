@@ -3089,6 +3089,58 @@ export type Database = {
           },
         ]
       }
+      sous_traitant_echanges: {
+        Row: {
+          auteur: string
+          created_at: string
+          fichier_nom: string | null
+          fichier_path: string | null
+          fil_id: string | null
+          id: string
+          message: string
+          partenaire_id: string
+          sujet: string
+        }
+        ComputedFields: never
+        Insert: {
+          auteur: string
+          created_at?: string
+          fichier_nom?: string | null
+          fichier_path?: string | null
+          fil_id?: string | null
+          id?: string
+          message?: string
+          partenaire_id: string
+          sujet: string
+        }
+        Update: {
+          auteur?: string
+          created_at?: string
+          fichier_nom?: string | null
+          fichier_path?: string | null
+          fil_id?: string | null
+          id?: string
+          message?: string
+          partenaire_id?: string
+          sujet?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sous_traitant_echanges_fil_id_fkey"
+            columns: ["fil_id"]
+            isOneToOne: false
+            referencedRelation: "sous_traitant_echanges"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sous_traitant_echanges_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_bon_chantiers: {
         Row: {
           bon_id: string

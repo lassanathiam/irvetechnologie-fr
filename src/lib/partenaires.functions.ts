@@ -1106,6 +1106,60 @@ export const gererEquipePartenaire = createServerFn({method:'POST'}).inputValida
 
 /* ------------- Portail du sous-traitant : avancement, finances et pièces administratives ------------- */
 
+export const echangesSousTraitant = createServerFn({ method: "GET" })
+  .inputValidator((raw: unknown) => tokenSchema.parse(raw))
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const { lireEchanges } = await import("./echanges-sous-traitant.server");
+    return lireEchanges(db, partenaire.id);
+  });
+
+export const envoyerEchangeSousTraitant = createServerFn({ method: "POST" })
+  .inputValidator(async (raw: unknown) => {
+    const { saisieEchange } = await import("./echanges-sous-traitant");
+    return { ...tokenSchema.parse(raw), ...saisieEchange.parse(raw) };
+  })
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const { envoyerEchange } = await import("./echanges-sous-traitant.server");
+    const resultat = await envoyerEchange(db, partenaire.id, "partenaire", data);
+    const { creerNotification } = await import("./notifications.server");
+    await creerNotification(db, { type: "partenaire_dossier", titre: `${partenaire.nom} : échange reçu`, message: data.sujet, lien: "/partenaires" });
+    return resultat;
+  });
+
+export const fichierEchangeSousTraitant = createServerFn({ method: "GET" })
+  .inputValidator((raw: unknown) => tokenSchema.extend({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const { fichierEchange } = await import("./echanges-sous-traitant.server");
+    return fichierEchange(db, partenaire.id, data.id);
+  });
+
+export const echangesSousTraitantEquipe = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth])
+  .inputValidator((raw: unknown) => z.object({ partenaire_id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const { lireEchanges } = await import("./echanges-sous-traitant.server");
+    return lireEchanges(context.supabase, data.partenaire_id);
+  });
+
+export const envoyerEchangeSousTraitantEquipe = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(async (raw: unknown) => {
+    const { saisieEchange } = await import("./echanges-sous-traitant");
+    return { ...z.object({ partenaire_id: z.string().uuid() }).parse(raw), ...saisieEchange.parse(raw) };
+  })
+  .handler(async ({ data, context }) => {
+    const { envoyerEchange } = await import("./echanges-sous-traitant.server");
+    return envoyerEchange(context.supabase, data.partenaire_id, "bureau", data);
+  });
+
+export const fichierEchangeSousTraitantEquipe = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth])
+  .inputValidator((raw: unknown) => z.object({ partenaire_id: z.string().uuid(), id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const { fichierEchange } = await import("./echanges-sous-traitant.server");
+    return fichierEchange(context.supabase, data.partenaire_id, data.id);
+  });
+
 const DOC_ST_COLONNES = "id, categorie, nom, expire_le, numero, montant_ht, rendezvous_ids, paye_at, created_at";
 const CHANTIER_ST_COLONNES = "id, client_nom, adresse, cp_ville, date_debut, date_a_confirmer, statut, probleme, technicien, designation, type, nature_dossier, demarre_at, termine_at, montant_sous_traitant_ht, archive";
 

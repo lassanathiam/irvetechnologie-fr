@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { EchangesSousTraitant } from "@/components/EchangesSousTraitant";
 import {
   definirBaseSousTraitant,
   deposerDocumentSousTraitant,
@@ -34,7 +35,7 @@ import { styleStatut } from "@/lib/planning-styles";
 
 type Gestion = Awaited<ReturnType<typeof gestionSousTraitant>>;
 type Chantier = Gestion["chantiers"][number];
-type Onglet = "avancement" | "finances" | "documents";
+type Onglet = "avancement" | "finances" | "documents" | "echanges";
 
 const CHAMP = "mt-1 w-full rounded-md border border-border bg-input px-3 py-2 text-sm";
 const eur = (n: number | null | undefined) =>
@@ -63,6 +64,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
     { cle: "avancement", label: "Avancement", Icone: ListChecks },
     { cle: "finances", label: "Finances", Icone: Euro },
     { cle: "documents", label: "Documents", Icone: FileText },
+    { cle: "echanges", label: "Échanges", Icone: FileText },
   ];
 
   return (
@@ -81,7 +83,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
           </button>
         </header>
 
-        <nav className="grid grid-cols-3 gap-2" aria-label="Rubriques">
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Rubriques">
           {ONGLETS.map(({ cle, label, Icone }) => (
             <button
               key={cle}
@@ -104,6 +106,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
         {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} />}
         {q.data && onglet === "finances" && <Finances token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "documents" && <Documents token={token} session={session} gestion={q.data} onChange={rafraichir} />}
+        {q.data && onglet === "echanges" && <EchangesSousTraitant acces={{ token, session }} />}
       </div>
     </main>
   );

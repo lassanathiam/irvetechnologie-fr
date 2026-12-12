@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { documentsSousTraitantEquipe, lienDocumentSousTraitantEquipe, reglerFactureSousTraitant } from "@/lib/partenaires.functions";
 import { libelleCategorie, piecesManquantes, validitePiece } from "@/lib/documents-sous-traitant";
+import { EchangesSousTraitant } from "@/components/EchangesSousTraitant";
 
 const eur = (n: number | null | undefined) => (n == null ? "—" : `${Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT`);
 const jour = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR") : "—");
@@ -37,6 +38,7 @@ export function DocumentsSousTraitantEquipe({ id }: { id: string }) {
       </p>
       {ouvert && (
         <div className="mt-3 space-y-3">
+          <EchangesSousTraitant acces={{ partenaire_id: id }} />
           {erreur && <p role="alert" className="text-destructive">{erreur}</p>}
           <div>
             <p className="font-semibold">Pièces déposées</p>
