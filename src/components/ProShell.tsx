@@ -55,6 +55,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     links: [
       { to: "/controle", label: "Centre de contrôle", icon: MonitorPlay },
       { to: "/notifications", label: "Notifications", icon: Bell },
+      { to: "/documents-recus", label: "Reçus partenaires", icon: Inbox },
     ],
   },
   {

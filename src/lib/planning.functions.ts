@@ -2,6 +2,7 @@ import { missionModifiable, technicienPortailPourNom } from "./mission-terrain";
 import { verifierPhotosChantier } from './validation-chantier';
 import { minutesTravaillees } from "@/lib/planning-terrain";
 import { metrageInclusDefaut } from "@/lib/metrage-inclus";
+import { montantSousTraitant } from "./sous-traitance";
 export { metrageInclusDefaut };
 import { createServerFn } from "@tanstack/react-start";
 import { estTotal, CATEGORIES_TOTAL, CATEGORIES_TOTAL_OBLIGATOIRES, CATEGORIES_TOTAL_OPTIONNELLES, LABELS_TOTAL } from "./cri-total";
@@ -585,20 +586,25 @@ export const updateDossierRendezVous = createServerFn({ method: "POST" })
     let baseDepart: { lat: number; lng: number } | undefined = tech
       ? { lat: tech.lat, lng: tech.lng }
       : undefined;
+    let retenuePct = 0;
     if (data.sous_traitant_id) {
       const { data: st } = await context.supabase
         .from("partenaires")
-        .select("base_lat, base_lng")
+        .select("base_lat, base_lng, retenue_pct")
         .eq("id", data.sous_traitant_id)
         .maybeSingle();
       if (st?.base_lat != null && st?.base_lng != null)
         baseDepart = { lat: Number(st.base_lat), lng: Number(st.base_lng) };
+      retenuePct = Number(st?.retenue_pct ?? 0);
     }
     const trajet = geo ? await trajetDepuisBase(geo.lat, geo.lng, baseDepart) : null;
 
     const patch = {
       sous_traitant_id: data.sous_traitant_id ?? null,
-      montant_sous_traitant_ht: data.montant_sous_traitant_ht ?? null,
+      // Champ laissé vide : prestation moins la retenue de l'entreprise (jamais transmise au donneur d'ordre).
+      montant_sous_traitant_ht: data.sous_traitant_id
+        ? montantSousTraitant(data.montant_sous_traitant_ht, data.montant_ht, retenuePct)
+        : null,
       titre: data.titre,
       type: data.type,
       ...(data.nature_dossier !== undefined ? { nature_dossier: data.nature_dossier } : {}),

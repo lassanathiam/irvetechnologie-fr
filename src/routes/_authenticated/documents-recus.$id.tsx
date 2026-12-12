@@ -8,7 +8,7 @@ import { ApercuDocument } from "@/components/ApercuDocument";
 import { Button } from "@/components/ui/button";
 import { documentRecuEquipe, lireDepotEquipe } from "@/lib/transmissions-partenaires.functions";
 import { depotALireAuto, depotRelisible } from "@/lib/lecture-depot";
-import { TRANSMISSION_STATUTS } from "@/lib/transmissions-partenaires";
+import { TRANSMISSION_STATUTS, libelleNature } from "@/lib/transmissions-partenaires";
 
 export const Route = createFileRoute("/_authenticated/documents-recus/$id")({
   head: () => ({
@@ -55,7 +55,8 @@ function DocumentRecuPage() {
 
   // Lecture lancée toute seule à l'ouverture si elle n'a pas encore eu lieu : une seule fois par document.
   const lance = useRef(false);
-  const aLire = doc ? depotALireAuto(doc, Date.now()) : false;
+  const commande = doc?.nature === "commande";
+  const aLire = doc && !commande ? depotALireAuto(doc, Date.now()) : false;
   const { mutate } = lecture;
   useEffect(() => {
     if (!aLire || lance.current) return;
@@ -70,7 +71,7 @@ function DocumentRecuPage() {
     <ProShell>
       <div className="mx-auto w-full max-w-4xl space-y-5 p-4 sm:p-6">
         <Button asChild variant="ghost" size="sm">
-          <Link to="/notifications"><ArrowLeft className="mr-1 size-4" /> Notifications</Link>
+          <Link to="/documents-recus"><ArrowLeft className="mr-1 size-4" /> Reçus des partenaires</Link>
         </Button>
         {q.isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Chargement…</p>
@@ -81,15 +82,20 @@ function DocumentRecuPage() {
             <header className="space-y-1">
               <h1 className="break-words font-display text-xl font-bold sm:text-2xl">{doc.partenaire} — {doc.nom}</h1>
               <p className="text-sm text-muted-foreground">
-                {doc.nature === "planning" ? "Planning" : "Fiche technique"} · reçu le {new Date(doc.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} · {TRANSMISSION_STATUTS[doc.statut as keyof typeof TRANSMISSION_STATUTS] ?? doc.statut}
+                {libelleNature(doc.nature)} · reçu le {new Date(doc.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} · {TRANSMISSION_STATUTS[doc.statut as keyof typeof TRANSMISSION_STATUTS] ?? doc.statut}
               </p>
               {doc.chantier && <p className="text-sm">Chantier : <strong>{doc.chantier}</strong></p>}
               {doc.commentaire && <p className="whitespace-pre-wrap text-sm">Message du partenaire : {doc.commentaire}</p>}
             </header>
 
             <section className="space-y-3 rounded-2xl border border-primary/40 bg-card p-4" aria-live="polite">
-              <h2 className="flex items-center gap-2 font-bold"><Sparkles className="size-5 text-primary" /> Lecture automatique</h2>
-              {enCours ? (
+              <h2 className="flex items-center gap-2 font-bold"><Sparkles className="size-5 text-primary" /> {commande ? "Bon de commande" : "Lecture automatique"}</h2>
+              {commande ? (
+                <div className="space-y-2 text-sm">
+                  <p>{doc.reponse || "Ce bon de commande est à rapprocher de son chantier et de sa facture. Téléchargez-le ci-dessous, puis importez-le dans « Bons de commande »."}</p>
+                  <Button asChild size="sm"><Link to="/attachements/commandes">Ouvrir Bons de commande</Link></Button>
+                </div>
+              ) : enCours ? (
                 <p className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" /> Lecture du document en cours… cela peut prendre une minute.</p>
               ) : r?.erreur ? (
                 <p role="alert" className="text-sm text-destructive">{r.erreur}</p>
@@ -123,7 +129,7 @@ function DocumentRecuPage() {
               )}
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="outline"><Link to="/planning"><CalendarDays className="mr-1 size-4" /> Ouvrir le Planning</Link></Button>
-                {!enCours && depotRelisible(doc, Date.now()) && (r || doc.lecture_statut === "echec") && (
+                {!commande && !enCours && depotRelisible(doc, Date.now()) && (r || doc.lecture_statut === "echec") && (
                   <Button size="sm" variant="outline" onClick={() => lecture.mutate(true)}><RefreshCw className="mr-1 size-4" /> Relire le document</Button>
                 )}
               </div>

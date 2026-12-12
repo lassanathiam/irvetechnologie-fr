@@ -386,6 +386,13 @@
       "when": 1796995073243,
       "tag": "0054_lecture_auto_depots_partenaires",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797067927567,
+      "tag": "0055_sous_traitance_retenue_et_commandes_recues",
+      "breakpoints": true
     }
   ]
 }

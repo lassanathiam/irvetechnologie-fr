@@ -49,12 +49,13 @@ async function geocode(query: string): Promise<{ lat: number; lng: number } | nu
 
 /* ------------------------------- Côté équipe ------------------------------ */
 
+import { RETENUE_DEFAUT_PCT, bicValide, ibanValide, normaliserBanque } from "./sous-traitance";
 export const listPartenaires = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("partenaires")
-      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code, suivi_bornes")
+      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code, suivi_bornes, retenue_pct, iban, bic")
       .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
 
@@ -187,6 +188,7 @@ export const savePartenaire = createServerFn({ method: "POST" })
         contact_nom: data.contact_nom ?? null,
         telephone: data.telephone ?? null,
         type: data.type,
+        retenue_pct: data.type === "sous_traitant" ? RETENUE_DEFAUT_PCT : 0,
         owner_user_id: context.userId,
       })
       .select("id")
@@ -429,6 +431,31 @@ export const definirAccesSansCodePartenaire = createServerFn({ method: "POST" })
       await supabaseAdmin.from("partenaire_sessions").delete().eq("partenaire_id", data.id);
     }
     return { ok: true as const };
+  });
+
+/** Retenue de l'entreprise et coordonnées bancaires d'un sous-traitant : réservées à l'équipe, jamais transmises ailleurs. */
+export const definirReglementSousTraitant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: { id: string; retenue_pct: number; iban: string; bic: string }) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        retenue_pct: z.number().min(0).max(90),
+        iban: z.string().trim().max(60).transform(normaliserBanque).refine((v) => v === "" || ibanValide(v), "IBAN invalide."),
+        bic: z.string().trim().max(20).transform(normaliserBanque).refine((v) => v === "" || bicValide(v), "BIC invalide."),
+      })
+      .parse(raw),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: row, error } = await context.supabase
+      .from("partenaires")
+      .update({ retenue_pct: data.retenue_pct, iban: data.iban || null, bic: data.bic || null })
+      .eq("id", data.id)
+      .eq("type", "sous_traitant")
+      .select("id")
+      .maybeSingle();
+    if (error || !row) throw new Error("Modification impossible.");
+    return { ok: true };
   });
 
 /** L'équipe choisit les donneurs d'ordre dont les bornes sont suivies par scan. */
@@ -937,13 +964,13 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
  });
 
 export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
- .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),interne:z.boolean().default(false),nature:z.enum(['planning','fiche']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),mode_integration:z.enum(['equipe','direct']).default('equipe'),interne:z.boolean().default(false),nature:z.enum(['planning','fiche','commande']),nom:z.string().trim().min(1).max(200),data_url:z.string().max(11_300_000),commentaire:z.string().trim().max(2000).default(''),rendezvous_id:z.string().uuid().nullable()}).parse(raw))
  .handler(async ({ data }) => {
   const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
   if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
   if (partenaire.type === 'sous_traitant') throw new Error('Espace réservé au donneur d’ordre.');
   const { choixTransmissionValide, notificationEquipeTransmission } = await import('./transmissions-partenaires');
-  if (!choixTransmissionValide(data.nature, data.mode_integration, data.interne)) throw new Error('Le planning interne concerne uniquement la création directe de rendez-vous.');
+  if (!choixTransmissionValide(data.nature, data.mode_integration, data.interne)) throw new Error(data.nature==='commande'?'Un bon de commande est toujours transmis à IRVE.':'Le planning interne concerne uniquement la création directe de rendez-vous.');
   let chantierInterne = false;
   if (data.rendezvous_id) {
    const r = await db.from('rendezvous').select('id,interne_partenaire').eq('id',data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle();
@@ -973,7 +1000,7 @@ export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
   }
   if (notificationEquipeTransmission(data.interne || chantierInterne)) {
    const { creerNotification } = await import('./notifications.server');
-   await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':'fiche technique'} reçu`,message:data.nom,lien:`/documents-recus/${data.id}`,meta:{transmission_id:data.id}});
+   await creerNotification(db,{type:'partenaire_dossier',titre:`${partenaire.nom} : ${data.nature==='planning'?'planning':data.nature==='commande'?'bon de commande':'fiche technique'} reçu`,message:data.nom,lien:`/documents-recus/${data.id}`,meta:{transmission_id:data.id}});
   }
   return {ok:true,id:data.id};
  });

@@ -353,3 +353,8 @@
 - [x] Conserver les heures de début et de fin à la lecture et à l’enregistrement.
 - [x] Importer les fiches seules ou en lot avec rapprochement privé et confirmation groupée.
 - [x] Vérifier les règles et le parcours dans l’aperçu : 27 tests réussis, deux horaires relus en base, deux fiches rapprochées et rangées, fiche inconnue non affectée ; essai sur données fictives. Le demandeur souhaite tester son propre fichier lui-même.
+
+## Chemin partenaires → entreprise et sous-traitance — 12 décembre 2026
+- [x] Page « Reçus des partenaires » : trois cases (plannings, fiches, bons de commande), à traiter / déjà traités ; dépôt « Bon de commande » dans l'espace partenaire.
+- [x] Fiche sous-traitant MR PRO créée (Rayen en est salarié) ; retenue 50 € sur 300 € calculée à l'affectation, IBAN/BIC réservés à l'équipe.
+- [ ] Relier automatiquement les chantiers affectés à Rayen à MR PRO — attend l'accord du propriétaire.

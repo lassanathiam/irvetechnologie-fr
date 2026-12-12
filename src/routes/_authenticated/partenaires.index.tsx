@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { TransmissionsPartenairesEquipe } from "@/components/TransmissionsPartenairesEquipe";
+import { Link } from "@tanstack/react-router";
+import { ReglementSousTraitant } from "@/components/ReglementSousTraitant";
 import { BandeauDoublons } from "@/components/BandeauDoublons";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -174,7 +175,10 @@ function PartenairesAdmin() {
           </p>
         </header>
         <BandeauDoublons type="fiche" />
-        <TransmissionsPartenairesEquipe />
+        <Link to="/documents-recus" className="block rounded-xl border border-primary/40 bg-card p-4 text-sm hover:border-primary">
+          <strong>Reçus des partenaires →</strong>
+          <span className="mt-1 block text-muted-foreground">Plannings, fiches techniques et bons de commande déposés par vos partenaires sont rangés dans une page à part.</span>
+        </Link>
 
         <section className="bg-card border border-border rounded-xl p-5 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2 flex flex-wrap gap-2">
@@ -337,6 +341,9 @@ function PartenairesAdmin() {
                         </span>
                       </p>
                       {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
+                      {p.type === "sous_traitant" && (
+                        <ReglementSousTraitant key={`${p.retenue_pct}-${p.iban}-${p.bic}`} id={p.id} retenuePct={Number(p.retenue_pct)} iban={p.iban} bic={p.bic} onSaved={() => list.refetch()} />
+                      )}
                       <p className="text-xs text-muted-foreground mt-1">
                         {p.email ? `Email : ${p.email}` : "Aucun email — pas de bilan envoyé"}{" "}
                         <button

@@ -57,6 +57,7 @@ import { Route as AuthenticatedChantierRapportRdvIdRouteImport } from './routes/
 import { Route as AuthenticatedDemandesIndexRouteImport } from './routes/_authenticated/demandes.index'
 import { Route as AuthenticatedDevisIndexRouteImport } from './routes/_authenticated/devis.index'
 import { Route as AuthenticatedDevisIdRouteImport } from './routes/_authenticated/devis.$id'
+import { Route as AuthenticatedDocumentsRecusIndexRouteImport } from './routes/_authenticated/documents-recus.index'
 import { Route as AuthenticatedDocumentsRecusIdRouteImport } from './routes/_authenticated/documents-recus.$id'
 import { Route as AuthenticatedDocumentsIndexRouteImport } from './routes/_authenticated/documents.index'
 import { Route as AuthenticatedDocumentsIdRouteImport } from './routes/_authenticated/documents.$id'
@@ -340,6 +341,12 @@ const AuthenticatedDevisIdRoute = AuthenticatedDevisIdRouteImport.update({
   path: '/devis/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDocumentsRecusIndexRoute =
+  AuthenticatedDocumentsRecusIndexRouteImport.update({
+    id: '/documents-recus/',
+    path: '/documents-recus/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDocumentsRecusIdRoute =
   AuthenticatedDocumentsRecusIdRouteImport.update({
     id: '/documents-recus/$id',
@@ -558,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/devis/': typeof AuthenticatedDevisIndexRoute
+  '/documents-recus/': typeof AuthenticatedDocumentsRecusIndexRoute
   '/documents/': typeof AuthenticatedDocumentsIndexRoute
   '/espace/': typeof AuthenticatedEspaceIndexRoute
   '/facturation/': typeof AuthenticatedFacturationIndexRoute
@@ -635,6 +643,7 @@ export interface FileRoutesByTo {
   '/attachements': typeof AuthenticatedAttachementsIndexRoute
   '/demandes': typeof AuthenticatedDemandesIndexRoute
   '/devis': typeof AuthenticatedDevisIndexRoute
+  '/documents-recus': typeof AuthenticatedDocumentsRecusIndexRoute
   '/documents': typeof AuthenticatedDocumentsIndexRoute
   '/espace': typeof AuthenticatedEspaceIndexRoute
   '/facturation': typeof AuthenticatedFacturationIndexRoute
@@ -714,6 +723,7 @@ export interface FileRoutesById {
   '/_authenticated/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/_authenticated/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/_authenticated/devis/': typeof AuthenticatedDevisIndexRoute
+  '/_authenticated/documents-recus/': typeof AuthenticatedDocumentsRecusIndexRoute
   '/_authenticated/documents/': typeof AuthenticatedDocumentsIndexRoute
   '/_authenticated/espace/': typeof AuthenticatedEspaceIndexRoute
   '/_authenticated/facturation/': typeof AuthenticatedFacturationIndexRoute
@@ -793,6 +803,7 @@ export interface FileRouteTypes {
     | '/attachements/'
     | '/demandes/'
     | '/devis/'
+    | '/documents-recus/'
     | '/documents/'
     | '/espace/'
     | '/facturation/'
@@ -870,6 +881,7 @@ export interface FileRouteTypes {
     | '/attachements'
     | '/demandes'
     | '/devis'
+    | '/documents-recus'
     | '/documents'
     | '/espace'
     | '/facturation'
@@ -948,6 +960,7 @@ export interface FileRouteTypes {
     | '/_authenticated/attachements/'
     | '/_authenticated/demandes/'
     | '/_authenticated/devis/'
+    | '/_authenticated/documents-recus/'
     | '/_authenticated/documents/'
     | '/_authenticated/espace/'
     | '/_authenticated/facturation/'
@@ -1350,6 +1363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDevisIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/documents-recus/': {
+      id: '/_authenticated/documents-recus/'
+      path: '/documents-recus'
+      fullPath: '/documents-recus/'
+      preLoaderRoute: typeof AuthenticatedDocumentsRecusIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/documents-recus/$id': {
       id: '/_authenticated/documents-recus/$id'
       path: '/documents-recus/$id'
@@ -1575,6 +1595,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAttachementsIndexRoute: typeof AuthenticatedAttachementsIndexRoute
   AuthenticatedDemandesIndexRoute: typeof AuthenticatedDemandesIndexRoute
   AuthenticatedDevisIndexRoute: typeof AuthenticatedDevisIndexRoute
+  AuthenticatedDocumentsRecusIndexRoute: typeof AuthenticatedDocumentsRecusIndexRoute
   AuthenticatedDocumentsIndexRoute: typeof AuthenticatedDocumentsIndexRoute
   AuthenticatedEspaceIndexRoute: typeof AuthenticatedEspaceIndexRoute
   AuthenticatedFacturationIndexRoute: typeof AuthenticatedFacturationIndexRoute
@@ -1618,6 +1639,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAttachementsIndexRoute: AuthenticatedAttachementsIndexRoute,
   AuthenticatedDemandesIndexRoute: AuthenticatedDemandesIndexRoute,
   AuthenticatedDevisIndexRoute: AuthenticatedDevisIndexRoute,
+  AuthenticatedDocumentsRecusIndexRoute: AuthenticatedDocumentsRecusIndexRoute,
   AuthenticatedDocumentsIndexRoute: AuthenticatedDocumentsIndexRoute,
   AuthenticatedEspaceIndexRoute: AuthenticatedEspaceIndexRoute,
   AuthenticatedFacturationIndexRoute: AuthenticatedFacturationIndexRoute,

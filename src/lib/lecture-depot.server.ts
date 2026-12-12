@@ -137,7 +137,8 @@ export async function lireDepot(db: Db, id: string, opts: { partenaireId?: strin
   const t = await db.from("partenaire_transmissions").select("id,partenaire_id,nature,nom,path,mime,commentaire,rendezvous_id,statut,mode_integration,interne_partenaire,lecture_statut,lecture_at,partenaires(nom,owner_user_id)").eq("id", id).maybeSingle();
   if (t.error || !t.data || (opts.partenaireId && t.data.partenaire_id !== opts.partenaireId)) throw new Error("Document non accessible.");
   const depot = t.data;
-  if (!depotConcerne(depot)) return { lu: false as const };
+  // Un bon de commande n'est jamais lu par l'IA : il se rapproche dans « Bons de commande ».
+  if (depot.nature === "commande" || !depotConcerne(depot)) return { lu: false as const };
   const limite = new Date(Date.now() - DELAI_REPRISE_LECTURE_MS).toISOString();
   const libre = opts.relire ? `lecture_statut.is.null,lecture_statut.neq.en_cours,lecture_at.lt.${limite}` : `lecture_statut.is.null,and(lecture_statut.eq.en_cours,lecture_at.lt.${limite})`;
   const prise = await db.from("partenaire_transmissions").update({ lecture_statut: "en_cours", lecture_at: new Date().toISOString() }).eq("id", id).eq("statut", "en_attente").or(libre).select("id").maybeSingle();

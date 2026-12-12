@@ -4657,6 +4657,10 @@ function SousTraitantFields({ defaultId, defaultMontant }: { defaultId: string; 
         type="number"
         defaultValue={defaultMontant != null ? String(defaultMontant) : ""}
       />
+      <p className="text-xs text-muted-foreground">
+        Laissez le montant vide : il est calculé tout seul à l’enregistrement (prix de la prestation moins la retenue du
+        sous-traitant, 50 € sur 300 € par défaut). Le donneur d’ordre ne voit jamais ces informations.
+      </p>
     </>
   );
 }

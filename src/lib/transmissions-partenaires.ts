@@ -5,12 +5,17 @@ export function notificationEquipeTransmission(interne: boolean) {
   return !interne;
 }
 
+export const NATURES_TRANSMISSION = { planning: 'Planning', fiche: 'Fiche technique', commande: 'Bon de commande' } as const;
+export const libelleNature = (nature: string) => NATURES_TRANSMISSION[nature as keyof typeof NATURES_TRANSMISSION] ?? 'Document';
+
+/** Un bon de commande est toujours confié à l'entreprise : il n'est jamais lu automatiquement ni créé en direct. */
 export function choixTransmissionValide(nature: string, modeIntegration: string, interne: boolean) {
+  if (nature === 'commande') return modeIntegration === 'equipe' && !interne;
   return !interne || (nature === 'planning' && modeIntegration === 'direct');
 }
 
 export function transmissionRecevable(nature: string, nom: string, taille: number, chantier: string | null) {
-  if (!['planning', 'fiche'].includes(nature)) return false;
+  if (!['planning', 'fiche', 'commande'].includes(nature)) return false;
   if (taille <= 0 || taille > 8 * 1024 * 1024) return false;
   if (!/\.(pdf|xlsx|xls|ods|csv|txt|png|jpe?g|webp)$/i.test(nom)) return false;
   return nature !== 'fiche' || Boolean(chantier);

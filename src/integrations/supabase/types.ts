@@ -2030,6 +2030,7 @@ export type Database = {
           base_adresse: string | null
           base_lat: number | null
           base_lng: number | null
+          bic: string | null
           contact_nom: string | null
           couleur: string
           cp_ville: string | null
@@ -2038,6 +2039,7 @@ export type Database = {
           dernier_acces_at: string | null
           email: string | null
           email_copie: string | null
+          iban: string | null
           id: string
           nom: string
           notes: string | null
@@ -2046,6 +2048,7 @@ export type Database = {
           pin_defini_at: string | null
           pin_hash: string | null
           raison_sociale: string | null
+          retenue_pct: number
           siret: string | null
           suivi_bornes: boolean
           telephone: string | null
@@ -2062,6 +2065,7 @@ export type Database = {
           base_adresse?: string | null
           base_lat?: number | null
           base_lng?: number | null
+          bic?: string | null
           contact_nom?: string | null
           couleur?: string
           cp_ville?: string | null
@@ -2070,6 +2074,7 @@ export type Database = {
           dernier_acces_at?: string | null
           email?: string | null
           email_copie?: string | null
+          iban?: string | null
           id?: string
           nom: string
           notes?: string | null
@@ -2078,6 +2083,7 @@ export type Database = {
           pin_defini_at?: string | null
           pin_hash?: string | null
           raison_sociale?: string | null
+          retenue_pct?: number
           siret?: string | null
           suivi_bornes?: boolean
           telephone?: string | null
@@ -2093,6 +2099,7 @@ export type Database = {
           base_adresse?: string | null
           base_lat?: number | null
           base_lng?: number | null
+          bic?: string | null
           contact_nom?: string | null
           couleur?: string
           cp_ville?: string | null
@@ -2101,6 +2108,7 @@ export type Database = {
           dernier_acces_at?: string | null
           email?: string | null
           email_copie?: string | null
+          iban?: string | null
           id?: string
           nom?: string
           notes?: string | null
@@ -2109,6 +2117,7 @@ export type Database = {
           pin_defini_at?: string | null
           pin_hash?: string | null
           raison_sociale?: string | null
+          retenue_pct?: number
           siret?: string | null
           suivi_bornes?: boolean
           telephone?: string | null
