@@ -367,5 +367,5 @@
 
 - [x] Import du planning reçu en image le 12/12 : 15 nouveaux chantiers créés, 5 dates changées, Julien Bouvet ignoré.
 - [x] Gendry rouvert au 15/12 13h30 (réponse de Lassana).
-- [ ] Le Nozahic (16/12 9h) déjà terminé : en attente de la réponse de Lassana — retour sur le même chantier ou nouvelle intervention à facturer.
+- [x] Le Nozahic rouvert au 16/12 9h (réponse de Lassana).
 - [ ] Les 15 nouveaux chantiers du 14 au 19/12 n'ont pas de technicien : à affecter par le bureau.
