@@ -49,13 +49,13 @@ async function geocode(query: string): Promise<{ lat: number; lng: number } | nu
 
 /* ------------------------------- Côté équipe ------------------------------ */
 
-import { RETENUE_DEFAUT_PCT, bicValide, ibanValide, normaliserBanque } from "./sous-traitance";
+import { RETENUE_DEFAUT_PCT, bicValide, ibanValide, listeIntervenants, normaliserBanque } from "./sous-traitance";
 export const listPartenaires = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("partenaires")
-      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code, suivi_bornes, retenue_pct, iban, bic")
+      .select("id, nom, type, base_adresse, raison_sociale, adresse, cp_ville, pays, siret, tva_intracom, contact_nom, telephone, token, actif, notes, couleur, email, email_copie, delai_paiement_jours, created_at, pin_defini_at, dernier_acces_at, acces_sans_code, suivi_bornes, retenue_pct, iban, bic, intervenants")
       .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
 
@@ -436,20 +436,22 @@ export const definirAccesSansCodePartenaire = createServerFn({ method: "POST" })
 /** Retenue de l'entreprise et coordonnées bancaires d'un sous-traitant : réservées à l'équipe, jamais transmises ailleurs. */
 export const definirReglementSousTraitant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { id: string; retenue_pct: number; iban: string; bic: string }) =>
+  .inputValidator((raw: { id: string; retenue_pct: number; iban: string; bic: string; intervenants: string[] }) =>
     z
       .object({
         id: z.string().uuid(),
         retenue_pct: z.number().min(0).max(90),
         iban: z.string().trim().max(60).transform(normaliserBanque).refine((v) => v === "" || ibanValide(v), "IBAN invalide."),
         bic: z.string().trim().max(20).transform(normaliserBanque).refine((v) => v === "" || bicValide(v), "BIC invalide."),
+        intervenants: z.array(z.string().trim().min(1).max(80)).max(20),
       })
       .parse(raw),
   )
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("partenaires")
-      .update({ retenue_pct: data.retenue_pct, iban: data.iban || null, bic: data.bic || null })
+      // La base rattache ensuite d'elle-même à ce sous-traitant les chantiers confiés à ces personnes.
+      .update({ retenue_pct: data.retenue_pct, iban: data.iban || null, bic: data.bic || null, intervenants: listeIntervenants(data.intervenants.join(",")) })
       .eq("id", data.id)
       .eq("type", "sous_traitant")
       .select("id")

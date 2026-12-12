@@ -39,3 +39,24 @@ export function bicValide(v: string) {
 }
 
 export const normaliserBanque = compact;
+
+/** Clé de comparaison d'un nom d'intervenant : sans accents, espaces ni majuscules (même règle que la base). */
+export const cleIntervenant = (nom: string) => nom.normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+
+/** Liste saisie (virgules ou lignes) des personnes qui travaillent pour un sous-traitant, sans doublon. */
+export function listeIntervenants(texte: string): string[] {
+  const vus = new Set<string>();
+  const noms: string[] = [];
+  for (const brut of texte.split(/[,;\n]/)) {
+    const nom = brut.trim().replace(/\s+/g, " ");
+    const cle = cleIntervenant(nom);
+    if (!cle || vus.has(cle)) continue;
+    vus.add(cle);
+    noms.push(nom);
+  }
+  return noms;
+}
+
+/** Un chantier confié à cette personne est rattaché au sous-traitant : nom entier uniquement, jamais un prénom partagé. */
+export const intervenantReconnu = (nom: string | null | undefined, intervenants: string[]) =>
+  Boolean(nom && cleIntervenant(nom) && intervenants.some((i) => cleIntervenant(i) === cleIntervenant(nom)));

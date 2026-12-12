@@ -2041,6 +2041,7 @@ export type Database = {
           email_copie: string | null
           iban: string | null
           id: string
+          intervenants: string[]
           nom: string
           notes: string | null
           owner_user_id: string | null
@@ -2076,6 +2077,7 @@ export type Database = {
           email_copie?: string | null
           iban?: string | null
           id?: string
+          intervenants?: string[]
           nom: string
           notes?: string | null
           owner_user_id?: string | null
@@ -2110,6 +2112,7 @@ export type Database = {
           email_copie?: string | null
           iban?: string | null
           id?: string
+          intervenants?: string[]
           nom?: string
           notes?: string | null
           owner_user_id?: string | null
@@ -3311,6 +3314,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      cles_intervenant: {
+        Args: { _nom: string; _tech: string }
+        Returns: string[]
+      }
+      cles_liste_intervenants: { Args: { _noms: string[] }; Returns: string[] }
       creer_attachement_ts: {
         Args: {
           _bon_commande?: string
@@ -3333,6 +3341,10 @@ export type Database = {
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      sous_traitant_des_intervenants: {
+        Args: { _cles: string[] }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "staff" | "user"

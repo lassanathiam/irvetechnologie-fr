@@ -342,7 +342,7 @@ function PartenairesAdmin() {
                       </p>
                       {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
                       {p.type === "sous_traitant" && (
-                        <ReglementSousTraitant key={`${p.retenue_pct}-${p.iban}-${p.bic}`} id={p.id} retenuePct={Number(p.retenue_pct)} iban={p.iban} bic={p.bic} onSaved={() => list.refetch()} />
+                        <ReglementSousTraitant key={`${p.retenue_pct}-${p.iban}-${p.bic}-${p.intervenants.join("|")}`} id={p.id} retenuePct={Number(p.retenue_pct)} iban={p.iban} bic={p.bic} intervenants={p.intervenants} onSaved={() => list.refetch()} />
                       )}
                       <p className="text-xs text-muted-foreground mt-1">
                         {p.email ? `Email : ${p.email}` : "Aucun email — pas de bilan envoyé"}{" "}

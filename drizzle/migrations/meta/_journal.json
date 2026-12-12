@@ -393,6 +393,13 @@
       "when": 1797067927567,
       "tag": "0055_sous_traitance_retenue_et_commandes_recues",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797068536935,
+      "tag": "0056_rattachement_auto_sous_traitant",
+      "breakpoints": true
     }
   ]
 }
