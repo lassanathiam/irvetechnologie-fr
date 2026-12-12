@@ -366,5 +366,6 @@
 - [x] Vérifier les formats et protections par partenaire ; sujet, réponse, relecture, fichier téléchargé identique et téléphone vérifiés côté bureau. Portail MR PRO non essayé avec son code personnel ; sujets et fichiers d’essai retirés.
 
 - [x] Import du planning reçu en image le 12/12 : 15 nouveaux chantiers créés, 5 dates changées, Julien Bouvet ignoré.
-- [ ] Gendry (15/12 13h30) et Le Nozahic (16/12 9h) déjà terminés : en attente de la réponse de Lassana — retour sur le même chantier ou nouvelle intervention à facturer.
+- [x] Gendry rouvert au 15/12 13h30 (réponse de Lassana).
+- [ ] Le Nozahic (16/12 9h) déjà terminé : en attente de la réponse de Lassana — retour sur le même chantier ou nouvelle intervention à facturer.
 - [ ] Les 15 nouveaux chantiers du 14 au 19/12 n'ont pas de technicien : à affecter par le bureau.
