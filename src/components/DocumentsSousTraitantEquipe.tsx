@@ -68,6 +68,24 @@ export function DocumentsSousTraitantEquipe({ id }: { id: string }) {
                       </span>
                     </div>
                     <p className="mt-1 text-muted-foreground">Chantiers : {f.rendezvous_ids.map(nom).join(" · ")}</p>
+                    {(() => {
+                      const siens = (q.data?.chantiers ?? []).filter((c) => f.rendezvous_ids.includes(c.id));
+                      const attendu = Math.round(siens.reduce((t, c) => t + Number(c.montant_sous_traitant_ht ?? 0), 0) * 100) / 100;
+                      const ecarts = siens.filter((c) => c.ecart !== 0);
+                      const juste = Math.abs(attendu - Number(f.montant_ht ?? 0)) <= 0.01;
+                      return (
+                        <>
+                          <p className={`mt-1 font-semibold ${juste ? "text-emerald-600 dark:text-emerald-400" : "text-orange-600 dark:text-orange-400"}`}>
+                            Rapprochement : part attendue {eur(attendu)} {juste ? "· conforme à la facture" : `· la facture indique ${eur(f.montant_ht)}`}
+                          </p>
+                          {ecarts.map((c) => (
+                            <p key={c.id} className="text-orange-600 dark:text-orange-400">
+                              {c.client_nom} : articles saisis sur place {eur(c.part_articles)}, montant prévu {eur(c.montant_sous_traitant_ht)}.
+                            </p>
+                          ))}
+                        </>
+                      );
+                    })()}
                   </li>
                 ))}
               </ul>

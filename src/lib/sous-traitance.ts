@@ -60,3 +60,34 @@ export function listeIntervenants(texte: string): string[] {
 /** Un chantier confié à cette personne est rattaché au sous-traitant : nom entier uniquement, jamais un prénom partagé. */
 export const intervenantReconnu = (nom: string | null | undefined, intervenants: string[]) =>
   Boolean(nom && cleIntervenant(nom) && intervenants.some((i) => cleIntervenant(i) === cleIntervenant(nom)));
+
+/** Article saisi sur place, vu du sous-traitant : quantité et sa part, jamais le prix du donneur d'ordre. */
+export type ArticleSousTraitant = { libelle: string; quantite: number; unite: string | null; part: number };
+
+/** Part du sous-traitant sur chaque article saisi dans l'application technicien (retenue déduite). */
+export function partsArticles(
+  articles: { libelle: string; quantite: number; prix_unitaire: number; unite?: string }[],
+  retenuePct: number,
+): { articles: ArticleSousTraitant[]; total: number } {
+  const lignes = articles.map((a) => ({
+    libelle: a.libelle,
+    quantite: a.quantite,
+    unite: a.unite ?? null,
+    part: partSousTraitant(a.quantite * a.prix_unitaire, retenuePct).part,
+  }));
+  return { articles: lignes, total: centimes(lignes.reduce((s, l) => s + l.part, 0)) };
+}
+
+/**
+ * Rapprochement entre le montant prévu par le bureau et les articles saisis sur place :
+ * le montant du bureau fait foi ; sans lui, la part calculée sur les articles ; un écart est signalé, jamais corrigé.
+ */
+export function rapprocherMontant(prevu: number | null | undefined, totalArticles: number | null) {
+  const bureau = prevu != null && prevu > 0 ? centimes(prevu) : null;
+  const saisi = totalArticles != null && totalArticles > 0 ? centimes(totalArticles) : null;
+  return {
+    montant: bureau ?? saisi,
+    source: bureau != null ? ("bureau" as const) : saisi != null ? ("articles" as const) : null,
+    ecart: bureau != null && saisi != null && Math.abs(bureau - saisi) > 0.01 ? centimes(saisi - bureau) : 0,
+  };
+}

@@ -13,6 +13,7 @@ import {
 import {
   ETAPES_AVANCEMENT,
   ETAPES_FINANCE,
+  JALONS_DOSSIER,
   PIECES_ADMINISTRATIVES,
   TAILLE_MAX_DOCUMENT,
   chantiersFacturables,
@@ -108,19 +109,51 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
   );
 }
 
-function LigneChantier({ c, droite }: { c: Chantier; droite?: React.ReactNode }) {
+function LigneChantier({ c, droite, suivi }: { c: Chantier; droite?: React.ReactNode; suivi?: boolean }) {
   const style = styleStatut(statutAffiche(c));
   return (
-    <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-md border border-l-4 border-border bg-card px-3 py-2 text-sm ${style.bordureGauche}`}>
-      <div className="min-w-0">
-        <p className="truncate font-semibold">{c.client_nom}</p>
-        <p className="truncate text-xs text-muted-foreground">{[c.adresse, c.cp_ville].filter(Boolean).join(", ")}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {c.date_a_confirmer ? "Date à confirmer" : jourHeure(c.date_debut)}
-          {c.technicien ? <> · <strong className="text-foreground">{c.technicien}</strong></> : " · technicien à affecter"}
-        </p>
+    <li className={`rounded-md border border-l-4 border-border bg-card px-3 py-2 text-sm ${style.bordureGauche}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{c.client_nom}</p>
+          <p className="truncate text-xs text-muted-foreground">{[c.adresse, c.cp_ville].filter(Boolean).join(", ")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {c.date_a_confirmer ? "Date à confirmer" : jourHeure(c.date_debut)}
+            {c.technicien ? <> · <strong className="text-foreground">{c.technicien}</strong></> : " · technicien à affecter"}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">{droite ?? <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${style.badge}`}>{c.probleme ? "Problème signalé" : style.label}</span>}</div>
       </div>
-      <div className="shrink-0 text-right">{droite ?? <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${style.badge}`}>{c.probleme ? "Problème signalé" : style.label}</span>}</div>
+      {suivi && (
+        <ol className="mt-2 flex flex-wrap gap-1" aria-label="Suivi du dossier">
+          {JALONS_DOSSIER.map((j) => (
+            <li key={j.cle} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${c.jalons[j.cle] ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "border-border text-muted-foreground"}`}>
+              {c.jalons[j.cle] ? <CheckCircle2 className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full border border-current" />} {j.label}
+              <span className="sr-only">{c.jalons[j.cle] ? " : fait" : " : pas encore"}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {c.articles.length > 0 && (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer font-semibold text-primary">
+            {c.articles.length} article{c.articles.length > 1 ? "s" : ""} saisi{c.articles.length > 1 ? "s" : ""} sur place · {eur(c.part_articles)}
+          </summary>
+          <ul className="mt-1 space-y-1">
+            {c.articles.map((a, i) => (
+              <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded border border-border px-2 py-1">
+                <span className="min-w-0">{a.libelle} <span className="text-muted-foreground">× {a.quantite.toLocaleString("fr-FR")}{a.unite ? ` ${a.unite}` : ""}</span></span>
+                <span className="font-semibold">{eur(a.part)}</span>
+              </li>
+            ))}
+          </ul>
+          {c.ecart !== 0 && (
+            <p className="mt-1 flex items-start gap-1 text-orange-600 dark:text-orange-400">
+              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> Montant retenu par le bureau : {eur(c.montant_sous_traitant_ht)}. Écart avec votre saisie : contactez le bureau avant de facturer.
+            </p>
+          )}
+        </details>
+      )}
     </li>
   );
 }
@@ -195,12 +228,13 @@ function Finances({ token, session, gestion, onChange }: { token: string; sessio
         ))}
       </div>
 
+      <p className="text-xs text-muted-foreground">Sous chaque chantier : où en est son dossier, de l’attachement jusqu’à la facturation, et les articles saisis sur place par le technicien.</p>
       {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : (
         <ul className="space-y-2">
           {liste.slice(0, 300).map((c) => {
             const f = factureDuChantier(c.id, factures);
             return (
-              <LigneChantier key={c.id} c={c} droite={
+              <LigneChantier key={c.id} c={c} suivi droite={
                 <>
                   <span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>
                   <span className="block text-[11px] text-muted-foreground">Terminé le {jour(c.termine_at)}</span>

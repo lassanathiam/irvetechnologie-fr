@@ -1121,15 +1121,35 @@ export const gestionSousTraitant = createServerFn({ method: "GET" })
   .inputValidator((raw: unknown) => tokenSchema.parse(raw))
   .handler(async ({ data }) => {
     const { partenaire, db } = await sousTraitantOuvert(data);
-    const [chantiers, documents] = await Promise.all([
-      db.from("rendezvous").select(CHANTIER_ST_COLONNES).eq("sous_traitant_id", partenaire.id).order("date_debut", { ascending: false }).limit(2000),
+    const [chantiers, documents, fiche] = await Promise.all([
+      db.from("rendezvous").select(`${CHANTIER_ST_COLONNES}, retour_articles`).eq("sous_traitant_id", partenaire.id).order("date_debut", { ascending: false }).limit(2000),
       db.from("sous_traitant_documents").select(DOC_ST_COLONNES).eq("partenaire_id", partenaire.id).order("created_at", { ascending: false }).limit(500),
+      db.from("partenaires").select("retenue_pct").eq("id", partenaire.id).maybeSingle(),
     ]);
-    if (chantiers.error || documents.error) throw new Error("Lecture impossible. Réessayez.");
+    if (chantiers.error || documents.error || fiche.error) throw new Error("Lecture impossible. Réessayez.");
+    const { normaliserArticlesRetour } = await import("./pre-attachement");
+    const { partsArticles, rapprocherMontant } = await import("./sous-traitance");
+    const { jalonsDossier, ligneDuChantier } = await import("./documents-sous-traitant");
+    const { chargerSuivi } = await import("./suivi-chantiers.functions");
+    const pct = Number(fiche.data?.retenue_pct ?? 0);
+    const ids = new Set((chantiers.data ?? []).map((r) => r.id));
+    // Seules les lignes de ses propres chantiers sont lues, et seuls des jalons oui/non en sortent.
+    const suivi = (await chargerSuivi(db)).filter((l) => l.rdvId && ids.has(l.rdvId));
     return {
       nom: partenaire.nom,
       base_adresse: partenaire.base_adresse ?? null,
-      chantiers: (chantiers.data ?? []).map((r) => ({ ...r, montant_sous_traitant_ht: r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht) })),
+      chantiers: (chantiers.data ?? []).map(({ retour_articles, ...r }) => {
+        const saisie = partsArticles(normaliserArticlesRetour(retour_articles), pct);
+        const rapproche = rapprocherMontant(r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht), saisie.articles.length ? saisie.total : null);
+        return {
+          ...r,
+          montant_sous_traitant_ht: rapproche.montant,
+          articles: saisie.articles,
+          part_articles: saisie.articles.length ? saisie.total : null,
+          ecart: rapproche.ecart,
+          jalons: jalonsDossier(ligneDuChantier(r.id, suivi)),
+        };
+      }),
       documents: (documents.data ?? []).map((d) => ({ ...d, montant_ht: d.montant_ht == null ? null : Number(d.montant_ht) })),
     };
   });
@@ -1239,11 +1259,20 @@ export const documentsSousTraitantEquipe = createServerFn({ method: "GET" })
     const docs = await context.supabase.from("sous_traitant_documents").select(DOC_ST_COLONNES).eq("partenaire_id", data.partenaire_id).order("created_at", { ascending: false }).limit(500);
     if (docs.error) throw new Error("Lecture impossible.");
     const ids = [...new Set((docs.data ?? []).flatMap((d) => d.rendezvous_ids))];
-    const ch = ids.length ? await context.supabase.from("rendezvous").select("id, client_nom, cp_ville, montant_sous_traitant_ht").in("id", ids) : { data: [], error: null };
+    const ch = ids.length ? await context.supabase.from("rendezvous").select("id, client_nom, cp_ville, montant_sous_traitant_ht, retour_articles").in("id", ids) : { data: [], error: null };
     if (ch.error) throw new Error("Lecture impossible.");
+    const fiche = await context.supabase.from("partenaires").select("retenue_pct").eq("id", data.partenaire_id).maybeSingle();
+    const { normaliserArticlesRetour } = await import("./pre-attachement");
+    const { partsArticles, rapprocherMontant } = await import("./sous-traitance");
+    const pct = Number(fiche.data?.retenue_pct ?? 0);
     return {
       documents: (docs.data ?? []).map((d) => ({ ...d, montant_ht: d.montant_ht == null ? null : Number(d.montant_ht) })),
-      chantiers: (ch.data ?? []).map((r) => ({ ...r, montant_sous_traitant_ht: r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht) })),
+      chantiers: (ch.data ?? []).map(({ retour_articles, ...r }) => {
+        const saisie = partsArticles(normaliserArticlesRetour(retour_articles), pct);
+        const prevu = r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht);
+        const rapproche = rapprocherMontant(prevu, saisie.articles.length ? saisie.total : null);
+        return { ...r, montant_sous_traitant_ht: rapproche.montant, part_articles: saisie.articles.length ? saisie.total : null, ecart: rapproche.ecart };
+      }),
     };
   });
 

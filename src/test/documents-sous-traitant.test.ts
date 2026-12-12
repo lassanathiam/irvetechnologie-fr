@@ -64,3 +64,23 @@ describe("pièces administratives", () => {
     expect(piecesManquantes(docs, MAINTENANT).map((p) => p.cle)).toEqual(["assurance"]);
   });
 });
+
+import { jalonsDossier, ligneDuChantier } from "@/lib/documents-sous-traitant";
+
+describe("suivi du dossier vu par le sous-traitant", () => {
+  const base = { rdvId: "a", attId: "att", etape: 2, envoyeLe: null, consulteLe: null, valideLe: null, vues: 0, commande: null, receptionneLe: null, factureId: null };
+  test("sans attachement, aucun jalon n'est acquis", () => {
+    expect(Object.values(jalonsDossier(null)).some(Boolean)).toBe(false);
+  });
+  test("chaque jalon suit un fait réel", () => {
+    expect(jalonsDossier(base)).toEqual({ attachement: true, envoye: false, consulte: false, commande: false, receptionne: false, facturation: false });
+    const avance = jalonsDossier({ ...base, etape: 5, envoyeLe: "2026-12-01", consulteLe: "2026-12-02", commande: "45001", receptionneLe: "2026-12-05" });
+    expect(avance).toEqual({ attachement: true, envoye: true, consulte: true, commande: true, receptionne: true, facturation: false });
+    expect(jalonsDossier({ ...base, etape: 6, commande: "45001", factureId: "f" }).facturation).toBe(true);
+  });
+  test("l'attachement initial représente le chantier, pas son supplément", () => {
+    const ts = { ...base, attId: "ts", ts: true, factureId: "f" };
+    expect(ligneDuChantier("a", [ts, base])?.attId).toBe("att");
+    expect(ligneDuChantier("z", [ts, base])).toBeNull();
+  });
+});

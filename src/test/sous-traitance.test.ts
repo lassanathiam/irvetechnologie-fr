@@ -33,3 +33,22 @@ describe("intervenants d'un sous-traitant", () => {
     expect(listeIntervenants("Rayen, rayen ;  Mohamed  Ali\n")).toEqual(["Rayen", "Mohamed Ali"]);
   });
 });
+
+import { partsArticles, rapprocherMontant } from "@/lib/sous-traitance";
+
+describe("rapprochement des articles saisis sur place", () => {
+  const saisie = partsArticles([{ libelle: "Installation borne (7.4 kW)", quantite: 1, prix_unitaire: 300 }, { libelle: "Câble", quantite: 2, prix_unitaire: 60, unite: "m" }], RETENUE_DEFAUT_PCT);
+  test("la retenue s'applique à chaque article saisi", () => {
+    expect(saisie.articles.map((a) => a.part)).toEqual([250, 100]);
+    expect(saisie.total).toBe(350);
+  });
+  test("sans montant du bureau, la saisie sur place sert de montant", () => {
+    expect(rapprocherMontant(null, 350)).toEqual({ montant: 350, source: "articles", ecart: 0 });
+    expect(rapprocherMontant(0, 350).montant).toBe(350);
+  });
+  test("le montant du bureau fait foi et l'écart est signalé", () => {
+    expect(rapprocherMontant(250, 350)).toEqual({ montant: 250, source: "bureau", ecart: 100 });
+    expect(rapprocherMontant(250, 250).ecart).toBe(0);
+    expect(rapprocherMontant(250, null)).toEqual({ montant: 250, source: "bureau", ecart: 0 });
+  });
+});

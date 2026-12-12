@@ -104,3 +104,43 @@ export function totauxFinance(chantiers: (ChantierSuivi & { id: string; montant_
   }
   return t;
 }
+
+/** Jalons du dossier chez le donneur d'ordre, montrés au sous-traitant sans montant ni numéro. */
+export const JALONS_DOSSIER = [
+  { cle: "attachement", label: "Attachement validé" },
+  { cle: "envoye", label: "Envoyé" },
+  { cle: "consulte", label: "Consulté par le donneur d’ordre" },
+  { cle: "commande", label: "Commande reçue" },
+  { cle: "receptionne", label: "Réceptionné" },
+  { cle: "facturation", label: "Envoyé en facturation" },
+] as const;
+export type JalonDossier = (typeof JALONS_DOSSIER)[number]["cle"];
+export type JalonsDossier = Record<JalonDossier, boolean>;
+
+type LigneDossier = {
+  attId: string | null; etape: number; envoyeLe: string | null; consulteLe: string | null; valideLe: string | null; vues: number;
+  commande: string | null; receptionneLe: string | null; factureId: string | null; ts?: boolean;
+};
+
+/** Faits acquis pour un chantier, lus sur sa ligne de « Suivi chantiers » : chaque jalon est indépendant. */
+export function jalonsDossier(l: LigneDossier | null | undefined): JalonsDossier {
+  if (!l || !l.attId) return { attachement: false, envoye: false, consulte: false, commande: false, receptionne: false, facturation: false };
+  const commande = Boolean(l.commande);
+  const facturation = Boolean(l.factureId);
+  const consulte = Boolean(l.consulteLe || l.valideLe || l.vues > 0);
+  return {
+    attachement: true,
+    // Une consultation, une commande ou une facture prouvent que l'attachement est parti.
+    envoye: Boolean(l.envoyeLe) || l.etape >= 3 || consulte || commande || facturation,
+    consulte,
+    commande,
+    receptionne: Boolean(l.receptionneLe),
+    facturation,
+  };
+}
+
+/** Ligne de suivi qui représente le chantier : son attachement initial plutôt qu'un supplément. */
+export function ligneDuChantier<L extends LigneDossier & { rdvId: string | null }>(id: string, lignes: L[]): L | null {
+  const siennes = lignes.filter((l) => l.rdvId === id && l.attId);
+  return siennes.find((l) => !l.ts) ?? siennes[0] ?? null;
+}
