@@ -400,6 +400,13 @@
       "when": 1797068536935,
       "tag": "0056_rattachement_auto_sous_traitant",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797068954533,
+      "tag": "0057_documents_sous_traitant",
+      "breakpoints": true
     }
   ]
 }

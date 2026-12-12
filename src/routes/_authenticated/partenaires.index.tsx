@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
+import { DocumentsSousTraitantEquipe } from "@/components/DocumentsSousTraitantEquipe";
 import { ReglementSousTraitant } from "@/components/ReglementSousTraitant";
 import { BandeauDoublons } from "@/components/BandeauDoublons";
 import { useServerFn } from "@tanstack/react-start";
@@ -343,6 +344,9 @@ function PartenairesAdmin() {
                       {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
                       {p.type === "sous_traitant" && (
                         <ReglementSousTraitant key={`${p.retenue_pct}-${p.iban}-${p.bic}-${p.intervenants.join("|")}`} id={p.id} retenuePct={Number(p.retenue_pct)} iban={p.iban} bic={p.bic} intervenants={p.intervenants} onSaved={() => list.refetch()} />
+                      )}
+                      {p.type === "sous_traitant" && (
+                        <DocumentsSousTraitantEquipe id={p.id} />
                       )}
                       <p className="text-xs text-muted-foreground mt-1">
                         {p.email ? `Email : ${p.email}` : "Aucun email — pas de bilan envoyé"}{" "}

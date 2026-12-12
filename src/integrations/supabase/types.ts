@@ -3035,6 +3035,60 @@ export type Database = {
         }
         Relationships: []
       }
+      sous_traitant_documents: {
+        Row: {
+          categorie: string
+          created_at: string
+          expire_le: string | null
+          id: string
+          mime: string
+          montant_ht: number | null
+          nom: string
+          numero: string | null
+          partenaire_id: string
+          path: string
+          paye_at: string | null
+          rendezvous_ids: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          categorie: string
+          created_at?: string
+          expire_le?: string | null
+          id?: string
+          mime: string
+          montant_ht?: number | null
+          nom: string
+          numero?: string | null
+          partenaire_id: string
+          path: string
+          paye_at?: string | null
+          rendezvous_ids?: string[]
+        }
+        Update: {
+          categorie?: string
+          created_at?: string
+          expire_le?: string | null
+          id?: string
+          mime?: string
+          montant_ht?: number | null
+          nom?: string
+          numero?: string | null
+          partenaire_id?: string
+          path?: string
+          paye_at?: string | null
+          rendezvous_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sous_traitant_documents_partenaire_id_fkey"
+            columns: ["partenaire_id"]
+            isOneToOne: false
+            referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_bon_chantiers: {
         Row: {
           bon_id: string

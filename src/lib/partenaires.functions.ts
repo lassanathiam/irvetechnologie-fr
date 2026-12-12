@@ -878,72 +878,6 @@ export const definirBaseSousTraitant = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-async function missionDuSousTraitant(data: { token: string; session?: string | null; id: string }) {
-  const { partenaire, supabaseAdmin } = await loadPartenaire(data);
-  if (partenaire.type !== "sous_traitant") throw new Error("Accès réservé aux sous-traitants.");
-  const { data: rdv } = await supabaseAdmin
-    .from("rendezvous")
-    .select("id, demarre_at, termine_at")
-    .eq("id", data.id)
-    .eq("sous_traitant_id", partenaire.id)
-    .maybeSingle();
-  if (!rdv) throw new Error("Dossier introuvable.");
-  return { rdv, supabaseAdmin };
-}
-
-export const demarrerMissionSousTraitant = createServerFn({ method: "POST" })
-  .inputValidator((raw: unknown) => tokenSchema.extend({ id: z.string().uuid() }).parse(raw))
-  .handler(async ({ data }) => {
-    const { rdv, supabaseAdmin } = await missionDuSousTraitant(data);
-    if (rdv.termine_at) throw new Error("Chantier déjà terminé.");
-    const { error } = await supabaseAdmin
-      .from("rendezvous")
-      .update({ demarre_at: new Date().toISOString(), statut: "en_cours" })
-      .eq("id", rdv.id);
-    if (error) throw new Error(error.message);
-    return { ok: true as const };
-  });
-
-export const terminerMissionSousTraitant = createServerFn({ method: "POST" })
-  .inputValidator((raw: unknown) =>
-    tokenSchema
-      .extend({
-        id: z.string().uuid(),
-        metrage_reel_m: z.number().min(0).max(10000).nullable().default(null),
-        observations: z.string().trim().max(2000).nullable().default(null),
-      })
-      .parse(raw),
-  )
-  .handler(async ({ data }) => {
-    const { rdv, supabaseAdmin } = await missionDuSousTraitant(data);
-    if (!rdv.demarre_at) throw new Error("Démarrez d'abord le chantier.");
-    const { count } = await supabaseAdmin
-      .from("rendezvous_photos")
-      .select("id", { count: "exact", head: true })
-      .eq("rendezvous_id", rdv.id);
-    if ((count ?? 0) < 1) throw new Error("Ajoutez au moins une photo avant de terminer.");
-    const fin = new Date().toISOString();
-    const { error } = await supabaseAdmin
-      .from("rendezvous")
-      .update({
-        termine_at: fin,
-        statut: "termine",
-        metrage_reel_m: data.metrage_reel_m,
-        retour_observations: data.observations,
-        retour_complete_at: fin,
-      })
-      .eq("id", rdv.id);
-    if (error) throw new Error(error.message);
-    await supabaseAdmin.from("notifications").insert({
-      type: "chantier_termine",
-      titre: "Chantier terminé par un sous-traitant",
-      message: `Dossier terminé par un sous-traitant.`,
-      lien: "/planning",
-      meta: { rendezvous_id: rdv.id },
-    });
-    return { ok: true as const };
-  });
-
 /** Documents et transmissions du seul donneur d'ordre authentifié par son code. */
 export const documentsPartenaire = createServerFn({ method: 'GET' })
  .inputValidator((raw: unknown) => tokenSchema.parse(raw))
@@ -1169,3 +1103,167 @@ export const gererEquipePartenaire = createServerFn({method:'POST'}).inputValida
   else await equipe.accesTechnicienPartenaire(supabaseAdmin,partenaire.id,data.id,data.action);
   return {ok:true};
 });
+
+/* ------------- Portail du sous-traitant : avancement, finances et pièces administratives ------------- */
+
+const DOC_ST_COLONNES = "id, categorie, nom, expire_le, numero, montant_ht, rendezvous_ids, paye_at, created_at";
+const CHANTIER_ST_COLONNES = "id, client_nom, adresse, cp_ville, date_debut, date_a_confirmer, statut, probleme, technicien, designation, type, nature_dossier, demarre_at, termine_at, montant_sous_traitant_ht, archive";
+
+async function sousTraitantOuvert(data: { token: string; session?: string | null }) {
+  const { partenaire, supabaseAdmin } = await loadPartenaire(data);
+  if (partenaire.type !== "sous_traitant") throw new Error("Accès réservé aux sous-traitants.");
+  if (!partenaire.acces_ouvert || !data.session) throw new Error("Code d’accès requis.");
+  return { partenaire, db: supabaseAdmin };
+}
+
+/** Suivi du sous-traitant : ses chantiers (sa part uniquement, jamais le prix du donneur d'ordre) et ses pièces. */
+export const gestionSousTraitant = createServerFn({ method: "GET" })
+  .inputValidator((raw: unknown) => tokenSchema.parse(raw))
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const [chantiers, documents] = await Promise.all([
+      db.from("rendezvous").select(CHANTIER_ST_COLONNES).eq("sous_traitant_id", partenaire.id).order("date_debut", { ascending: false }).limit(2000),
+      db.from("sous_traitant_documents").select(DOC_ST_COLONNES).eq("partenaire_id", partenaire.id).order("created_at", { ascending: false }).limit(500),
+    ]);
+    if (chantiers.error || documents.error) throw new Error("Lecture impossible. Réessayez.");
+    return {
+      nom: partenaire.nom,
+      base_adresse: partenaire.base_adresse ?? null,
+      chantiers: (chantiers.data ?? []).map((r) => ({ ...r, montant_sous_traitant_ht: r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht) })),
+      documents: (documents.data ?? []).map((d) => ({ ...d, montant_ht: d.montant_ht == null ? null : Number(d.montant_ht) })),
+    };
+  });
+
+/** Dépôt d'une pièce administrative ou d'une facture ; une facture ne couvre que des chantiers terminés non encore facturés. */
+export const deposerDocumentSousTraitant = createServerFn({ method: "POST" })
+  .inputValidator((raw: unknown) =>
+    tokenSchema
+      .extend({
+        id: z.string().uuid(),
+        categorie: z.enum(["kbis", "assurance", "urssaf", "rib", "facture", "autre"]),
+        nom: z.string().trim().min(1).max(200),
+        data_url: z.string().max(11_300_000),
+        expire_le: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+        numero: z.string().trim().max(60).default(""),
+        montant_ht: z.number().min(0).max(1_000_000).nullable().default(null),
+        rendezvous_ids: z.array(z.string().uuid()).max(200).default([]),
+      })
+      .parse(raw),
+  )
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const { chantiersFacturables, documentRecevable, libelleCategorie } = await import("./documents-sous-traitant");
+    const existe = await db.from("sous_traitant_documents").select("id").eq("id", data.id).eq("partenaire_id", partenaire.id).maybeSingle();
+    if (existe.data) return { ok: true as const };
+    const match = data.data_url.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) throw new Error("Fichier illisible.");
+    const bin = atob(match[2]!);
+    if (!documentRecevable(data.nom, bin.length)) throw new Error("Choisissez un PDF ou une image de 8 Mo maximum.");
+    const ext = data.nom.split(".").pop()!.toLowerCase();
+    const mimes: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+    if ((ext === "pdf" && !bin.startsWith("%PDF-")) || (ext === "png" && !bin.startsWith("\x89PNG")) || (["jpg", "jpeg"].includes(ext) && !bin.startsWith("\xff\xd8")) || (ext === "webp" && !(bin.startsWith("RIFF") && bin.slice(8, 12) === "WEBP")))
+      throw new Error("Le contenu ne correspond pas au format du fichier.");
+    const facture = data.categorie === "facture";
+    if (facture) {
+      if (!data.numero) throw new Error("Indiquez le numéro de la facture.");
+      if (!data.rendezvous_ids.length) throw new Error("Cochez les chantiers que couvre cette facture.");
+      const [ch, fa] = await Promise.all([
+        db.from("rendezvous").select("id, statut, date_debut, demarre_at, termine_at, date_a_confirmer, probleme").eq("sous_traitant_id", partenaire.id).in("id", data.rendezvous_ids),
+        db.from("sous_traitant_documents").select("id, numero, rendezvous_ids, paye_at").eq("partenaire_id", partenaire.id).eq("categorie", "facture"),
+      ]);
+      if (ch.error || fa.error) throw new Error("Vérification impossible. Réessayez.");
+      const ok = new Set(chantiersFacturables(ch.data ?? [], fa.data ?? []).map((r) => r.id));
+      if (data.rendezvous_ids.some((id) => !ok.has(id))) throw new Error("Un des chantiers cochés n’est pas terminé ou figure déjà sur une facture.");
+    }
+    const path = `partenaires/${partenaire.id}/administratif/${data.id}.${ext}`;
+    const up = await db.storage.from("documents").upload(path, Uint8Array.from(bin, (c) => c.charCodeAt(0)), { contentType: mimes[ext]!, upsert: false });
+    if (up.error) throw new Error("Envoi du fichier impossible. Réessayez.");
+    const ins = await db.from("sous_traitant_documents").insert({
+      id: data.id,
+      partenaire_id: partenaire.id,
+      categorie: data.categorie,
+      nom: data.nom,
+      path,
+      mime: mimes[ext]!,
+      expire_le: facture ? null : data.expire_le,
+      numero: facture ? data.numero : null,
+      montant_ht: facture ? data.montant_ht : null,
+      rendezvous_ids: facture ? data.rendezvous_ids : [],
+    });
+    if (ins.error) {
+      await db.storage.from("documents").remove([path]);
+      throw new Error("Document non enregistré. Réessayez.");
+    }
+    const { creerNotification } = await import("./notifications.server");
+    await creerNotification(db, {
+      type: "partenaire_dossier",
+      titre: `${partenaire.nom} : ${facture ? `facture ${data.numero} déposée` : `${libelleCategorie(data.categorie)} déposé`}`,
+      message: data.nom,
+      lien: "/partenaires",
+      ...(facture && data.montant_ht != null ? { montant: data.montant_ht } : {}),
+      meta: { document_sous_traitant_id: data.id },
+    });
+    return { ok: true as const };
+  });
+
+export const lienDocumentSousTraitant = createServerFn({ method: "GET" })
+  .inputValidator((raw: unknown) => tokenSchema.extend({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const doc = await db.from("sous_traitant_documents").select("path, nom").eq("id", data.id).eq("partenaire_id", partenaire.id).maybeSingle();
+    if (!doc.data) throw new Error("Document non accessible.");
+    const lien = await db.storage.from("documents").createSignedUrl(doc.data.path, 60, { download: doc.data.nom });
+    if (lien.error) throw new Error("Téléchargement impossible.");
+    return lien.data.signedUrl;
+  });
+
+/** Le sous-traitant retire une pièce déposée par erreur ; une facture déjà payée reste. */
+export const supprimerDocumentSousTraitant = createServerFn({ method: "POST" })
+  .inputValidator((raw: unknown) => tokenSchema.extend({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data }) => {
+    const { partenaire, db } = await sousTraitantOuvert(data);
+    const doc = await db.from("sous_traitant_documents").select("path, paye_at").eq("id", data.id).eq("partenaire_id", partenaire.id).maybeSingle();
+    if (!doc.data) throw new Error("Document non accessible.");
+    if (doc.data.paye_at) throw new Error("Cette facture est payée : elle ne peut plus être retirée.");
+    const del = await db.from("sous_traitant_documents").delete().eq("id", data.id).eq("partenaire_id", partenaire.id);
+    if (del.error) throw new Error("Suppression impossible.");
+    await db.storage.from("documents").remove([doc.data.path]);
+    return { ok: true as const };
+  });
+
+/** Équipe : pièces et factures déposées par un sous-traitant, avec les chantiers de chaque facture. */
+export const documentsSousTraitantEquipe = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: unknown) => z.object({ partenaire_id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const docs = await context.supabase.from("sous_traitant_documents").select(DOC_ST_COLONNES).eq("partenaire_id", data.partenaire_id).order("created_at", { ascending: false }).limit(500);
+    if (docs.error) throw new Error("Lecture impossible.");
+    const ids = [...new Set((docs.data ?? []).flatMap((d) => d.rendezvous_ids))];
+    const ch = ids.length ? await context.supabase.from("rendezvous").select("id, client_nom, cp_ville, montant_sous_traitant_ht").in("id", ids) : { data: [], error: null };
+    if (ch.error) throw new Error("Lecture impossible.");
+    return {
+      documents: (docs.data ?? []).map((d) => ({ ...d, montant_ht: d.montant_ht == null ? null : Number(d.montant_ht) })),
+      chantiers: (ch.data ?? []).map((r) => ({ ...r, montant_sous_traitant_ht: r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht) })),
+    };
+  });
+
+export const lienDocumentSousTraitantEquipe = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: unknown) => z.object({ id: z.string().uuid() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const doc = await context.supabase.from("sous_traitant_documents").select("path").eq("id", data.id).maybeSingle();
+    if (!doc.data) throw new Error("Document non accessible.");
+    const lien = await context.supabase.storage.from("documents").createSignedUrl(doc.data.path, 300);
+    if (lien.error) throw new Error("Ouverture impossible.");
+    return lien.data.signedUrl;
+  });
+
+/** Équipe : la facture du sous-traitant est réglée (ou le règlement est annulé). */
+export const reglerFactureSousTraitant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((raw: unknown) => z.object({ id: z.string().uuid(), payee: z.boolean() }).parse(raw))
+  .handler(async ({ data, context }) => {
+    const maj = await context.supabase.from("sous_traitant_documents").update({ paye_at: data.payee ? new Date().toISOString() : null }).eq("id", data.id).eq("categorie", "facture").select("id").maybeSingle();
+    if (maj.error || !maj.data) throw new Error("Modification impossible.");
+    return { ok: true as const };
+  });

@@ -365,7 +365,7 @@ function AiguillageEspace(props: { token: string; session: string; onDeconnexion
     retry: 2,
   });
   if (espace.data?.type === "sous_traitant") {
-    return <EspaceSousTraitant {...props} espace={espace.data} />;
+    return <EspaceSousTraitant {...props} />;
   }
   return <EspacePartenaire {...props} />;
 }

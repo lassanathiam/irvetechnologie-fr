@@ -358,3 +358,5 @@
 - [x] Page « Reçus des partenaires » : trois cases (plannings, fiches, bons de commande), à traiter / déjà traités ; dépôt « Bon de commande » dans l'espace partenaire.
 - [x] Fiche sous-traitant MR PRO créée (Rayen en est salarié) ; retenue 50 € sur 300 € calculée à l'affectation, IBAN/BIC réservés à l'équipe.
 - [ ] Relier automatiquement les chantiers affectés à Rayen à MR PRO — attend l'accord du propriétaire.
+
+- [x] Portail sous-traitant sans mode chantier : avancement, finances avec factures par chantier, pièces administratives ; suivi côté bureau sur la fiche (12/12/2026)

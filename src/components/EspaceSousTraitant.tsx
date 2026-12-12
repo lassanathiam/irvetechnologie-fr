@@ -1,297 +1,399 @@
-import { useEnvoiConfirme } from "@/lib/confirm-envoi";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, CheckCircle2, Home, Loader2, LogOut, MapPin, Navigation, Phone, Play } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { InterventionsMap, STATUT_COLORS, type MapMarker } from "@/components/InterventionsMap";
-import { compressImage } from "@/lib/image-compress";
-import { wazeLien, telLien } from "@/lib/contact-client";
-import { dureeFr } from "@/lib/geo";
 import {
-  comptePhotosPartenaire,
   definirBaseSousTraitant,
-  demarrerMissionSousTraitant,
-  getEspacePartenaire,
-  terminerMissionSousTraitant,
-  uploadPhotoPartenaire,
+  deposerDocumentSousTraitant,
+  gestionSousTraitant,
+  lienDocumentSousTraitant,
+  supprimerDocumentSousTraitant,
 } from "@/lib/partenaires.functions";
+import {
+  ETAPES_AVANCEMENT,
+  ETAPES_FINANCE,
+  PIECES_ADMINISTRATIVES,
+  TAILLE_MAX_DOCUMENT,
+  chantiersFacturables,
+  documentRecevable,
+  etapeAvancement,
+  etapeFinance,
+  factureDuChantier,
+  libelleCategorie,
+  piecesManquantes,
+  totauxFinance,
+  validitePiece,
+  type CategorieDocument,
+  type EtapeAvancement,
+  type EtapeFinance,
+} from "@/lib/documents-sous-traitant";
+import { statutAffiche } from "@/lib/echec-chantier";
+import { styleStatut } from "@/lib/planning-styles";
 
-type Espace = Awaited<ReturnType<typeof getEspacePartenaire>>;
-type Mission = Espace["missions"][number] & {
-  trajet?: { distance_km: number; duree_trajet_min: number } | null;
-};
+type Gestion = Awaited<ReturnType<typeof gestionSousTraitant>>;
+type Chantier = Gestion["chantiers"][number];
+type Onglet = "avancement" | "finances" | "documents";
 
+const CHAMP = "mt-1 w-full rounded-md border border-border bg-input px-3 py-2 text-sm";
 const eur = (n: number | null | undefined) =>
   n == null ? "—" : `${Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT`;
+const jour = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
+const jourHeure = (d: string) => new Date(d).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function EspaceSousTraitant({
-  token,
-  session,
-  espace,
-  onDeconnexion,
-}: {
-  token: string;
-  session: string;
-  espace: Espace;
-  onDeconnexion: () => void;
-}) {
-  const qc = useQueryClient();
-  const saveBase = useServerFn(definirBaseSousTraitant);
-  const demarrer = useServerFn(demarrerMissionSousTraitant);
-  const terminer = useEnvoiConfirme(terminerMissionSousTraitant, "Confirmez-vous que les travaux sont terminés ? Le retour sera envoyé.");
-  const envoyerPhoto = useServerFn(uploadPhotoPartenaire);
-  const chargerComptes = useServerFn(comptePhotosPartenaire);
-  const photos = useQuery({
-    queryKey: ["photos-partenaire", token],
-    queryFn: () => chargerComptes({ data: { token, session } }),
+const lireFichier = (f: File) =>
+  new Promise<string>((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => ko(new Error("Fichier illisible."));
+    r.readAsDataURL(f);
   });
 
-  const [baseSaisie, setBaseSaisie] = useState(espace.base_adresse ?? "");
-  const [editBase, setEditBase] = useState(!espace.base_adresse);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+/** Portail de gestion du sous-traitant : suivi, finances et pièces. Le travail de terrain se fait dans l'application technicien. */
+export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: string; session: string; onDeconnexion: () => void }) {
+  const qc = useQueryClient();
+  const charger = useServerFn(gestionSousTraitant);
+  const q = useQuery({ queryKey: ["gestion-sous-traitant", token], queryFn: () => charger({ data: { token, session } }) });
+  const [onglet, setOnglet] = useState<Onglet>("avancement");
+  const rafraichir = () => qc.invalidateQueries({ queryKey: ["gestion-sous-traitant", token] });
 
-  const missions = espace.missions as Mission[];
-  const enCours = missions.filter((m) => !m.termine_at);
-  const terminees = missions.filter((m) => m.termine_at);
-
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["espace-partenaire", token] });
-    void qc.invalidateQueries({ queryKey: ["photos-partenaire", token] });
-  };
-
-  async function run(id: string, fn: () => Promise<unknown>) {
-    setBusy(id);
-    setError(null);
-    try {
-      await fn();
-      refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Action impossible.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const markers: MapMarker[] = enCours
-    .filter((m) => m.lat != null && m.lng != null)
-    .map((m) => ({
-      id: m.id,
-      lat: Number(m.lat),
-      lng: Number(m.lng),
-      label: m.client_nom,
-      sub: [m.adresse, m.cp_ville].filter(Boolean).join(", "),
-      statut: m.statut,
-      probleme: m.probleme,
-      date: m.date_debut,
-      trajet: m.trajet ? `${m.trajet.distance_km} km · ${dureeFr(m.trajet.duree_trajet_min)}` : null,
-      couleur: STATUT_COLORS[m.statut] ?? null,
-    }));
+  const manquantes = q.data ? piecesManquantes(q.data.documents) : [];
+  const ONGLETS: { cle: Onglet; label: string; Icone: typeof Euro }[] = [
+    { cle: "avancement", label: "Avancement", Icone: ListChecks },
+    { cle: "finances", label: "Finances", Icone: Euro },
+    { cle: "documents", label: "Documents", Icone: FileText },
+  ];
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-3xl px-4 py-6 space-y-5">
+      <div className="mx-auto max-w-4xl space-y-5 px-4 py-6">
         <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <BrandLogo />
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Espace sous-traitant</p>
-              <h1 className="text-lg font-bold">{espace.nom}</h1>
+              <h1 className="truncate text-lg font-bold">{q.data?.nom ?? "…"}</h1>
             </div>
           </div>
-          <button type="button" onClick={onDeconnexion} className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <button type="button" onClick={onDeconnexion} className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
             <LogOut className="h-4 w-4" /> Déconnexion
           </button>
         </header>
 
-        <section className="rounded-lg border border-border bg-card p-4">
-          <p className="inline-flex items-center gap-2 text-sm font-semibold">
-            <Home className="h-4 w-4 text-primary" /> Ma base de départ
-          </p>
-          {editBase ? (
-            <form
-              className="mt-3 flex flex-col gap-2 sm:flex-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run("base", async () => {
-                  await saveBase({ data: { token, session, adresse: baseSaisie } });
-                  setEditBase(false);
-                });
-              }}
+        <nav className="grid grid-cols-3 gap-2" aria-label="Rubriques">
+          {ONGLETS.map(({ cle, label, Icone }) => (
+            <button
+              key={cle}
+              type="button"
+              aria-pressed={onglet === cle}
+              onClick={() => setOnglet(cle)}
+              className={`relative inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-sm font-semibold ${onglet === cle ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
             >
-              <input
-                value={baseSaisie}
-                onChange={(e) => setBaseSaisie(e.target.value)}
-                placeholder="N°, rue, code postal, ville"
-                className="flex-1 rounded-md border border-border bg-input px-3 py-2 text-sm"
-              />
-              <button disabled={busy === "base"} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-                {busy === "base" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enregistrer"}
-              </button>
-            </form>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {espace.base_adresse}{" "}
-              <button type="button" className="text-primary underline" onClick={() => setEditBase(true)}>
-                Modifier
-              </button>
-            </p>
-          )}
-          <p className="mt-2 text-xs text-muted-foreground">
-            Les distances et temps de trajet sont calculés automatiquement depuis cette adresse.
-          </p>
-        </section>
+              <Icone className="h-4 w-4" /> {label}
+              {cle === "documents" && manquantes.length > 0 && (
+                <span className="absolute -right-1 -top-1 rounded-full bg-orange-500 px-1.5 text-[11px] font-bold text-white">{manquantes.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
 
-        {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {q.isPending && <p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Chargement…</p>}
+        {q.isError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Lecture impossible. Réessayez dans un instant.</p>}
 
-        {markers.length > 0 && (
-          <InterventionsMap
-            markers={markers}
-            activeId={active}
-            onSelect={setActive}
-            height={320}
-            bases={espace.base ? [{ ...espace.base, label: "Ma base" }] : []}
-          />
-        )}
-
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold">Dossiers à réaliser ({enCours.length})</h2>
-          {enCours.length === 0 && <p className="text-sm text-muted-foreground">Aucun dossier attribué pour le moment.</p>}
-          {enCours.map((m) => {
-            const nbPhotos = photos.data?.[m.id]?.total ?? 0;
-            return (
-              <MissionCard
-                key={m.id}
-                m={m}
-                active={active === m.id}
-                nbPhotos={nbPhotos}
-                busy={busy === m.id}
-                onDemarrer={() => run(m.id, () => demarrer({ data: { token, session, id: m.id } }))}
-                onPhotos={(files) =>
-                  run(m.id, async () => {
-                    for (const f of Array.from(files)) {
-                      const data_url = await compressImage(f, 1280, 0.66);
-                      await envoyerPhoto({ data: { token, session, rendezvous_id: m.id, data_url, categorie: "autre" } });
-                    }
-                  })
-                }
-                onTerminer={(metrage, obs) =>
-                  run(m.id, () =>
-                    terminer({ data: { token, session, id: m.id, metrage_reel_m: metrage, observations: obs } }),
-                  )
-                }
-              />
-            );
-          })}
-        </section>
-
-        {terminees.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Terminés ({terminees.length})</h2>
-            {terminees.map((m) => (
-              <div key={m.id} className="flex items-center justify-between rounded-md border border-border bg-card px-3 py-2 text-sm">
-                <span className="truncate">
-                  <CheckCircle2 className="mr-1 inline h-4 w-4 text-primary" />
-                  {m.client_nom} · {new Date(m.termine_at!).toLocaleDateString("fr-FR")}
-                </span>
-                <span className="font-semibold">{eur(m.montant_sous_traitant_ht)}</span>
-              </div>
-            ))}
-          </section>
-        )}
+        {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} />}
+        {q.data && onglet === "finances" && <Finances token={token} session={session} gestion={q.data} onChange={rafraichir} />}
+        {q.data && onglet === "documents" && <Documents token={token} session={session} gestion={q.data} onChange={rafraichir} />}
       </div>
     </main>
   );
 }
 
-function MissionCard({
-  m,
-  active,
-  nbPhotos,
-  busy,
-  onDemarrer,
-  onPhotos,
-  onTerminer,
-}: {
-  m: Mission;
-  active: boolean;
-  nbPhotos: number;
-  busy: boolean;
-  onDemarrer: () => void;
-  onPhotos: (f: FileList) => void;
-  onTerminer: (metrage: number | null, obs: string | null) => void;
-}) {
-  const [metrage, setMetrage] = useState("");
-  const [obs, setObs] = useState("");
+function LigneChantier({ c, droite }: { c: Chantier; droite?: React.ReactNode }) {
+  const style = styleStatut(statutAffiche(c));
   return (
-    <article className={`rounded-lg border bg-card p-4 space-y-2 ${active ? "border-primary" : "border-border"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-bold">{m.client_nom}</p>
-          <p className="text-xs text-muted-foreground">
-            {m.date_a_confirmer
-              ? "Date à confirmer"
-              : new Date(m.date_debut).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-            {m.designation ? ` · ${m.designation}` : ""}
-          </p>
-        </div>
-        <span className="shrink-0 rounded-md bg-primary/15 px-2 py-1 text-sm font-bold text-primary">{eur(m.montant_sous_traitant_ht)}</span>
+    <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-md border border-l-4 border-border bg-card px-3 py-2 text-sm ${style.bordureGauche}`}>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{c.client_nom}</p>
+        <p className="truncate text-xs text-muted-foreground">{[c.adresse, c.cp_ville].filter(Boolean).join(", ")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {c.date_a_confirmer ? "Date à confirmer" : jourHeure(c.date_debut)}
+          {c.technicien ? <> · <strong className="text-foreground">{c.technicien}</strong></> : " · technicien à affecter"}
+        </p>
       </div>
-      <a
-        href={wazeLien(m.adresse, m.cp_ville, m.lat == null ? null : Number(m.lat), m.lng == null ? null : Number(m.lng))}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-2"
-      >
-        <MapPin className="h-4 w-4" /> {m.adresse}{m.cp_ville ? `, ${m.cp_ville}` : ""}
-        <Navigation className="h-3.5 w-3.5" /> Waze
-      </a>
-      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-        {m.trajet && <span>{m.trajet.distance_km} km · {dureeFr(m.trajet.duree_trajet_min)} depuis ma base</span>}
-        {m.client_telephone && (
-          <a href={telLien(m.client_telephone) ?? undefined} className="inline-flex items-center gap-1 text-primary">
-            <Phone className="h-3 w-3" /> {m.client_telephone}
-          </a>
-        )}
-        {m.metrage_m ? <span>Métrage prévu : {m.metrage_m} m</span> : null}
-        {m.puissance_borne && <span>{m.puissance_borne}</span>}
-      </div>
-      {m.notes && <p className="text-xs text-muted-foreground whitespace-pre-line">{m.notes}</p>}
+      <div className="shrink-0 text-right">{droite ?? <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${style.badge}`}>{c.probleme ? "Problème signalé" : style.label}</span>}</div>
+    </li>
+  );
+}
 
-      {!m.demarre_at ? (
-        <button type="button" disabled={busy} onClick={onDemarrer} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Démarrer le chantier
-        </button>
-      ) : (
-        <div className="space-y-2 border-t border-border pt-3">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-primary bg-primary/10 px-3 py-2 text-sm font-semibold">
-              <Camera className="h-4 w-4" /> Prendre photo ({nbPhotos})
-              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) onPhotos(e.target.files); e.target.value = ""; }} />
-            </label>
-            <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm font-semibold">
-              Galerie
-              <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) onPhotos(e.target.files); e.target.value = ""; }} />
-            </label>
-          </div>
-          <input value={metrage} onChange={(e) => setMetrage(e.target.value)} inputMode="decimal" placeholder="Métrage réel (m)" className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm" />
-          <textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observations" rows={2} className="w-full rounded-md border border-border bg-input px-3 py-2 text-sm" />
-          <button
-            type="button"
-            disabled={busy || nbPhotos < 1}
-            onClick={() => {
-              const n = Number(metrage.replace(",", "."));
-              onTerminer(metrage && Number.isFinite(n) ? n : null, obs.trim() || null);
-            }}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Terminer le chantier
+function Avancement({ chantiers }: { chantiers: Chantier[] }) {
+  const [ouverte, setOuverte] = useState<EtapeAvancement>("a_venir");
+  const groupes = useMemo(() => {
+    const g: Record<EtapeAvancement, Chantier[]> = { a_venir: [], en_cours: [], a_reprendre: [], termine: [] };
+    for (const c of chantiers) {
+      const e = etapeAvancement(c);
+      if (e && !(e !== "termine" && c.archive)) g[e].push(c);
+    }
+    for (const cle of ["a_venir", "en_cours", "a_reprendre"] as const) g[cle].sort((a, b) => a.date_debut.localeCompare(b.date_debut));
+    return g;
+  }, [chantiers]);
+  const liste = groupes[ouverte];
+  return (
+    <section className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {ETAPES_AVANCEMENT.map((e) => (
+          <button key={e.cle} type="button" aria-pressed={ouverte === e.cle} onClick={() => setOuverte(e.cle)} className={`rounded-lg border bg-card p-3 text-left ${ouverte === e.cle ? "border-primary ring-2 ring-primary/40" : "border-border"}`}>
+            <span className={`block h-1.5 w-8 rounded-full ${e.teinte}`} />
+            <span className="mt-2 block text-2xl font-bold">{groupes[e.cle].length}</span>
+            <span className="block text-xs text-muted-foreground">{e.label}</span>
           </button>
-          {nbPhotos < 1 && <p className="text-xs text-muted-foreground">Au moins une photo est nécessaire pour terminer.</p>}
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">Le démarrage, les photos et la fin de chantier se font dans l’application du technicien ; l’avancement se met à jour ici tout seul.</p>
+      {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : <ul className="space-y-2">{liste.slice(0, 200).map((c) => <LigneChantier key={c.id} c={c} />)}</ul>}
+    </section>
+  );
+}
+
+const moisCle = (d: string | null) => (d ? d.slice(0, 7) : "");
+const moisLabel = (cle: string) => new Date(`${cle}-15`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+
+function Finances({ token, session, gestion, onChange }: { token: string; session: string; gestion: Gestion; onChange: () => Promise<unknown> }) {
+  const factures = gestion.documents.filter((d) => d.categorie === "facture");
+  const [mois, setMois] = useState("");
+  const [ouverte, setOuverte] = useState<EtapeFinance>("a_facturer");
+  const [depot, setDepot] = useState(false);
+  const termines = gestion.chantiers.filter((c) => etapeFinance(c, factures) !== null);
+  const listeMois = [...new Set(termines.map((c) => moisCle(c.termine_at ?? c.date_debut)))].filter(Boolean).sort().reverse();
+  const visibles = mois ? termines.filter((c) => moisCle(c.termine_at ?? c.date_debut) === mois) : termines;
+  const totaux = totauxFinance(visibles, factures);
+  const liste = visibles.filter((c) => etapeFinance(c, factures) === ouverte);
+  const facturables = chantiersFacturables(gestion.chantiers, factures);
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <label className="text-xs text-muted-foreground">Période
+          <select value={mois} onChange={(e) => setMois(e.target.value)} className={`${CHAMP} min-w-44`}>
+            <option value="">Depuis le début</option>
+            {listeMois.map((m) => <option key={m} value={m}>{moisLabel(m)}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={() => setDepot((o) => !o)} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+          <Upload className="h-4 w-4" /> Déposer une facture
+        </button>
+      </div>
+
+      {depot && <DepotFacture token={token} session={session} facturables={facturables} onFait={async () => { await onChange(); setDepot(false); setOuverte("facture"); }} />}
+
+      <div className="grid gap-2 sm:grid-cols-3">
+        {ETAPES_FINANCE.map((e) => (
+          <button key={e.cle} type="button" aria-pressed={ouverte === e.cle} onClick={() => setOuverte(e.cle)} className={`rounded-lg border bg-card p-3 text-left ${ouverte === e.cle ? "border-primary ring-2 ring-primary/40" : "border-border"}`}>
+            <span className={`block h-1.5 w-8 rounded-full ${e.teinte}`} />
+            <span className="mt-2 block text-xl font-bold">{eur(totaux[e.cle].montant)}</span>
+            <span className="block text-xs text-muted-foreground">{e.label} · {totaux[e.cle].nb} chantier{totaux[e.cle].nb > 1 ? "s" : ""}</span>
+          </button>
+        ))}
+      </div>
+
+      {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : (
+        <ul className="space-y-2">
+          {liste.slice(0, 300).map((c) => {
+            const f = factureDuChantier(c.id, factures);
+            return (
+              <LigneChantier key={c.id} c={c} droite={
+                <>
+                  <span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>
+                  <span className="block text-[11px] text-muted-foreground">Terminé le {jour(c.termine_at)}</span>
+                  {f && <span className="block text-[11px] font-semibold text-primary">Facture {f.numero}{f.paye_at ? ` · payée le ${jour(f.paye_at)}` : ""}</span>}
+                </>
+              } />
+            );
+          })}
+        </ul>
+      )}
+
+      {factures.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold">Mes factures déposées</h2>
+          <ul className="space-y-2">
+            {factures.map((f) => <LigneDocument key={f.id} token={token} session={session} doc={f} onChange={onChange} detail={`${f.rendezvous_ids.length} chantier${f.rendezvous_ids.length > 1 ? "s" : ""} · ${eur(f.montant_ht)} · ${f.paye_at ? `payée le ${jour(f.paye_at)}` : "en attente de règlement"}`} />)}
+          </ul>
         </div>
       )}
+    </section>
+  );
+}
+
+function DepotFacture({ token, session, facturables, onFait }: { token: string; session: string; facturables: Chantier[]; onFait: () => Promise<unknown> }) {
+  const deposer = useServerFn(deposerDocumentSousTraitant);
+  const [numero, setNumero] = useState("");
+  const [coches, setCoches] = useState<string[]>([]);
+  const [montant, setMontant] = useState("");
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState("");
+  const [id] = useState(() => crypto.randomUUID());
+  const somme = facturables.filter((c) => coches.includes(c.id)).reduce((s, c) => s + Number(c.montant_sous_traitant_ht ?? 0), 0);
+
+  async function envoyer() {
+    if (!numero.trim()) return setErreur("Indiquez le numéro de la facture.");
+    if (!coches.length) return setErreur("Cochez les chantiers que couvre cette facture.");
+    if (!fichier || !documentRecevable(fichier.name, fichier.size)) return setErreur("Joignez la facture en PDF ou en image (8 Mo maximum).");
+    const n = montant.trim() ? Number(montant.replace(",", ".")) : somme;
+    if (!Number.isFinite(n) || n < 0) return setErreur("Montant invalide.");
+    setBusy(true); setErreur("");
+    try {
+      await deposer({ data: { token, session, id, categorie: "facture", nom: fichier.name, data_url: await lireFichier(fichier), numero: numero.trim(), montant_ht: Math.round(n * 100) / 100, rendezvous_ids: coches } });
+      await onFait();
+    } catch (e) { setErreur(e instanceof Error ? e.message : "Dépôt impossible."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
+      <p className="font-semibold">Nouvelle facture</p>
+      {facturables.length === 0 ? <p className="text-muted-foreground">Aucun chantier terminé n’attend de facture.</p> : (
+        <>
+          <fieldset>
+            <legend className="text-xs text-muted-foreground">Chantiers couverts par cette facture</legend>
+            <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto">
+              {facturables.map((c) => (
+                <li key={c.id}>
+                  <label className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
+                    <input type="checkbox" checked={coches.includes(c.id)} onChange={(e) => setCoches((l) => (e.target.checked ? [...l, c.id] : l.filter((x) => x !== c.id)))} />
+                    <span className="min-w-0 truncate">{c.client_nom} <span className="text-xs text-muted-foreground">· {c.cp_ville ?? ""} · {jour(c.termine_at)}</span></span>
+                    <span className="font-semibold">{eur(c.montant_sous_traitant_ht)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label>Numéro de facture<input value={numero} onChange={(e) => setNumero(e.target.value)} className={CHAMP} maxLength={60} /></label>
+            <label>Montant HT (€)<input inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} placeholder={somme ? somme.toFixed(2).replace(".", ",") : ""} className={CHAMP} /></label>
+            <label>Fichier (PDF ou image)<input type="file" accept=".pdf,image/png,image/jpeg,image/webp" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} className={CHAMP} /></label>
+          </div>
+          {erreur && <p role="alert" className="text-destructive">{erreur}</p>}
+          <button type="button" disabled={busy} onClick={() => void envoyer()} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Envoyer la facture
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LigneDocument({ token, session, doc, detail, onChange }: { token: string; session: string; doc: Gestion["documents"][number]; detail: string; onChange: () => Promise<unknown> }) {
+  const lien = useServerFn(lienDocumentSousTraitant);
+  const supprimer = useServerFn(supprimerDocumentSousTraitant);
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState("");
+  async function agir(fn: () => Promise<unknown>) {
+    setBusy(true); setErreur("");
+    try { await fn(); } catch (e) { setErreur(e instanceof Error ? e.message : "Action impossible."); } finally { setBusy(false); }
+  }
+  return (
+    <li className="rounded-md border border-border bg-card px-3 py-2 text-sm">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{doc.categorie === "facture" ? `Facture ${doc.numero ?? ""}` : libelleCategorie(doc.categorie)}</p>
+          <p className="truncate text-xs text-muted-foreground">{detail}</p>
+        </div>
+        <div className="flex shrink-0 gap-1">
+          <button type="button" disabled={busy} aria-label={`Télécharger ${doc.nom}`} onClick={() => void agir(async () => { window.location.href = await lien({ data: { token, session, id: doc.id } }); })} className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border"><Download className="h-4 w-4" /></button>
+          {!doc.paye_at && (
+            <button type="button" disabled={busy} aria-label={`Supprimer ${doc.nom}`} onClick={() => { if (window.confirm("Supprimer ce document ? Cette action est définitive.")) void agir(async () => { await supprimer({ data: { token, session, id: doc.id } }); await onChange(); }); }} className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-destructive"><Trash2 className="h-4 w-4" /></button>
+          )}
+        </div>
+      </div>
+      {erreur && <p role="alert" className="mt-1 text-xs text-destructive">{erreur}</p>}
+    </li>
+  );
+}
+
+function Documents({ token, session, gestion, onChange }: { token: string; session: string; gestion: Gestion; onChange: () => Promise<unknown> }) {
+  const pieces = gestion.documents.filter((d) => d.categorie !== "facture");
+  const manquantes = piecesManquantes(pieces);
+  return (
+    <section className="space-y-4">
+      {manquantes.length > 0 ? (
+        <p className="flex items-start gap-2 rounded-lg border border-orange-400/60 bg-orange-500/10 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" /> À fournir : {manquantes.map((p) => p.label).join(", ")}.</p>
+      ) : (
+        <p className="flex items-start gap-2 rounded-lg border border-emerald-400/60 bg-emerald-500/10 p-3 text-sm"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /> Votre dossier administratif est complet.</p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {PIECES_ADMINISTRATIVES.map((p) => <PieceAdministrative key={p.cle} token={token} session={session} piece={p} docs={pieces.filter((d) => d.categorie === p.cle)} onChange={onChange} />)}
+      </div>
+      <BaseDepart token={token} session={session} adresse={gestion.base_adresse} onChange={onChange} />
+    </section>
+  );
+}
+
+function PieceAdministrative({ token, session, piece, docs, onChange }: { token: string; session: string; piece: (typeof PIECES_ADMINISTRATIVES)[number]; docs: Gestion["documents"]; onChange: () => Promise<unknown> }) {
+  const deposer = useServerFn(deposerDocumentSousTraitant);
+  const [expire, setExpire] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState("");
+  const avecDate = piece.cle === "assurance" || piece.cle === "urssaf" || piece.cle === "autre";
+
+  async function envoyer(f: File) {
+    if (!documentRecevable(f.name, f.size)) return setErreur(`PDF ou image de ${TAILLE_MAX_DOCUMENT / 1024 / 1024} Mo maximum.`);
+    setBusy(true); setErreur("");
+    try {
+      await deposer({ data: { token, session, id: crypto.randomUUID(), categorie: piece.cle as CategorieDocument, nom: f.name, data_url: await lireFichier(f), expire_le: avecDate && expire ? expire : null } });
+      setExpire("");
+      await onChange();
+    } catch (e) { setErreur(e instanceof Error ? e.message : "Dépôt impossible."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <article className="space-y-2 rounded-lg border border-border bg-card p-3 text-sm">
+      <div>
+        <p className="font-semibold">{piece.label}</p>
+        <p className="text-xs text-muted-foreground">{piece.aide}</p>
+      </div>
+      {docs.length > 0 && (
+        <ul className="space-y-1">
+          {docs.map((d) => {
+            const v = validitePiece(d.expire_le);
+            return <LigneDocument key={d.id} token={token} session={session} doc={d} onChange={onChange} detail={`Déposé le ${jour(d.created_at)}${d.expire_le ? ` · ${v === "expiree" ? "expiré depuis le" : v === "bientot" ? "expire bientôt, le" : "valable jusqu’au"} ${jour(d.expire_le)}` : ""}`} />;
+          })}
+        </ul>
+      )}
+      {avecDate && <label className="block text-xs text-muted-foreground">Valable jusqu’au (facultatif)<input type="date" value={expire} onChange={(e) => setExpire(e.target.value)} className={CHAMP} /></label>}
+      <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-primary/60 px-3 py-2 font-semibold text-primary ${busy ? "opacity-60" : ""}`}>
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {docs.length ? "Déposer une nouvelle version" : "Déposer"}
+        <input type="file" disabled={busy} accept=".pdf,image/png,image/jpeg,image/webp" className="hidden" aria-label={`Déposer : ${piece.label}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void envoyer(f); }} />
+      </label>
+      {erreur && <p role="alert" className="text-xs text-destructive">{erreur}</p>}
     </article>
+  );
+}
+
+function BaseDepart({ token, session, adresse, onChange }: { token: string; session: string; adresse: string | null; onChange: () => Promise<unknown> }) {
+  const enregistrer = useServerFn(definirBaseSousTraitant);
+  const [saisie, setSaisie] = useState(adresse ?? "");
+  const [edition, setEdition] = useState(!adresse);
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState("");
+  return (
+    <div className="rounded-lg border border-border bg-card p-3 text-sm">
+      <p className="inline-flex items-center gap-2 font-semibold"><Home className="h-4 w-4 text-primary" /> Adresse de départ de l’équipe</p>
+      {edition ? (
+        <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => {
+          e.preventDefault();
+          setBusy(true); setErreur("");
+          enregistrer({ data: { token, session, adresse: saisie } }).then(async () => { await onChange(); setEdition(false); }).catch((x) => setErreur(x instanceof Error ? x.message : "Enregistrement impossible.")).finally(() => setBusy(false));
+        }}>
+          <input value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="N°, rue, code postal, ville" aria-label="Adresse de départ" className="flex-1 rounded-md border border-border bg-input px-3 py-2 text-sm" />
+          <button disabled={busy} className="rounded-md bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Enregistrement…" : "Enregistrer"}</button>
+        </form>
+      ) : (
+        <p className="mt-1 text-muted-foreground">{adresse} <button type="button" className="text-primary underline" onClick={() => setEdition(true)}>Modifier</button></p>
+      )}
+      {erreur && <p role="alert" className="mt-1 text-xs text-destructive">{erreur}</p>}
+      <p className="mt-1 text-xs text-muted-foreground">Sert uniquement à calculer les distances des chantiers.</p>
+    </div>
   );
 }
