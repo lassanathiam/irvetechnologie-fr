@@ -51,6 +51,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { AdresseFields } from "@/components/AdresseFields";
 import { compressImage } from "@/lib/image-compress";
 import { EspaceSousTraitant } from "@/components/EspaceSousTraitant";
+import { CarteChantierEspace } from "@/components/CarteChantierEspace";
 import {
   comptePhotosPartenaire,
   connexionPartenaire,
@@ -655,35 +656,14 @@ function EspacePartenaire({
 
   function renderDossier(d: (typeof dossiers)[number]) {
     return (
-      <li key={d.id} className="bg-card border border-border rounded-lg p-3">
+      <CarteChantierEspace key={d.id} c={d} token={token} session={session}>
         {dossierPartenaireTelechargeable(d) && <div className="mb-3 space-y-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectionTermines.includes(d.id)} onChange={e=>setSelectionTermines(prev=>e.target.checked?[...new Set([...prev,d.id])]:prev.filter(id=>id!==d.id))}/>Sélectionner {d.client_nom}</label><PhotosDossierPartenaire id={d.id} client={d.client_nom} token={token} session={session} nombre={photos.data?.[d.id]?.total ?? 0}/><TelechargerDossiersPartenaire ids={[d.id]} token={token} session={session}/></div>}
         <ReseauClientBadge nom={d.reseau_client} />
         <ResponsableDossierPartenaire {...d} />
         {etatIntervention(d)==='probleme' && <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><p className="font-semibold text-destructive">{d.statut==='en_pause'?'Intervention en pause':'Problème à traiter'}</p><p className="mt-1 break-words">{d.probleme_note || d.echec_motif || 'Motif non renseigné — à préciser avec l’équipe.'}</p><p className="mt-1 text-xs text-muted-foreground">À reprendre ou reprogrammer avec IRVE. Ce dossier reste visible jusqu’à sa résolution.</p></div>}
-        <p className="font-medium text-sm leading-tight">
-          {d.client_nom}
-          {d.designation ? (
-            <span className="text-muted-foreground font-normal"> — {d.designation}</span>
-          ) : null}
-        </p>
-        <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3 w-3" /> {d.adresse}
-            {d.cp_ville ? `, ${d.cp_ville}` : ""}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <CalendarClock className="h-3 w-3" />
-            {d.date_a_confirmer
-              ? "Rendez-vous à prendre"
-              : new Date(d.date_debut).toLocaleString("fr-FR", {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                })}
-          </span>
-          {Number(d.montant_ht ?? 0) > 0 && (
-            <span className="text-mono">{eurosFr(Number(d.montant_ht))} HT</span>
-          )}
-        </p>
+        {Number(d.montant_ht ?? 0) > 0 && (
+          <p className="text-xs text-mono">{d.designation ? `${d.designation} · ` : ""}{eurosFr(Number(d.montant_ht))} HT</p>
+        )}
         {(d.nature_dossier || (Array.isArray(d.materiel_fourni) && d.materiel_fourni.length > 0)) && (
           <p className="text-[11px] mt-2 flex flex-wrap items-center gap-1.5">
             {d.nature_dossier && (
@@ -701,21 +681,6 @@ function EspacePartenaire({
             )}
           </p>
         )}
-        <p className="text-[11px] text-mono mt-2 text-primary uppercase">
-          {d.termine_at
-            ? `Terminé le ${new Date(d.termine_at).toLocaleString("fr-FR")}`
-            : d.statut === "en_pause"
-              ? "Intervention suspendue"
-              : d.demarre_at
-              ? "Travaux en cours"
-              : d.statut === "realise"
-                ? "Réalisé"
-                : d.date_a_confirmer
-                  ? "En attente de planification"
-                  : rendezVousPasseNonFait(d)
-                    ? "À replanifier — date passée, non réalisé"
-                    : "Planifié"}
-        </p>
         {(d.metrage_m != null || d.puissance_borne || d.phase_installation || d.type_pose) && (
           <p className="text-[11px] text-muted-foreground mt-1 flex flex-wrap gap-x-2 gap-y-1">
             {d.metrage_m != null && <span>{Number(d.metrage_m)} m</span>}
@@ -887,7 +852,7 @@ function EspacePartenaire({
           </div>
           </div>
         </details>
-      </li>
+      </CarteChantierEspace>
     );
   }
 

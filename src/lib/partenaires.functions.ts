@@ -651,6 +651,61 @@ export const creerDossierPartenaire = createServerFn({ method: "POST" })
     return { ok: true, id: dossier.id, geocode: Boolean(geo) };
   });
 
+/**
+ * Modification d'un dossier par son partenaire ou son sous-traitant (type, adresse, rendez-vous, téléphone),
+ * tant que les travaux ne sont pas engagés ; le bureau est prévenu de chaque changement.
+ */
+export const modifierChantierEspace = createServerFn({ method: "POST" })
+  .inputValidator(async (raw: unknown) => {
+    const { saisieModification } = await import("./modification-espace");
+    return tokenSchema.extend({ id: z.string().uuid() }).and(saisieModification).parse(raw);
+  })
+  .handler(async ({ data }) => {
+    const { partenaire, supabaseAdmin: db } = await loadPartenaire(data);
+    if (!data.session) throw new Error("Code d'accès requis.");
+    const { changementsDossier, chantierModifiable, debutSaisi } = await import("./modification-espace");
+    const { repriseApresNouvelleDate } = await import("./reprogrammation-chantier");
+    const colonne = partenaire.type === "sous_traitant" ? "sous_traitant_id" : "partenaire_id";
+    const { data: avant, error } = await db
+      .from("rendezvous")
+      .select("id, client_nom, type, adresse, cp_ville, date_debut, date_a_confirmer, statut, probleme, demarre_at, termine_at, statut_facturation, client_telephone")
+      .eq("id", data.id)
+      .eq(colonne, partenaire.id)
+      .maybeSingle();
+    if (error) throw new Error("Lecture impossible. Réessayez.");
+    if (!avant) throw new Error("Dossier introuvable.");
+    if (!chantierModifiable(avant)) throw new Error("Ce dossier est en cours, terminé ou facturé : contactez le bureau pour le modifier.");
+    const changements = changementsDossier(avant, data);
+    if (changements.length === 0) return { ok: true as const, changements: 0 };
+
+    const debut = debutSaisi(data.date, data.heure);
+    const adresseChangee = (avant.adresse ?? "").trim() !== data.adresse || (avant.cp_ville ?? "").trim() !== data.cp_ville;
+    const geo = adresseChangee ? await geocode([data.adresse, data.cp_ville].filter(Boolean).join(" ")) : null;
+    const trajet = geo ? trajetDepuisBase(geo.lat, geo.lng) : null;
+    const maj = await db
+      .from("rendezvous")
+      .update({
+        type: data.type,
+        adresse: data.adresse,
+        cp_ville: data.cp_ville || null,
+        client_telephone: data.client_telephone || null,
+        ...(debut ? { date_debut: debut, date_a_confirmer: false, ...repriseApresNouvelleDate(avant, debut) } : { date_a_confirmer: true }),
+        ...(adresseChangee ? { lat: geo?.lat ?? null, lng: geo?.lng ?? null, distance_km: trajet?.distance_km ?? null, duree_trajet_min: trajet?.duree_trajet_min ?? null } : {}),
+      })
+      .eq("id", avant.id)
+      .eq(colonne, partenaire.id);
+    if (maj.error) throw new Error("Modification non enregistrée. Réessayez.");
+    const { creerNotification } = await import("./notifications.server");
+    await creerNotification(db, {
+      type: "partenaire_dossier",
+      titre: `${partenaire.nom} a modifié le dossier ${avant.client_nom}`,
+      message: changements.join("\n"),
+      lien: "/planning",
+      meta: { rendezvous_id: avant.id },
+    });
+    return { ok: true as const, changements: changements.length };
+  });
+
 /* --------------------- Photos déposées par le partenaire -------------------- */
 
 /** Catégories d'étude déposées par le partenaire. */
@@ -1161,7 +1216,7 @@ export const fichierEchangeSousTraitantEquipe = createServerFn({ method: "GET" }
   });
 
 const DOC_ST_COLONNES = "id, categorie, nom, expire_le, numero, montant_ht, rendezvous_ids, paye_at, created_at";
-const CHANTIER_ST_COLONNES = "id, client_nom, adresse, cp_ville, date_debut, date_a_confirmer, statut, probleme, technicien, designation, type, nature_dossier, demarre_at, termine_at, montant_sous_traitant_ht, archive";
+const CHANTIER_ST_COLONNES = "id, client_nom, client_telephone, adresse, cp_ville, date_debut, date_a_confirmer, statut, probleme, technicien, designation, type, nature_dossier, demarre_at, termine_at, montant_sous_traitant_ht, archive";
 
 async function sousTraitantOuvert(data: { token: string; session?: string | null }) {
   const { partenaire, supabaseAdmin } = await loadPartenaire(data);

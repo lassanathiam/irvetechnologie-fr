@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { CarteChantierEspace } from "@/components/CarteChantierEspace";
 import { EchangesSousTraitant } from "@/components/EchangesSousTraitant";
 import {
   definirBaseSousTraitant,
@@ -30,8 +31,6 @@ import {
   type EtapeAvancement,
   type EtapeFinance,
 } from "@/lib/documents-sous-traitant";
-import { statutAffiche } from "@/lib/echec-chantier";
-import { styleStatut } from "@/lib/planning-styles";
 
 type Gestion = Awaited<ReturnType<typeof gestionSousTraitant>>;
 type Chantier = Gestion["chantiers"][number];
@@ -103,7 +102,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
         {q.isPending && <p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Chargement…</p>}
         {q.isError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Lecture impossible. Réessayez dans un instant.</p>}
 
-        {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} />}
+        {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} token={token} session={session} />}
         {q.data && onglet === "finances" && <Finances token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "documents" && <Documents token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "echanges" && <EchangesSousTraitant acces={{ token, session }} />}
@@ -112,21 +111,9 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
   );
 }
 
-function LigneChantier({ c, droite, suivi }: { c: Chantier; droite?: React.ReactNode; suivi?: boolean }) {
-  const style = styleStatut(statutAffiche(c));
+function LigneChantier({ c, droite, suivi, token, session }: { c: Chantier; droite?: React.ReactNode; suivi?: boolean; token: string; session: string }) {
   return (
-    <li className={`rounded-md border border-l-4 border-border bg-card px-3 py-2 text-sm ${style.bordureGauche}`}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{c.client_nom}</p>
-          <p className="truncate text-xs text-muted-foreground">{[c.adresse, c.cp_ville].filter(Boolean).join(", ")}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {c.date_a_confirmer ? "Date à confirmer" : jourHeure(c.date_debut)}
-            {c.technicien ? <> · <strong className="text-foreground">{c.technicien}</strong></> : " · technicien à affecter"}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">{droite ?? <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${style.badge}`}>{c.probleme ? "Problème signalé" : style.label}</span>}</div>
-      </div>
+    <CarteChantierEspace c={c} token={token} session={session} droite={droite}>
       {suivi && (
         <ol className="mt-2 flex flex-wrap gap-1" aria-label="Suivi du dossier">
           {JALONS_DOSSIER.map((j) => (
@@ -157,11 +144,11 @@ function LigneChantier({ c, droite, suivi }: { c: Chantier; droite?: React.React
           )}
         </details>
       )}
-    </li>
+    </CarteChantierEspace>
   );
 }
 
-function Avancement({ chantiers }: { chantiers: Chantier[] }) {
+function Avancement({ chantiers, token, session }: { chantiers: Chantier[]; token: string; session: string }) {
   const [ouverte, setOuverte] = useState<EtapeAvancement>("a_venir");
   const groupes = useMemo(() => {
     const g: Record<EtapeAvancement, Chantier[]> = { a_venir: [], en_cours: [], a_reprendre: [], termine: [] };
@@ -185,7 +172,7 @@ function Avancement({ chantiers }: { chantiers: Chantier[] }) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">Le démarrage, les photos et la fin de chantier se font dans l’application du technicien ; l’avancement se met à jour ici tout seul.</p>
-      {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : <ul className="space-y-2">{liste.slice(0, 200).map((c) => <LigneChantier key={c.id} c={c} />)}</ul>}
+      {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : <ul className="space-y-2">{liste.slice(0, 200).map((c) => <LigneChantier key={c.id} c={c} token={token} session={session} />)}</ul>}
     </section>
   );
 }
@@ -237,7 +224,7 @@ function Finances({ token, session, gestion, onChange }: { token: string; sessio
           {liste.slice(0, 300).map((c) => {
             const f = factureDuChantier(c.id, factures);
             return (
-              <LigneChantier key={c.id} c={c} suivi droite={
+              <LigneChantier key={c.id} c={c} token={token} session={session} suivi droite={
                 <>
                   <span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>
                   <span className="block text-[11px] text-muted-foreground">Terminé le {jour(c.termine_at)}</span>
