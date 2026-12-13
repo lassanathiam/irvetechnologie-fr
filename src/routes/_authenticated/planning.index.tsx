@@ -1,4 +1,4 @@
-import { ETATS_CHANTIER, choixEtat, etatChantier, type EtatChantierListe } from "@/lib/etat-chantier";
+import { ETATS_CHANTIER, choixEtat, etatChantier, sansDateFixee, type EtatChantierListe } from "@/lib/etat-chantier";
 import { EtapeMission } from "@/components/EtapeMission";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
@@ -823,6 +823,7 @@ function PlanningPage() {
           !estArchiveLogique(r) &&
           r.statut !== "annule" &&
           estPourMoi(r) &&
+          !sansDateFixee(r) &&
           date.getFullYear() === maintenant.getFullYear() &&
           date.getMonth() === maintenant.getMonth() &&
           date.getDate() === maintenant.getDate()
@@ -841,6 +842,8 @@ function PlanningPage() {
           !estArchiveLogique(r) &&
           r.statut !== "annule" &&
           estPourMoi(r) &&
+          // Un chantier à planifier n'a pas de jour : il attend dans « Date à fixer ».
+          !sansDateFixee(r) &&
           new Date(r.date_debut).getTime() >= debutJour.getTime(),
       )
       .sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime());

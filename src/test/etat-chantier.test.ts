@@ -28,3 +28,15 @@ describe("état d'un chantier dans la liste du Planning", () => {
     expect(choixEtat(futur, "termine", MAINTENANT)).toEqual({ action: "statut", statut: "termine" });
   });
 });
+
+import { sansDateFixee } from "@/lib/etat-chantier";
+
+describe("chantier à planifier et listes d'interventions", () => {
+  test("sans date fixée et non commencé, il n'a pas de jour d'intervention", () => {
+    expect(sansDateFixee({ date_a_confirmer: true })).toBe(true);
+  });
+  test("une date fixée ou des travaux commencés le gardent dans les interventions", () => {
+    expect(sansDateFixee({ date_a_confirmer: false })).toBe(false);
+    expect(sansDateFixee({ date_a_confirmer: true, demarre_at: "2026-12-10T09:00:00Z" })).toBe(false);
+  });
+});

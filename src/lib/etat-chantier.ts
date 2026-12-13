@@ -47,3 +47,11 @@ export function choixEtat(r: Chantier, choisi: EtatChantierListe, maintenant: nu
   if ((choisi === "planifie" || choisi === "confirme") && (actuel === "a_planifier" || actuel === "a_replanifier")) return { action: "date_requise" };
   return { action: "statut", statut: choisi };
 }
+
+/**
+ * Chantier « à planifier » : sa date n'est pas fixée et les travaux n'ont pas commencé.
+ * Il n'a pas de jour d'intervention : il sort des listes datées (jour, à venir, rappels, portail du technicien).
+ */
+export function sansDateFixee(r: { date_a_confirmer?: boolean | null; demarre_at?: string | null; termine_at?: string | null }): boolean {
+  return Boolean(r.date_a_confirmer) && !r.demarre_at && !r.termine_at;
+}

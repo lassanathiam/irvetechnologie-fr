@@ -15,6 +15,8 @@ export const listRappelsRdv = createServerFn({ method: "GET" })
       .eq("archive", false)
       .eq("interne_partenaire", false)
       .neq("statut", "annule")
+      // Un chantier à planifier n'a pas de rendez-vous à rappeler.
+      .or("date_a_confirmer.is.null,date_a_confirmer.eq.false")
       .gte("date_debut", debut.toISOString())
       .lte("date_debut", fin.toISOString())
       .order("date_debut", { ascending: true });

@@ -112,7 +112,8 @@ export const ouvrirMission=createServerFn({method:'POST'}).inputValidator((raw:u
 export const lireMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>acces.parse(raw)).handler(async({data})=>{
   const {accesMission,MISSION_SELECT}=await import('./mission-terrain.server');
   const {tech,db}=await accesMission(data);
-  const {data:rs,error}=await db.from('rendezvous').select(MISSION_SELECT).eq('mission_technicien_id',tech.id).eq('archive',false).neq('statut','annule').order('date_debut').order('tournee_ordre').limit(1000);
+  const {data:rs,error}=await db.from('rendezvous').select(MISSION_SELECT).eq('mission_technicien_id',tech.id).eq('archive',false).neq('statut','annule').or('date_a_confirmer.is.null,date_a_confirmer.eq.false,demarre_at.not.is.null,termine_at.not.is.null').order('date_debut').order('tournee_ordre').limit(1000);
+  // Un chantier à planifier (date non fixée, non commencé) n'est pas une intervention : même règle que sansDateFixee.
   if(error) throw new Error('Lecture des missions impossible.');
   // Le scan des bornes n'est proposé que pour les donneurs d'ordre qui l'ont activé (ICR), jamais ailleurs.
   const {partenairesAvecBornes}=await import('./materiel-client.server');

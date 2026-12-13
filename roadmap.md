@@ -378,3 +378,4 @@
 - [x] Montants attachés par le bureau transmis au sous-traitant (part après retenue), identiques dans son portail et dans le rapprochement du bureau ; vérifié sur MR PRO (731 → 609,17 ; 405 → 337,50).
 - [x] Portail sous-traitant : une seule rubrique « Finances » (colonnes par étape + dépôt de facture), clic sur un chantier = son dossier ; vérifié sur MR PRO, ordinateur et téléphone.
 - [x] Liste d'états du Planning alignée sur les onglets (À planifier, À replanifier, un seul « Terminé ») ; affichage vérifié sur 56 chantiers réels sans rien modifier, aucun choix cliqué.
+- [x] Chantier « à planifier » retiré des interventions datées (Planning, rappels, application technicien) ; Qovoltis vérifié dans le Planning et le rappel, application technicien non ouverte.
