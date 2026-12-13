@@ -488,7 +488,8 @@ export const updateStatutRendezVous = createServerFn({ method: "POST" })
     z
       .object({
         id: z.string().uuid(),
-        statut: z.enum(STATUTS_CHANTIER),
+        // « À replanifier » (non_realise) se choisit aussi depuis la liste du Planning.
+        statut: z.enum([...STATUTS_CHANTIER, "non_realise"]),
       })
       .parse(raw),
   )

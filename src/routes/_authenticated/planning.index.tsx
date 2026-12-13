@@ -1,3 +1,4 @@
+import { ETATS_CHANTIER, choixEtat, etatChantier, type EtatChantierListe } from "@/lib/etat-chantier";
 import { EtapeMission } from "@/components/EtapeMission";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
@@ -184,7 +185,7 @@ const STATUTS = [
   { v: "en_cours", l: "Travaux en cours" },
   { v: "en_pause", l: "Partiellement réalisé" },
   { v: "termine", l: "Terminé" },
-  { v: "realise", l: "Réalisé" },
+  { v: "realise", l: "Terminé" },
   { v: "annule", l: "Annulé" },
 ] as const;
 
@@ -3514,13 +3515,18 @@ function PlanningPage() {
                           </div>
                           <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
                             <select
-                              value={r.statut}
-                              onChange={(e) =>
-                                setStatut.mutate({ id: r.id, statut: e.target.value })
-                              }
+                              aria-label={`État du chantier de ${r.client_nom}`}
+                              value={etatChantier(r)}
+                              onChange={(e) => {
+                                const choix = choixEtat(r, e.target.value as EtatChantierListe);
+                                if (choix.action === "statut") setStatut.mutate({ id: r.id, statut: choix.statut });
+                                else if (choix.action === "a_planifier") {
+                                  if (window.confirm(`Remettre le chantier de ${r.client_nom} à planifier (date à fixer) ?`)) remettre.mutate(r.id);
+                                } else if (choix.action === "date_requise") toast.message("Fixez d’abord une nouvelle date : le chantier passera tout seul en « Planifié ».");
+                              }}
                               className="bg-input border border-border rounded-sm px-2 py-1.5 text-mono text-xs"
                             >
-                              {STATUTS.map((s) => (
+                              {ETATS_CHANTIER.map((s) => (
                                 <option key={s.v} value={s.v}>
                                   {s.l}
                                 </option>
@@ -3627,7 +3633,8 @@ function PlanningPage() {
                                 defaultValue={r.statut}
                                 className="mt-2 w-full bg-input border border-border rounded-sm px-3 py-2.5 text-sm"
                               >
-                                {STATUTS.map((s) => (
+                                {/* Un seul état de fin proposé ; un ancien « Réalisé » garde sa valeur sous le libellé « Terminé ». */}
+                                {STATUTS.filter((s) => (r.statut === "realise" ? s.v !== "termine" : s.v !== "realise")).map((s) => (
                                   <option key={s.v} value={s.v}>
                                     {s.l}
                                   </option>
