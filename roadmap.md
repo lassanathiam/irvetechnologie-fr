@@ -371,3 +371,5 @@
 - [ ] Les 15 nouveaux chantiers du 14 au 19/12 n'ont pas de technicien : à affecter par le bureau.
 
 - [x] Retirer la fiche bleue et la seconde ouverture imbriquées du partenaire ; réutiliser la carte repliable dans agenda, jour choisi, équipe et photos. QOVOLTIS réel vérifié sur téléphone sans enregistrer de changement ; autres listes contrôlées dans le code.
+
+- [x] Consulter les retours travaux et photos depuis les propositions, listes et fiches d’attachement ; Boutoille, Amgaad et Bouvet vérifiés connecté, 23 photos et agrandissement mobile, dossier sans retour explicite ; aucune écriture ni navigation hors Attachements.

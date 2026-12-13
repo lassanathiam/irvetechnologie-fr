@@ -237,6 +237,19 @@ export const modifierMontantTes = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Consultation terrain depuis Attachements, sans aucune écriture ni envoi. */
+export const retourTravauxAttachement = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ rendezvous_id: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const r = await context.supabase.from("rendezvous")
+      .select("id, client_nom, adresse, cp_ville, statut, type, technicien, date_debut, termine_at, retour_complete_at, retour_observations, retour_articles, metrage_reel_m, retour_delestage, retour_repartiteur, maintenance_type")
+      .eq("id", data.rendezvous_id).maybeSingle();
+    if (r.error) throw new Error(r.error.message);
+    if (!r.data) throw new Error("Retour travaux introuvable ou non accessible.");
+    return r.data;
+  });
+
 export const getAttachement = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))

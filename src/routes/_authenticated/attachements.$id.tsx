@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Ban, CalendarClock, CheckCircle2, ChevronDown, ChevronUp, Copy, Loader2, Mail, Pencil, Plus, Printer, Receipt, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { LignesAttachement, optionsChantiers } from "@/components/LignesAttachement";
 import { CreerAttachementTs } from "@/components/CreerAttachementTs";
+import { RetourTravauxAttachement } from "@/components/RetourTravauxAttachement";
 import { ProShell } from "@/components/ProShell";
 import { AttachementPrint } from "@/components/AttachementPrint";
 import { TelechargerAttachements } from "@/components/TelechargerAttachements";
@@ -225,6 +226,7 @@ function ReceptionChantiers({ chantiers, items, libelles, onDone }: { chantiers:
             </ul>
           </div>
           <div className="flex flex-col items-end gap-1">
+            <RetourTravauxAttachement id={c.id} nom={c.client_nom || "Chantier"} />
             <strong className="font-mono">{euro(montantDe(c.id))} HT</strong>
             {recu
               ? <button type="button" disabled={enCours} onClick={() => void appliquer([c.id], false)} className="text-xs text-muted-foreground underline-offset-2 hover:underline">Réceptionné le {new Date(c.receptionne_at!).toLocaleDateString("fr-FR")} · retirer la réception</button>
