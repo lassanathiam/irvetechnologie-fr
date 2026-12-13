@@ -24,10 +24,10 @@ const jourHeure = (iso: string) =>
  * Carte de rendez-vous unique des espaces partenaire et sous-traitant : repliée par défaut
  * (client, date, ville, état), dépliée au clic avec le détail et la modification du dossier.
  */
-export function CarteChantierEspace({ c, token, session, droite, children, modification = true }: {
-  c: ChantierCarte; token: string; session: string; droite?: React.ReactNode; children?: React.ReactNode; modification?: boolean;
+export function CarteChantierEspace({ c, token, session, droite, children, modification = true, ouvertInitial = false }: {
+  c: ChantierCarte; token: string; session: string; droite?: React.ReactNode; children?: React.ReactNode; modification?: boolean; ouvertInitial?: boolean;
 }) {
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(ouvertInitial);
   const [edition, setEdition] = useState(false);
   const style = styleStatut(statutAffiche(c));
   const tel = c.client_telephone?.trim();

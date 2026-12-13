@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, Columns3, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CarteChantierEspace } from "@/components/CarteChantierEspace";
 import { EchangesSousTraitant } from "@/components/EchangesSousTraitant";
@@ -15,7 +15,6 @@ import {
 import {
   ETAPES_AVANCEMENT,
   ETAPES_DOSSIER,
-  ETAPES_FINANCE,
   JALONS_DOSSIER,
   PIECES_ADMINISTRATIVES,
   TAILLE_MAX_DOCUMENT,
@@ -23,21 +22,18 @@ import {
   documentRecevable,
   etapeAvancement,
   etapeDossier,
-  etapeFinance,
   factureDuChantier,
   libelleCategorie,
   piecesManquantes,
-  totauxFinance,
   validitePiece,
   type CategorieDocument,
   type EtapeAvancement,
   type EtapeDossier,
-  type EtapeFinance,
 } from "@/lib/documents-sous-traitant";
 
 type Gestion = Awaited<ReturnType<typeof gestionSousTraitant>>;
 type Chantier = Gestion["chantiers"][number];
-type Onglet = "avancement" | "attachements" | "finances" | "documents" | "echanges";
+type Onglet = "avancement" | "finances" | "documents" | "echanges";
 
 const CHAMP = "mt-1 w-full rounded-md border border-border bg-input px-3 py-2 text-sm";
 const eur = (n: number | null | undefined) =>
@@ -64,7 +60,6 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
   const manquantes = q.data ? piecesManquantes(q.data.documents) : [];
   const ONGLETS: { cle: Onglet; label: string; Icone: typeof Euro }[] = [
     { cle: "avancement", label: "Avancement", Icone: ListChecks },
-    { cle: "attachements", label: "Attachements", Icone: Columns3 },
     { cle: "finances", label: "Finances", Icone: Euro },
     { cle: "documents", label: "Documents", Icone: FileText },
     { cle: "echanges", label: "Échanges", Icone: FileText },
@@ -72,7 +67,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className={`mx-auto space-y-5 px-4 py-6 ${onglet === "attachements" ? "max-w-7xl" : "max-w-4xl"}`}>
+      <div className={`mx-auto space-y-5 px-4 py-6 ${onglet === "finances" ? "max-w-7xl" : "max-w-4xl"}`}>
         <header className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo />
@@ -86,7 +81,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
           </button>
         </header>
 
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Rubriques">
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Rubriques">
           {ONGLETS.map(({ cle, label, Icone }) => (
             <button
               key={cle}
@@ -107,7 +102,6 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
         {q.isError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Lecture impossible. Réessayez dans un instant.</p>}
 
         {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} token={token} session={session} />}
-        {q.data && onglet === "attachements" && <SuiviAttachements chantiers={q.data.chantiers} />}
         {q.data && onglet === "finances" && <Finances token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "documents" && <Documents token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "echanges" && <EchangesSousTraitant acces={{ token, session }} />}
@@ -116,9 +110,9 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
   );
 }
 
-function LigneChantier({ c, droite, suivi, token, session }: { c: Chantier; droite?: React.ReactNode; suivi?: boolean; token: string; session: string }) {
+function LigneChantier({ c, droite, suivi, token, session, ouvertInitial }: { c: Chantier; droite?: React.ReactNode; suivi?: boolean; token: string; session: string; ouvertInitial?: boolean }) {
   return (
-    <CarteChantierEspace c={c} token={token} session={session} droite={droite}>
+    <CarteChantierEspace c={c} token={token} session={session} droite={droite} ouvertInitial={ouvertInitial}>
       {suivi && (
         <ol className="mt-2 flex flex-wrap gap-1" aria-label="Suivi du dossier">
           {JALONS_DOSSIER.map((j) => (
@@ -183,7 +177,7 @@ function Avancement({ chantiers, token, session }: { chantiers: Chantier[]; toke
 }
 
 /** Vue d'ensemble : chaque chantier terminé est rangé dans la colonne de son étape, sans rien ouvrir. */
-function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
+function SuiviAttachements({ chantiers, factures, choisi, onChoisir }: { chantiers: Chantier[]; factures: Gestion["documents"]; choisi: string | null; onChoisir: (id: string) => void }) {
   const [tout, setTout] = useState<EtapeDossier[]>([]);
   const colonnes = useMemo(() => {
     const g = Object.fromEntries(ETAPES_DOSSIER.map((e) => [e.cle, [] as Chantier[]])) as Record<EtapeDossier, Chantier[]>;
@@ -196,7 +190,7 @@ function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
     <section className="space-y-4" aria-label="Suivi des attachements">
       <div>
         <h2 className="text-base font-bold">Suivi des attachements</h2>
-        <p className="text-xs text-muted-foreground">Vos {total} chantier{total > 1 ? "s" : ""} terminé{total > 1 ? "s" : ""}, rangé{total > 1 ? "s" : ""} par étape. Chaque chantier avance tout seul d’une colonne à l’autre : vous n’avez rien à faire ni à ouvrir.</p>
+        <p className="text-xs text-muted-foreground">Vos {total} chantier{total > 1 ? "s" : ""} terminé{total > 1 ? "s" : ""}, rangé{total > 1 ? "s" : ""} par étape. Chaque chantier avance tout seul d’une colonne à l’autre : vous n’avez rien à faire. Touchez un nom pour ouvrir son dossier.</p>
       </div>
       {total > 0 && (
         <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -221,10 +215,13 @@ function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
               {liste.length === 0 ? <p className="p-3 text-xs text-muted-foreground">Aucun chantier.</p> : (
                 <ul className="divide-y divide-border">
                   {visibles.map((c) => (
-                    <li key={c.id} className="px-3 py-2">
-                      <p className="truncate text-sm font-bold">{c.client_nom}</p>
-                      {c.montant_sous_traitant_ht != null && <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{eur(c.montant_sous_traitant_ht)}</p>}
-                      <p className="truncate text-[11px] text-muted-foreground">{[c.cp_ville, c.termine_at ? `terminé le ${jour(c.termine_at)}` : null].filter(Boolean).join(" · ")}</p>
+                    <li key={c.id}>
+                      <button type="button" aria-pressed={choisi === c.id} aria-label={`Ouvrir le dossier de ${c.client_nom}`} onClick={() => onChoisir(c.id)} className={`block min-h-11 w-full px-3 py-2 text-left hover:bg-muted/60 ${choisi === c.id ? "bg-primary/10" : ""}`}>
+                        <span className="block truncate text-sm font-bold">{c.client_nom}</span>
+                        {c.montant_sous_traitant_ht != null && <span className="block text-sm font-bold text-emerald-600 dark:text-emerald-400">{eur(c.montant_sous_traitant_ht)}</span>}
+                        <span className="block truncate text-[11px] text-muted-foreground">{[c.cp_ville, c.termine_at ? `terminé le ${jour(c.termine_at)}` : null].filter(Boolean).join(" · ")}</span>
+                        {(() => { const f = factureDuChantier(c.id, factures); return f ? <span className="block truncate text-[11px] font-semibold text-primary">Facture {f.numero}{f.paye_at ? ` · payée le ${jour(f.paye_at)}` : " · en attente de règlement"}</span> : null; })()}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -242,73 +239,42 @@ function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
   );
 }
 
-const moisCle = (d: string | null) => (d ? d.slice(0, 7) : "");
-const moisLabel = (cle: string) => new Date(`${cle}-15`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-
 function Finances({ token, session, gestion, onChange }: { token: string; session: string; gestion: Gestion; onChange: () => Promise<unknown> }) {
   const factures = gestion.documents.filter((d) => d.categorie === "facture");
-  const [mois, setMois] = useState("");
-  const [ouverte, setOuverte] = useState<EtapeFinance>("a_facturer");
   const [depot, setDepot] = useState(false);
-  const termines = gestion.chantiers.filter((c) => etapeFinance(c, factures) !== null);
-  const listeMois = [...new Set(termines.map((c) => moisCle(c.termine_at ?? c.date_debut)))].filter(Boolean).sort().reverse();
-  const visibles = mois ? termines.filter((c) => moisCle(c.termine_at ?? c.date_debut) === mois) : termines;
-  const totaux = totauxFinance(visibles, factures);
-  const liste = visibles.filter((c) => etapeFinance(c, factures) === ouverte);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const dossier = useRef<HTMLDivElement>(null);
   const facturables = chantiersFacturables(gestion.chantiers, factures);
+  const c = choisi ? gestion.chantiers.find((x) => x.id === choisi) ?? null : null;
+  useEffect(() => { if (choisi) dossier.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [choisi]);
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <label className="text-xs text-muted-foreground">Période
-          <select value={mois} onChange={(e) => setMois(e.target.value)} className={`${CHAMP} min-w-44`}>
-            <option value="">Depuis le début</option>
-            {listeMois.map((m) => <option key={m} value={m}>{moisLabel(m)}</option>)}
-          </select>
-        </label>
+      <SuiviAttachements chantiers={gestion.chantiers} factures={factures} choisi={choisi} onChoisir={(id) => setChoisi((v) => (v === id ? null : id))} />
+
+      {c && (
+        <div ref={dossier} className="space-y-2" aria-label={`Dossier de ${c.client_nom}`} role="region">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Dossier du chantier</h2>
+            <button type="button" onClick={() => setChoisi(null)} className="text-xs font-semibold text-primary underline">Fermer le dossier</button>
+          </div>
+          <ul>
+            <LigneChantier key={c.id} c={c} token={token} session={session} suivi ouvertInitial droite={<span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>} />
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <h2 className="text-sm font-semibold">Mes factures</h2>
         <button type="button" onClick={() => setDepot((o) => !o)} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
           <Upload className="h-4 w-4" /> Déposer une facture
         </button>
       </div>
-
-      {depot && <DepotFacture token={token} session={session} facturables={facturables} onFait={async () => { await onChange(); setDepot(false); setOuverte("facture"); }} />}
-
-      <div className="grid gap-2 sm:grid-cols-3">
-        {ETAPES_FINANCE.map((e) => (
-          <button key={e.cle} type="button" aria-pressed={ouverte === e.cle} onClick={() => setOuverte(e.cle)} className={`rounded-lg border bg-card p-3 text-left ${ouverte === e.cle ? "border-primary ring-2 ring-primary/40" : "border-border"}`}>
-            <span className={`block h-1.5 w-8 rounded-full ${e.teinte}`} />
-            <span className="mt-2 block text-xl font-bold">{eur(totaux[e.cle].montant)}</span>
-            <span className="block text-xs text-muted-foreground">{e.label} · {totaux[e.cle].nb} chantier{totaux[e.cle].nb > 1 ? "s" : ""}</span>
-          </button>
-        ))}
-      </div>
-
-      <p className="text-xs text-muted-foreground">Sous chaque chantier : où en est son dossier, de l’attachement jusqu’à la facturation, et les articles saisis sur place par le technicien.</p>
-      {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : (
+      {depot && <DepotFacture token={token} session={session} facturables={facturables} onFait={async () => { await onChange(); setDepot(false); }} />}
+      {factures.length === 0 ? <p className="text-sm text-muted-foreground">Aucune facture déposée pour le moment.</p> : (
         <ul className="space-y-2">
-          {liste.slice(0, 300).map((c) => {
-            const f = factureDuChantier(c.id, factures);
-            return (
-              <LigneChantier key={c.id} c={c} token={token} session={session} suivi droite={
-                <>
-                  <span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>
-                  <span className="block text-[11px] text-muted-foreground">{c.source_montant === "articles" ? "Selon votre saisie, à valider par le bureau" : c.source_montant ? "Montant validé par le bureau" : "Montant pas encore validé"}</span>
-                  <span className="block text-[11px] text-muted-foreground">Terminé le {jour(c.termine_at)}</span>
-                  {f && <span className="block text-[11px] font-semibold text-primary">Facture {f.numero}{f.paye_at ? ` · payée le ${jour(f.paye_at)}` : ""}</span>}
-                </>
-              } />
-            );
-          })}
+          {factures.map((f) => <LigneDocument key={f.id} token={token} session={session} doc={f} onChange={onChange} detail={`${f.rendezvous_ids.length} chantier${f.rendezvous_ids.length > 1 ? "s" : ""} · ${eur(f.montant_ht)} · ${f.paye_at ? `payée le ${jour(f.paye_at)}` : "en attente de règlement"}`} />)}
         </ul>
-      )}
-
-      {factures.length > 0 && (
-        <div className="space-y-2">
-          <h2 className="text-sm font-semibold">Mes factures déposées</h2>
-          <ul className="space-y-2">
-            {factures.map((f) => <LigneDocument key={f.id} token={token} session={session} doc={f} onChange={onChange} detail={`${f.rendezvous_ids.length} chantier${f.rendezvous_ids.length > 1 ? "s" : ""} · ${eur(f.montant_ht)} · ${f.paye_at ? `payée le ${jour(f.paye_at)}` : "en attente de règlement"}`} />)}
-          </ul>
-        </div>
       )}
     </section>
   );
