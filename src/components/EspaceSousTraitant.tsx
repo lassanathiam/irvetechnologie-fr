@@ -223,6 +223,7 @@ function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
                   {visibles.map((c) => (
                     <li key={c.id} className="px-3 py-2">
                       <p className="truncate text-sm font-bold">{c.client_nom}</p>
+                      {c.montant_sous_traitant_ht != null && <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{eur(c.montant_sous_traitant_ht)}</p>}
                       <p className="truncate text-[11px] text-muted-foreground">{[c.cp_ville, c.termine_at ? `terminé le ${jour(c.termine_at)}` : null].filter(Boolean).join(" · ")}</p>
                     </li>
                   ))}
@@ -291,6 +292,7 @@ function Finances({ token, session, gestion, onChange }: { token: string; sessio
               <LigneChantier key={c.id} c={c} token={token} session={session} suivi droite={
                 <>
                   <span className="block font-bold">{eur(c.montant_sous_traitant_ht)}</span>
+                  <span className="block text-[11px] text-muted-foreground">{c.source_montant === "articles" ? "Selon votre saisie, à valider par le bureau" : c.source_montant ? "Montant validé par le bureau" : "Montant pas encore validé"}</span>
                   <span className="block text-[11px] text-muted-foreground">Terminé le {jour(c.termine_at)}</span>
                   {f && <span className="block text-[11px] font-semibold text-primary">Facture {f.numero}{f.paye_at ? ` · payée le ${jour(f.paye_at)}` : ""}</span>}
                 </>

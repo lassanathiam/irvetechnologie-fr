@@ -52,3 +52,26 @@ describe("rapprochement des articles saisis sur place", () => {
     expect(rapprocherMontant(250, null)).toEqual({ montant: 250, source: "bureau", ecart: 0 });
   });
 });
+
+import { montantsAttaches } from "@/lib/sous-traitance";
+
+describe("montant validé sur l'attachement, transmis au sous-traitant", () => {
+  test("le montant attaché d'un chantier additionne l'attachement et son supplément", () => {
+    const m = montantsAttaches([
+      { rdvId: "a", attId: "att", montantHt: 300 },
+      { rdvId: "a", attId: "ts", montantHt: 60 },
+      { rdvId: "b", attId: null, montantHt: 500 },
+      { rdvId: null, attId: "att", montantHt: 40 },
+    ]);
+    expect(m.get("a")).toBe(360);
+    expect(m.has("b")).toBe(false);
+  });
+  test("300 € attachés donnent 250 € au sous-traitant quand le bureau n'a rien saisi d'autre", () => {
+    const part = partSousTraitant(300, RETENUE_DEFAUT_PCT).part;
+    expect(rapprocherMontant(null, null, part)).toEqual({ montant: 250, source: "attachement", ecart: 0 });
+    expect(rapprocherMontant(null, 350, part)).toEqual({ montant: 250, source: "attachement", ecart: 100 });
+  });
+  test("le montant saisi par le bureau sur le chantier reste prioritaire", () => {
+    expect(rapprocherMontant(200, null, 250)).toEqual({ montant: 200, source: "bureau", ecart: 0 });
+  });
+});

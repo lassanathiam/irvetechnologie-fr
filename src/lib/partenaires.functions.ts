@@ -1237,22 +1237,26 @@ export const gestionSousTraitant = createServerFn({ method: "GET" })
     ]);
     if (chantiers.error || documents.error || fiche.error) throw new Error("Lecture impossible. Réessayez.");
     const { normaliserArticlesRetour } = await import("./pre-attachement");
-    const { partsArticles, rapprocherMontant } = await import("./sous-traitance");
+    const { montantsAttaches, partSousTraitant, partsArticles, rapprocherMontant } = await import("./sous-traitance");
     const { jalonsDossier, ligneDuChantier } = await import("./documents-sous-traitant");
     const { chargerSuivi } = await import("./suivi-chantiers.functions");
     const pct = Number(fiche.data?.retenue_pct ?? 0);
     const ids = new Set((chantiers.data ?? []).map((r) => r.id));
     // Seules les lignes de ses propres chantiers sont lues, et seuls des jalons oui/non en sortent.
     const suivi = (await chargerSuivi(db)).filter((l) => l.rdvId && ids.has(l.rdvId));
+    // Montant attaché par le bureau : seule la part du sous-traitant en sort, jamais le prix du donneur d'ordre.
+    const attaches = montantsAttaches(suivi);
     return {
       nom: partenaire.nom,
       base_adresse: partenaire.base_adresse ?? null,
       chantiers: (chantiers.data ?? []).map(({ retour_articles, ...r }) => {
         const saisie = partsArticles(normaliserArticlesRetour(retour_articles), pct);
-        const rapproche = rapprocherMontant(r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht), saisie.articles.length ? saisie.total : null);
+        const attache = attaches.get(r.id);
+        const rapproche = rapprocherMontant(r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht), saisie.articles.length ? saisie.total : null, attache ? partSousTraitant(attache, pct).part : null);
         return {
           ...r,
           montant_sous_traitant_ht: rapproche.montant,
+          source_montant: rapproche.source,
           articles: saisie.articles,
           part_articles: saisie.articles.length ? saisie.total : null,
           ecart: rapproche.ecart,
@@ -1372,14 +1376,18 @@ export const documentsSousTraitantEquipe = createServerFn({ method: "GET" })
     if (ch.error) throw new Error("Lecture impossible.");
     const fiche = await context.supabase.from("partenaires").select("retenue_pct").eq("id", data.partenaire_id).maybeSingle();
     const { normaliserArticlesRetour } = await import("./pre-attachement");
-    const { partsArticles, rapprocherMontant } = await import("./sous-traitance");
+    const { montantsAttaches, partSousTraitant, partsArticles, rapprocherMontant } = await import("./sous-traitance");
+    const { chargerSuivi } = await import("./suivi-chantiers.functions");
     const pct = Number(fiche.data?.retenue_pct ?? 0);
+    // Même montant que dans le portail du sous-traitant : sa part de l'attachement quand rien n'est saisi sur le chantier.
+    const attaches = ids.length ? montantsAttaches(await chargerSuivi(context.supabase)) : new Map<string, number>();
     return {
       documents: (docs.data ?? []).map((d) => ({ ...d, montant_ht: d.montant_ht == null ? null : Number(d.montant_ht) })),
       chantiers: (ch.data ?? []).map(({ retour_articles, ...r }) => {
         const saisie = partsArticles(normaliserArticlesRetour(retour_articles), pct);
         const prevu = r.montant_sous_traitant_ht == null ? null : Number(r.montant_sous_traitant_ht);
-        const rapproche = rapprocherMontant(prevu, saisie.articles.length ? saisie.total : null);
+        const attache = attaches.get(r.id);
+        const rapproche = rapprocherMontant(prevu, saisie.articles.length ? saisie.total : null, attache ? partSousTraitant(attache, pct).part : null);
         return { ...r, montant_sous_traitant_ht: rapproche.montant, part_articles: saisie.articles.length ? saisie.total : null, ecart: rapproche.ecart };
       }),
     };

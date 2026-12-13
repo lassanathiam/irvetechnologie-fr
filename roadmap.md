@@ -375,3 +375,4 @@
 - [x] Consulter les retours travaux et photos depuis les propositions, listes et fiches d’attachement ; Boutoille, Amgaad et Bouvet vérifiés connecté, 23 photos et agrandissement mobile, dossier sans retour explicite ; aucune écriture ni navigation hors Attachements.
 
 - [x] Portail sous-traitant : rubrique « Attachements » en colonnes par étape, automatique et en lecture seule ; vérifié sur le portail MR PRO (ordinateur et téléphone).
+- [x] Montants attachés par le bureau transmis au sous-traitant (part après retenue), identiques dans son portail et dans le rapprochement du bureau ; vérifié sur MR PRO (731 → 609,17 ; 405 → 337,50).

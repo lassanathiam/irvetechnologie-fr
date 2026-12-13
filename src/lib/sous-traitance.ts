@@ -78,16 +78,26 @@ export function partsArticles(
   return { articles: lignes, total: centimes(lignes.reduce((s, l) => s + l.part, 0)) };
 }
 
+/** Montant HT attaché par le bureau pour chaque chantier : somme de ses lignes d'attachement, suppléments compris. */
+export function montantsAttaches(lignes: { rdvId: string | null; attId: string | null; montantHt: number }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const l of lignes) if (l.rdvId && l.attId) m.set(l.rdvId, centimes((m.get(l.rdvId) ?? 0) + l.montantHt));
+  return m;
+}
+
 /**
- * Rapprochement entre le montant prévu par le bureau et les articles saisis sur place :
- * le montant du bureau fait foi ; sans lui, la part calculée sur les articles ; un écart est signalé, jamais corrigé.
+ * Montant dû au sous-traitant pour un chantier, dans l'ordre : montant saisi par le bureau sur le chantier,
+ * sinon sa part de l'attachement fait par le bureau, sinon sa part des articles saisis sur place.
+ * Un écart avec la saisie sur place est signalé, jamais corrigé.
  */
-export function rapprocherMontant(prevu: number | null | undefined, totalArticles: number | null) {
+export function rapprocherMontant(prevu: number | null | undefined, totalArticles: number | null, partAttachee: number | null = null) {
   const bureau = prevu != null && prevu > 0 ? centimes(prevu) : null;
+  const attache = partAttachee != null && partAttachee > 0 ? centimes(partAttachee) : null;
   const saisi = totalArticles != null && totalArticles > 0 ? centimes(totalArticles) : null;
+  const reference = bureau ?? attache;
   return {
-    montant: bureau ?? saisi,
-    source: bureau != null ? ("bureau" as const) : saisi != null ? ("articles" as const) : null,
-    ecart: bureau != null && saisi != null && Math.abs(bureau - saisi) > 0.01 ? centimes(saisi - bureau) : 0,
+    montant: reference ?? saisi,
+    source: bureau != null ? ("bureau" as const) : attache != null ? ("attachement" as const) : saisi != null ? ("articles" as const) : null,
+    ecart: reference != null && saisi != null && Math.abs(reference - saisi) > 0.01 ? centimes(saisi - reference) : 0,
   };
 }
