@@ -101,6 +101,7 @@ export type Database = {
           created_at: string
           id: string
           lignes: NonNullable<Json>
+          nature: string
           signataire_nom: string
           statut: string
           total_ht: number
@@ -114,6 +115,7 @@ export type Database = {
           created_at?: string
           id?: string
           lignes?: NonNullable<Json>
+          nature?: string
           signataire_nom: string
           statut?: string
           total_ht?: number
@@ -126,6 +128,7 @@ export type Database = {
           created_at?: string
           id?: string
           lignes?: NonNullable<Json>
+          nature?: string
           signataire_nom?: string
           statut?: string
           total_ht?: number
@@ -166,6 +169,7 @@ export type Database = {
           facture_id: string | null
           id: string
           last_viewed_at: string | null
+          message_client: string | null
           nb_rappels: number
           notes: string | null
           numero: string
@@ -213,6 +217,7 @@ export type Database = {
           facture_id?: string | null
           id?: string
           last_viewed_at?: string | null
+          message_client?: string | null
           nb_rappels?: number
           notes?: string | null
           numero: string
@@ -259,6 +264,7 @@ export type Database = {
           facture_id?: string | null
           id?: string
           last_viewed_at?: string | null
+          message_client?: string | null
           nb_rappels?: number
           notes?: string | null
           numero?: string

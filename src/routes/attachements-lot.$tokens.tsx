@@ -28,7 +28,7 @@ function Lot() {
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <section className="print:hidden rounded-md border border-border bg-card p-5 space-y-3">
         <p className="text-sm whitespace-pre-line">{m || "Bonjour, merci de trouver ci-dessous l’ensemble des attachements de travaux de la période."}</p>
-        <ul className="text-sm space-y-1">{q.data.map((d: any) => <li key={d.attachement.id}>• <a className="text-primary underline" href={`#att-${d.attachement.id}`}>{titreAttachement(d.attachement)}</a> · {euro(Number(d.attachement.total_ht))} HT · <a className="underline" aria-label={`Valider ${titreAttachement(d.attachement)}`} href={`/attachement/${d.attachement.public_token}`}>valider individuellement</a></li>)}</ul>
+        <ul className="text-sm space-y-1">{q.data.map((d: any) => <li key={d.attachement.id}>• <a className="text-primary underline" href={`#att-${d.attachement.id}`}>{titreAttachement(d.attachement)}</a> · {euro(Number(d.attachement.total_ht))} HT · <a className="underline" aria-label={`Valider ${titreAttachement(d.attachement)}`} href={`/attachement/${d.attachement.public_token}`}>valider individuellement</a>{String(d.attachement.message_client ?? "").trim() && !["annule", "refuse", "facture"].includes(d.attachement.statut) ? <> · <a className="font-semibold text-amber-600 underline" href={`/attachement/${d.attachement.public_token}`}>message à lire</a></> : null}</li>)}</ul>
         <p className="text-sm font-bold">Total : {euro(total)} HT</p>
       </section>
       {q.data.map((d: any, i: number) => <div key={d.attachement.id} id={`att-${d.attachement.id}`} style={i > 0 ? { breakBefore: "page" } : undefined}><AttachementPrint doc={d.attachement} items={d.items} /></div>)}

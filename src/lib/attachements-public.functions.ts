@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { ligneSupplement, reponsePossible, saisieSupplement } from "@/lib/message-attachement";
 
 const tokenSchema = z.object({ token: z.string().uuid() });
 
@@ -14,7 +15,7 @@ export const getAttachementPublic = createServerFn({ method: "GET" })
     if (lineError) throw new Error(lineError.message);
     const { data: propositions } = await supabaseAdmin
       .from("attachement_propositions")
-      .select("id, signataire_nom, commentaire, total_ht, statut, lignes, created_at, traite_at")
+      .select("id, signataire_nom, commentaire, total_ht, statut, lignes, nature, created_at, traite_at")
       .eq("attachement_id", attachment.id)
       .order("created_at", { ascending: false })
       .limit(1);
@@ -102,6 +103,47 @@ export const proposerValorisationPublic = createServerFn({ method: "POST" })
       meta: { attachement_id: attachment.id },
     });
     return { ok: true, total_ht: total };
+  });
+
+/** Réponse au message de l'équipe : le donneur d'ordre accorde un supplément (note + montant), validé ensuite par le bureau. */
+export const accorderSupplementPublic = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => tokenSchema.extend(saisieSupplement.shape).parse(data))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: attachment, error } = await supabaseAdmin
+      .from("attachements_travaux")
+      .select("id, numero, numero_ticket, client_nom, statut, total_ht, facture_id, message_client")
+      .eq("public_token", data.token)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!attachment) throw new Error("Ce lien d’attachement n’est plus valide.");
+    if (!(attachment.message_client ?? "").trim()) throw new Error("Cet attachement n’attend pas de réponse.");
+    const pending = await supabaseAdmin.from("attachement_propositions").select("id").eq("attachement_id", attachment.id).eq("statut", "en_attente").limit(1);
+    if (pending.error) throw new Error(pending.error.message);
+    if (pending.data?.length) throw new Error("Une réponse est déjà en attente de validation.");
+    if (!reponsePossible(attachment, null)) throw new Error("Cet attachement ne peut plus être complété : contactez IRVE Technologie.");
+    const ligne = ligneSupplement(data.note, data.montant);
+    const total = Number(attachment.total_ht ?? 0) + ligne.prix_unitaire;
+    const inserted = await supabaseAdmin.from("attachement_propositions").insert({
+      attachement_id: attachment.id,
+      signataire_nom: data.signataire_nom,
+      commentaire: data.note,
+      total_ht: total,
+      statut: "en_attente",
+      nature: "supplement",
+      lignes: [ligne],
+    });
+    if (inserted.error) throw new Error(inserted.error.message);
+    const { creerNotification } = await import("@/lib/notifications.server");
+    await creerNotification(supabaseAdmin, {
+      type: "attachement_proposition",
+      titre: `Supplément accordé — attachement ${attachment.numero} (ticket ${attachment.numero_ticket})`,
+      message: `${data.signataire_nom} accorde +${ligne.prix_unitaire.toFixed(2)} € HT pour ${attachment.client_nom} : ${data.note}`,
+      lien: `/attachements/${attachment.id}`,
+      montant: ligne.prix_unitaire,
+      meta: { attachement_id: attachment.id },
+    });
+    return { ok: true, montant: ligne.prix_unitaire };
   });
 
 /** Lot d'attachements (un seul lien / un seul PDF) : tous les jetons doivent être valides. */

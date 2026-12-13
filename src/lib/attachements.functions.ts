@@ -7,6 +7,7 @@ import { blocageAnnulation } from "@/lib/attachement-statut";
 import { preparerLignesTs } from "@/lib/attachement-ts";
 import { chantiersDe, doublonsPour, pairesDoublons, type AttPourDoublon, type RaisonDoublon } from "@/lib/doublons-attachement";
 import { nomDonneur } from "@/lib/etape-chantier";
+import { MESSAGE_CLIENT_MAX } from "@/lib/message-attachement";
 
 const lineSchema = z.object({
   libelle: z.string().trim().min(1).max(200),
@@ -261,7 +262,7 @@ export const getAttachement = createServerFn({ method: "GET" })
     if (lines.error) throw new Error(lines.error.message);
     const props = await context.supabase
       .from("attachement_propositions")
-      .select("id, signataire_nom, commentaire, total_ht, statut, lignes, created_at, traite_at")
+      .select("id, signataire_nom, commentaire, total_ht, statut, lignes, nature, created_at, traite_at")
       .eq("attachement_id", data.id)
       .order("created_at", { ascending: false });
     if (props.error) throw new Error(props.error.message);
@@ -337,7 +338,7 @@ export const traiterPropositionAttachement = createServerFn({ method: "POST" })
     if (prop.error) throw new Error(prop.error.message);
     if (!prop.data) throw new Error("Proposition introuvable.");
     if (prop.data.statut !== "en_attente") throw new Error("Cette proposition a déjà été traitée.");
-    const att = await context.supabase.from("attachements_travaux").select("id, facture_id, autoliquidation").eq("id", prop.data.attachement_id).maybeSingle();
+    const att = await context.supabase.from("attachements_travaux").select("id, facture_id, autoliquidation, rendezvous_id").eq("id", prop.data.attachement_id).maybeSingle();
     if (att.error) throw new Error(att.error.message);
     if (!att.data) throw new Error("Attachement introuvable.");
     if (att.data.facture_id) throw new Error("Cet attachement est déjà facturé.");
@@ -346,12 +347,38 @@ export const traiterPropositionAttachement = createServerFn({ method: "POST" })
     if (data.decision === "refuser") {
       const upd = await context.supabase.from("attachement_propositions").update({ statut: "refusee", traite_at: now }).eq("id", data.proposition_id);
       if (upd.error) throw new Error(upd.error.message);
-      const back = await context.supabase.from("attachements_travaux").update({ statut: "envoye" }).eq("id", cible.id);
-      if (back.error) throw new Error(back.error.message);
+      // Un supplément accordé n'a pas changé le statut de l'attachement : rien à remettre.
+      if (prop.data.nature !== "supplement") {
+        const back = await context.supabase.from("attachements_travaux").update({ statut: "envoye" }).eq("id", cible.id);
+        if (back.error) throw new Error(back.error.message);
+      }
       return { ok: true, decision: "refuser" as const };
     }
     const lignes = (Array.isArray(prop.data.lignes) ? prop.data.lignes : []) as Array<{ libelle: string; description?: string | null; quantite: number; prix_unitaire: number }>;
     if (!lignes.length) throw new Error("La proposition ne contient aucune ligne.");
+    if (prop.data.nature === "supplement") {
+      // Supplément accordé : les lignes existantes (chantiers, TES) restent telles quelles, on ajoute seulement la ligne TES.
+      const actuelles = await context.supabase.from("attachement_items").select("quantite, prix_unitaire, rendezvous_id, ordre").eq("attachement_id", cible.id);
+      if (actuelles.error) throw new Error(actuelles.error.message);
+      const existantes = actuelles.data ?? [];
+      const ordre = existantes.reduce((m, l) => Math.max(m, Number(l.ordre ?? 0)), 0);
+      const ajout = await context.supabase.from("attachement_items").insert(lignes.map((l, index) => ({
+        attachement_id: cible.id, libelle: l.libelle, description: l.description ?? null,
+        quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire),
+        rendezvous_id: chantierUnique(existantes, [cible.rendezvous_id]), tes: true, ordre: ordre + index + 1,
+      })));
+      if (ajout.error) throw new Error(ajout.error.message);
+      const tous = [...existantes, ...lignes].map((l) => ({ quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire), tva: cible.autoliquidation ? 0 : 20 }));
+      const t = computeTotals(tous, 0);
+      const maj = await context.supabase.from("attachements_travaux").update({
+        total_ht: t.total_ht, total_tva: t.total_tva, total_ttc: t.total_ttc,
+        statut: "accepte", accepted_at: now, refused_at: null, signataire_nom: prop.data.signataire_nom,
+      }).eq("id", cible.id);
+      if (maj.error) throw new Error(maj.error.message);
+      const fin = await context.supabase.from("attachement_propositions").update({ statut: "acceptee", traite_at: now }).eq("id", data.proposition_id);
+      if (fin.error) throw new Error(fin.error.message);
+      return { ok: true, decision: "accepter" as const };
+    }
     const items = lignes.map((l) => ({ ...l, quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire), tva: cible.autoliquidation ? 0 : 20 }));
     const totals = computeTotals(items, 0);
     const del = await context.supabase.from("attachement_items").delete().eq("attachement_id", cible.id);
@@ -378,6 +405,18 @@ export const traiterPropositionAttachement = createServerFn({ method: "POST" })
     const done = await context.supabase.from("attachement_propositions").update({ statut: "acceptee", traite_at: now }).eq("id", data.proposition_id);
     if (done.error) throw new Error(done.error.message);
     return { ok: true, decision: "accepter" as const };
+  });
+
+
+/** Message montré en fenêtre au donneur d'ordre quand il ouvre l'attachement ; vide = aucune fenêtre. Ne change ni lignes ni statut. */
+export const definirMessageAttachement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ id: z.string().uuid(), message: z.string().trim().max(MESSAGE_CLIENT_MAX) }).parse(data))
+  .handler(async ({ data, context }) => {
+    const maj = await context.supabase.from("attachements_travaux").update({ message_client: data.message || null }).eq("id", data.id).select("id").maybeSingle();
+    if (maj.error) throw new Error(maj.error.message);
+    if (!maj.data) throw new Error("Attachement introuvable.");
+    return { ok: true, message: data.message || null };
   });
 
 

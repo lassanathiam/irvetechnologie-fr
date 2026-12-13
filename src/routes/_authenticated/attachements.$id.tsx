@@ -15,9 +15,10 @@ import { TelechargerAttachements } from "@/components/TelechargerAttachements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { changerStatutAttachement, convertirAttachementEnFacture, envoyerAttachement, getAttachement, supprimerAttachement, traiterPropositionAttachement, updateAttachement } from "@/lib/attachements.functions";
+import { changerStatutAttachement, convertirAttachementEnFacture, definirMessageAttachement, envoyerAttachement, getAttachement, supprimerAttachement, traiterPropositionAttachement, updateAttachement } from "@/lib/attachements.functions";
 import { euro } from "@/lib/company";
 import { totalTes } from "@/lib/attachement-tes";
+import { MESSAGE_CLIENT_MAX, montantSupplement } from "@/lib/message-attachement";
 import { listBordereau, listChantiersAAttacher, listDonneurs } from "@/lib/bordereau.functions";
 import { receptionnerChantiers } from "@/lib/planning.functions";
 import { toast } from "sonner";
@@ -72,7 +73,9 @@ function AttachementDetail() {
     onError: (e) => setError(e instanceof Error ? e.message : "Enregistrement impossible."),
   });
   const remove = useMutation({ mutationFn: () => deleteFn({ data: { id } }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ["attachements"] }); navigate({ to: "/attachements" }); }, onError: (e) => setError(e instanceof Error ? e.message : "Suppression impossible.") });
-  const traiter = useMutation({ mutationFn: (v: { proposition_id: string; decision: "accepter" | "refuser" }) => traiterFn({ data: v }), onSuccess: (r) => { setError(null); setFeedback(r.decision === "accepter" ? "Valorisation du client acceptée : l’attachement est mis à jour." : "Proposition refusée : votre valorisation reste applicable."); refresh(); }, onError: (e) => setError(e instanceof Error ? e.message : "Traitement impossible.") });
+  const traiter = useMutation({ mutationFn: (v: { proposition_id: string; decision: "accepter" | "refuser" }) => traiterFn({ data: v }), onSuccess: (r) => { setError(null); setFeedback(r.decision === "accepter" ? "Réponse du client validée : l’attachement est mis à jour." : "Réponse refusée : votre attachement reste inchangé."); refresh(); }, onError: (e) => setError(e instanceof Error ? e.message : "Traitement impossible.") });
+  const messageFn = useServerFn(definirMessageAttachement); const [messageClient, setMessageClient] = useState<string | null>(null);
+  const enregistrerMessage = useMutation({ mutationFn: (texte: string) => messageFn({ data: { id, message: texte } }), onSuccess: (r) => { setError(null); setMessageClient(null); setFeedback(r.message ? "Message enregistré : il s’ouvrira en fenêtre quand le donneur d’ordre consultera l’attachement." : "Message retiré : plus de fenêtre à l’ouverture."); refresh(); }, onError: (e) => setError(e instanceof Error ? e.message : "Enregistrement du message impossible.") });
   const statutFn = useServerFn(changerStatutAttachement);
   const statutM = useMutation({ mutationFn: (action: "annuler" | "reactiver") => statutFn({ data: { id, action } }), onSuccess: (r) => { setError(null); setFeedback(r.statut === "annule" ? "Attachement annulé : le client voit l’annulation sur son lien." : "Attachement réactivé."); refresh(); }, onError: (e) => setError(e instanceof Error ? e.message : "Changement de statut impossible.") });
 
@@ -80,6 +83,8 @@ function AttachementDetail() {
   if (!query.data || query.error) return <ProShell><p className="text-destructive">Attachement introuvable.</p></ProShell>;
   const { attachement: a, items, propositions, facture } = query.data as any;
   const enAttente = (propositions ?? []).find((p: any) => p.statut === "en_attente");
+  const supplementAccorde = montantSupplement(enAttente);
+  const texteMessage = messageClient ?? (a.message_client ?? "");
   const origin = typeof window === "undefined" ? "" : window.location.origin; const link = `${origin}/attachement/${a.public_token}`;
   const total = lines.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix) || 0), 0);
   const setDate = (value: string) => setForm((f: any) => ({ ...f, date_emission: value, date_echeance: addDays(value, delai) }));
@@ -123,14 +128,14 @@ function AttachementDetail() {
     </section> : null}
 
     {enAttente ? <section className="rounded-md border-2 border-primary bg-primary/5 p-5 space-y-4">
-      <h2 className="text-sm font-bold uppercase text-primary">Valorisation proposée par le client</h2>
-      <p className="text-sm">Proposée par <strong>{enAttente.signataire_nom}</strong> le {new Date(enAttente.created_at).toLocaleString("fr-FR")}</p>
+      <h2 className="text-sm font-bold uppercase text-primary">{supplementAccorde > 0 ? `Supplément accordé par le client : +${euro(supplementAccorde)} HT` : "Valorisation proposée par le client"}</h2>
+      <p className="text-sm">{supplementAccorde > 0 ? "Accordé par" : "Proposée par"} <strong>{enAttente.signataire_nom}</strong> le {new Date(enAttente.created_at).toLocaleString("fr-FR")}</p>
       {enAttente.commentaire ? <p className="whitespace-pre-line rounded-md border border-border bg-card p-3 text-sm">{enAttente.commentaire}</p> : null}
       <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-[10px] uppercase text-muted-foreground"><th className="p-2">Travaux</th><th className="p-2 text-right">Qté</th><th className="p-2 text-right">Prix HT proposé</th><th className="p-2 text-right">Total HT</th></tr></thead><tbody>
         {(Array.isArray(enAttente.lignes) ? enAttente.lignes : []).map((l: any, index: number) => <tr key={index} className="border-t border-border"><td className="p-2">{l.libelle}{l.description ? <div className="text-xs text-muted-foreground">{l.description}</div> : null}</td><td className="p-2 text-right">{Number(l.quantite)}</td><td className="p-2 text-right">{euro(Number(l.prix_unitaire))}</td><td className="p-2 text-right font-semibold">{euro(Number(l.quantite) * Number(l.prix_unitaire))}</td></tr>)}
       </tbody></table></div>
       <div className="grid gap-3 sm:grid-cols-3"><Stat label="Votre total HT" value={euro(Number(a.total_ht))} /><Stat label="Total proposé HT" value={euro(Number(enAttente.total_ht))} /><Stat label="Écart" value={`${Number(enAttente.total_ht) - Number(a.total_ht) >= 0 ? "+" : ""}${euro(Number(enAttente.total_ht) - Number(a.total_ht))}`} /></div>
-      <div className="flex flex-wrap gap-2"><Button disabled={traiter.isPending} onClick={() => traiter.mutate({ proposition_id: enAttente.id, decision: "accepter" })}><CheckCircle2 /> Accepter sa valorisation</Button><Button variant="outline" disabled={traiter.isPending} onClick={() => traiter.mutate({ proposition_id: enAttente.id, decision: "refuser" })}><X /> Refuser</Button></div>
+      <div className="flex flex-wrap gap-2"><Button disabled={traiter.isPending} onClick={() => traiter.mutate({ proposition_id: enAttente.id, decision: "accepter" })}><CheckCircle2 /> {supplementAccorde > 0 ? "Valider et ajouter à l’attachement" : "Accepter sa valorisation"}</Button><Button variant="outline" disabled={traiter.isPending} onClick={() => traiter.mutate({ proposition_id: enAttente.id, decision: "refuser" })}><X /> Refuser</Button></div>
     </section> : null}
 
 
@@ -164,6 +169,17 @@ function AttachementDetail() {
       <Textarea placeholder="Notes (facultatif)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       <div className="flex flex-wrap items-center justify-between gap-3"><strong>Total HT : {euro(total)}</strong><div className="flex flex-col items-end gap-1"><Button disabled={save.isPending || !form.client_nom.trim() || !form.numero_ticket.trim() || lines.some((l) => !l.libelle.trim() || Number(l.quantite) <= 0)} onClick={() => save.mutate()}>{save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Enregistrer</Button>{(!form.client_nom.trim() || !form.numero_ticket.trim() || lines.some((l) => !l.libelle.trim() || Number(l.quantite) <= 0)) && <p className="text-xs text-destructive">Enregistrement bloqué : le ticket est obligatoire et chaque ligne doit avoir un nom de travaux et une quantité supérieure à 0.</p>}</div></div>
     </section> : <section className="grid gap-4 sm:grid-cols-3"><Stat label="Ticket obligatoire" value={a.numero_ticket} /><Stat label="Numéro d’affaire" value={a.numero_affaire || "Non renseigné"} /><Stat label="Bon de commande" value={a.bon_commande || "Non renseigné"} /></section>}
+
+    {!a.facture_id && a.statut !== "annule" ? <section className="space-y-3 rounded-md border-2 border-amber-500/50 bg-card p-5">
+      <h2 className="text-sm font-bold uppercase text-amber-600 dark:text-amber-400">Message au donneur d’ordre · fenêtre à l’ouverture</h2>
+      <p className="text-sm text-muted-foreground">S’il est rempli, ce message s’ouvre en fenêtre dès que le donneur d’ordre consulte l’attachement. Il peut répondre par une note et un montant en supplément ; vous validez ensuite pour l’ajouter à l’attachement.</p>
+      <Textarea aria-label="Message au donneur d’ordre" maxLength={MESSAGE_CLIENT_MAX} value={texteMessage} onChange={(e) => setMessageClient(e.target.value)} placeholder="Ex. Chantier plus long que prévu : tirage de câble difficile, 2 h de plus. Pouvez-vous revaloriser le temps passé ?" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={enregistrerMessage.isPending || texteMessage.trim() === (a.message_client ?? "").trim()} onClick={() => enregistrerMessage.mutate(texteMessage)}>{enregistrerMessage.isPending ? <Loader2 className="animate-spin" /> : <Save />} Enregistrer le message</Button>
+        {a.message_client ? <Button variant="outline" disabled={enregistrerMessage.isPending} onClick={() => { if (window.confirm("Retirer ce message ? Le donneur d’ordre ne verra plus la fenêtre.")) enregistrerMessage.mutate(""); }}><Trash2 /> Retirer le message</Button> : null}
+        <span className="text-xs text-muted-foreground">{a.message_client ? "Message actif sur le lien client" : "Aucun message : pas de fenêtre"}</span>
+      </div>
+    </section> : null}
 
     <section className="rounded-md border border-border bg-card p-5 space-y-3"><h2 className="text-sm font-bold uppercase text-primary">Envoyer sous IRVE Technologie</h2><p className="text-sm text-muted-foreground">Objet : IRVE Technologie — Attachement {titreAttachement(a)} — Ticket {a.numero_ticket}</p><Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Message personnalisé (facultatif)" /><div className="flex flex-wrap items-center gap-3"><TelechargerAttachements ids={[id]} /><Button onClick={() => send.mutate()} disabled={!a.client_email || send.isPending}><Mail /> {a.sent_at ? "Renvoyer l’attachement" : "Envoyer l’attachement"}</Button><span className="text-xs text-muted-foreground">{a.validation_requise ? "Validation en ligne demandée" : "Consultation seule"}</span></div><div className="flex gap-2"><input readOnly value={link} className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-xs" /><Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(link); setFeedback("Lien copié."); }}><Copy /> Copier</Button></div>{feedback && <p className="text-sm text-primary">{feedback}</p>}{error && <p className="text-sm text-destructive">{error}</p>}</section>
     <section className="grid gap-4 sm:grid-cols-4"><Stat label="Envoyé" value={a.sent_at ? new Date(a.sent_at).toLocaleString("fr-FR") : "—"} /><Stat label="Consulté" value={a.viewed_at ? new Date(a.viewed_at).toLocaleString("fr-FR") : "—"} /><Stat label="Accepté" value={a.accepted_at ? new Date(a.accepted_at).toLocaleString("fr-FR") : "—"} /><Stat label="Consultations" value={String(a.view_count)} /></section></div>
