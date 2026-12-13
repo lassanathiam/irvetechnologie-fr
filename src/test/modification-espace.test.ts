@@ -25,7 +25,7 @@ describe("modification d'un dossier par un partenaire ou un sous-traitant", () =
   it("ne signale que ce qui change vraiment", () => {
     expect(changementsDossier(avant, meme)).toEqual([]);
     const c = changementsDossier(avant, { ...meme, type: "maintenance", date: "2026-12-16", heure: "09:00" });
-    expect(c).toHaveLength(2);
+    expect(c.length).toBe(2);
     expect(c[0]).toContain("Installation → Maintenance");
     expect(c[1]).toContain("16/12/2026");
     expect(changementsDossier(avant, { ...meme, date: "" })[0]).toContain("à confirmer");
