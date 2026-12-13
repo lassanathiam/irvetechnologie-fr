@@ -369,3 +369,5 @@
 - [x] Gendry rouvert au 15/12 13h30 (réponse de Lassana).
 - [x] Le Nozahic rouvert au 16/12 9h (réponse de Lassana).
 - [ ] Les 15 nouveaux chantiers du 14 au 19/12 n'ont pas de technicien : à affecter par le bureau.
+
+- [x] Retirer la fiche bleue et la seconde ouverture imbriquées du partenaire ; réutiliser la carte repliable dans agenda, jour choisi, équipe et photos. QOVOLTIS réel vérifié sur téléphone sans enregistrer de changement ; autres listes contrôlées dans le code.

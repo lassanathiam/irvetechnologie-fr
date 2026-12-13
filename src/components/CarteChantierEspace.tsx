@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ChevronDown, Loader2, MapPin, Pencil, Phone } from "lucide-react";
+import { CalendarClock, ChevronDown, Loader2, Mail, MapPin, Pencil, Phone } from "lucide-react";
 import { modifierChantierEspace } from "@/lib/partenaires.functions";
 import { TYPES_INTERVENTION, chantierModifiable, libelleTypeIntervention } from "@/lib/modification-espace";
 import { statutAffiche } from "@/lib/echec-chantier";
@@ -10,7 +10,7 @@ import { jourParis } from "@/lib/agenda-partenaire";
 import { heureParis } from "@/lib/creneau";
 
 export type ChantierCarte = {
-  id: string; client_nom: string; client_telephone?: string | null; adresse?: string | null; cp_ville?: string | null;
+  id: string; client_nom: string; client_telephone?: string | null; client_email?: string | null; creneau_fin?: string | null; adresse?: string | null; cp_ville?: string | null;
   date_debut: string; date_a_confirmer?: boolean | null; statut: string; probleme?: boolean | null;
   technicien?: string | null; type?: string | null; demarre_at?: string | null; termine_at?: string | null;
   statut_facturation?: string | null;
@@ -24,13 +24,14 @@ const jourHeure = (iso: string) =>
  * Carte de rendez-vous unique des espaces partenaire et sous-traitant : repliée par défaut
  * (client, date, ville, état), dépliée au clic avec le détail et la modification du dossier.
  */
-export function CarteChantierEspace({ c, token, session, droite, children }: {
-  c: ChantierCarte; token: string; session: string; droite?: React.ReactNode; children?: React.ReactNode;
+export function CarteChantierEspace({ c, token, session, droite, children, modification = true }: {
+  c: ChantierCarte; token: string; session: string; droite?: React.ReactNode; children?: React.ReactNode; modification?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [edition, setEdition] = useState(false);
   const style = styleStatut(statutAffiche(c));
   const tel = c.client_telephone?.trim();
+  const mail = c.client_email?.trim();
   return (
     <li className={`rounded-lg border border-l-4 border-border bg-card text-sm ${style.bordureGauche}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-3 py-2">
@@ -56,16 +57,18 @@ export function CarteChantierEspace({ c, token, session, droite, children }: {
         <div className="space-y-3 border-t border-border px-3 py-3">
           <div className="space-y-1 text-xs">
             <p className="flex items-start gap-1.5"><MapPin className="mt-0.5 size-3.5 shrink-0 text-primary" /><span className="min-w-0 break-words">{[c.adresse, c.cp_ville].filter(Boolean).join(", ") || "Adresse non renseignée"}</span></p>
-            <p className="flex items-center gap-1.5"><CalendarClock className="size-3.5 shrink-0 text-primary" />{c.date_a_confirmer ? "Rendez-vous à prendre" : jourHeure(c.date_debut)}</p>
-            {tel && <p className="flex items-center gap-1.5"><Phone className="size-3.5 shrink-0 text-primary" /><a href={`tel:${tel.replace(/[^\d+]/g, "")}`} className="font-semibold text-primary">{tel}</a></p>}
+            <p className="flex items-center gap-1.5"><CalendarClock className="size-3.5 shrink-0 text-primary" />{c.date_a_confirmer ? "Rendez-vous à prendre" : jourHeure(c.date_debut)}{!c.date_a_confirmer && c.creneau_fin ? ` – ${c.creneau_fin.slice(0, 5)}` : ""}</p>
+            {tel && <p className="flex items-center gap-1.5"><Phone className="size-3.5 shrink-0 text-primary" /><a href={`tel:${tel.replace(/[^\d+]/g, "")}`} className="font-semibold text-primary">Appeler le client · {tel}</a></p>}
+            {!tel && <p className="text-muted-foreground">Téléphone du client non renseigné</p>}
+            {mail && <p className="flex items-start gap-1.5"><Mail className="mt-0.5 size-3.5 shrink-0 text-primary" /><a href={`mailto:${mail}`} className="min-w-0 break-all font-semibold text-primary">{mail}</a></p>}
           </div>
-          {chantierModifiable(c) ? (
+          {modification && (chantierModifiable(c) ? (
             edition
               ? <FormulaireModification c={c} token={token} session={session} onFerme={() => setEdition(false)} />
               : <button type="button" onClick={() => setEdition(true)} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-primary px-3 text-sm font-semibold text-primary"><Pencil className="size-4" />Modifier le dossier</button>
           ) : (
             <p className="text-xs text-muted-foreground">Dossier en cours, terminé ou facturé : il ne se modifie plus ici, contactez le bureau.</p>
-          )}
+          ))}
           {children}
         </div>
       )}

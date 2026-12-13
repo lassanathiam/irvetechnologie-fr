@@ -1,15 +1,16 @@
+import { CarteChantierEspace } from "./CarteChantierEspace";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, Check, Copy, HardHat, KeyRound, MessageCircle, Plus, Trash2, UserPlus, UserX } from "lucide-react";
+import { Check, Copy, HardHat, KeyRound, MessageCircle, Plus, Trash2, UserPlus, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { equipePartenaire, gererEquipePartenaire } from "@/lib/partenaires.functions";
 import { lienInvitationMission } from "@/lib/affectation-zones";
 import { messageInvitation } from "@/lib/equipe-partenaire";
 
 const CHAMP = "min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm";
-const dateCourte = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 
 type Action = NonNullable<Parameters<typeof gererEquipePartenaire>[0]>["data"];
 
@@ -100,10 +101,7 @@ export function EquipePartenaire({ token, session, entreprise }: { token: string
         {chantiers.length === 0 ? <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">Aucun chantier interne ouvert. Créez-en un avec « Nouveau chantier ».</p> : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {chantiers.map((c) => (
-              <li key={c.id} className={`min-w-0 space-y-2 rounded-xl border border-l-4 bg-card p-4 ${c.mission_technicien_id ? "border-l-emerald-500" : "border-l-fuchsia-500"}`}>
-                <p className="truncate font-bold">{c.client_nom}</p>
-                <p className="text-xs text-muted-foreground">{[c.adresse, c.cp_ville].filter(Boolean).join(", ")}</p>
-                <p className="flex items-center gap-1.5 text-xs font-semibold"><CalendarDays className="size-3.5 text-primary" />{c.date_a_confirmer ? "Date à fixer" : dateCourte(c.date_debut)}</p>
+              <CarteChantierEspace key={c.id} c={c} token={token} session={session} modification={false}>
                 <label className="block text-xs font-semibold">Technicien affecté
                   <select aria-label={`Technicien affecté à ${c.client_nom}`} disabled={enCours} value={c.mission_technicien_id ?? ""} onChange={(e) => void lancer({ action: "affecter", rendezvous_id: c.id, technicien_id: e.target.value || null })} className={`${CHAMP} mt-1`}>
                     <option value="">À affecter</option>
@@ -111,7 +109,7 @@ export function EquipePartenaire({ token, session, entreprise }: { token: string
                     {c.mission_technicien_id && !actifs.some((t) => t.id === c.mission_technicien_id) && <option value={c.mission_technicien_id}>{techniciens.find((t) => t.id === c.mission_technicien_id)?.nom ?? "Technicien"} (accès retiré)</option>}
                   </select>
                 </label>
-              </li>
+              </CarteChantierEspace>
             ))}
           </ul>
         )}

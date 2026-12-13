@@ -2,13 +2,11 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock, FileText, HardHat, Mail, Phone, StickyNote, Upload } from "lucide-react";
+import { FileText, HardHat, StickyNote, Upload } from "lucide-react";
 import { gererEquipePartenaire, lienDocumentPartenaire, transmettreDocumentPartenaire } from "@/lib/partenaires.functions";
 import { allegerPhoto } from "@/lib/fichier-chantier-local";
 import { transmissionRecevable } from "@/lib/transmissions-partenaires";
 
-const TYPES: Record<string, string> = { installation: "Installation", maintenance: "Maintenance", sav: "SAV", visite: "Visite technique", controle: "Contrôle" };
-const heure = (d: string) => new Date(d).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const dataUrl = (f: File) => new Promise<string>((resolve, reject) => {
   const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error("Lecture du fichier impossible.")); r.readAsDataURL(f);
 });
@@ -23,8 +21,6 @@ export function DossierChantierPartenaire({ d, fiches, equipe, token, session }:
   const qc = useQueryClient();
   const ouvrir = useServerFn(lienDocumentPartenaire), envoyer = useServerFn(transmettreDocumentPartenaire), agir = useServerFn(gererEquipePartenaire);
   const [etat, setEtat] = useState(""), [erreur, setErreur] = useState("");
-  const tel = d.client_telephone?.trim(), mail = d.client_email?.trim();
-  const fin = d.creneau_fin?.slice(0, 5);
   const actifs = equipe?.techniciens.filter((t) => t.actif) ?? [];
   const ouvert = !d.termine_at && !["termine", "realise", "annule"].includes(d.statut);
   const rafraichir = () => Promise.all(["documents-partenaire", "espace-partenaire", "equipe-partenaire"].map((k) => qc.invalidateQueries({ queryKey: [k, token] })));
@@ -53,16 +49,8 @@ export function DossierChantierPartenaire({ d, fiches, equipe, token, session }:
   }
 
   return (
-    <div className="mt-3 space-y-3 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-        <span className={`rounded-full px-2 py-0.5 ${d.interne_partenaire ? "bg-teal-500/15 text-teal-700 dark:text-teal-300" : "bg-primary/10 text-primary"}`}>{d.interne_partenaire ? "Chantier interne · votre équipe" : "Confié à IRVE Technologie"}</span>
-        {d.type && <span className="rounded-full border border-border px-2 py-0.5">{TYPES[d.type] ?? d.type}</span>}
-        {!d.date_a_confirmer && <span className="inline-flex items-center gap-1"><Clock className="size-3.5 text-primary" />{heure(d.date_debut)}{fin ? ` – ${fin}` : ""}</span>}
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {tel ? <a href={`tel:${tel.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><Phone className="size-4 shrink-0" />Appeler le client · {tel}</a> : <span className="inline-flex min-h-11 items-center gap-2 text-muted-foreground"><Phone className="size-4 shrink-0" />Téléphone du client non renseigné</span>}
-        {mail && <a href={`mailto:${mail}`} className="inline-flex min-h-11 min-w-0 items-center gap-2 break-all font-semibold text-primary"><Mail className="size-4 shrink-0" />{mail}</a>}
-      </div>
+    <div className="space-y-3 text-sm">
+      {d.interne_partenaire && <p className="text-xs font-semibold text-primary">Chantier interne · votre équipe</p>}
       {d.interne_partenaire && d.notes?.trim() && <p className="flex gap-2 whitespace-pre-line break-words rounded-lg bg-amber-500/10 p-2 text-xs"><StickyNote className="size-4 shrink-0 text-amber-600" />{d.notes.trim()}</p>}
 
       {equipe && ouvert && (actifs.length === 0 && !equipe.affecte

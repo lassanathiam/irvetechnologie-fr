@@ -1,3 +1,4 @@
+import { CarteChantierEspace } from "./CarteChantierEspace";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -20,7 +21,7 @@ const heure = (d: Rdv) => new Date(d.demarre_at ?? d.date_debut).toLocaleTimeStr
 const jourLong = (jour: string) => new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
 /** Calendrier du mois : survol d'une date = aperçu de ses rendez-vous ; clic = liste complète du jour sous le calendrier. */
-export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois, token }: { dossiers: Rdv[]; technicien: string; mois: string; onMois: (date: string) => void; token: string }) {
+export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois, token, session }: { dossiers: Rdv[]; technicien: string; mois: string; onMois: (date: string) => void; token: string; session: string }) {
   const [choisi, setChoisi] = useState<string | null>(null);
   const aujourdhui = jourParis(new Date().toISOString());
   const jours = rdvParJour(dossiers, technicien);
@@ -104,15 +105,11 @@ export function CalendrierAgendaPartenaire({ dossiers, technicien, mois, onMois,
           {!duJour.length ? <p className="text-sm text-muted-foreground">Aucun rendez-vous ce jour-là.</p> : (
             <ul className="grid gap-2 sm:grid-cols-2">
               {duJour.map((d) => {
-                const e = ETATS[etatIntervention(d)];
                 return (
-                  <li key={d.id} className={`min-w-0 rounded-lg border border-border border-l-4 bg-card p-3 space-y-1 shadow-xs ${e.bord}`}>
-                    <p className="font-semibold">{heure(d)} · {d.client_nom}</p>
-                    <p className="text-sm text-muted-foreground break-words">{[d.adresse, d.cp_ville].filter(Boolean).join(", ")}</p>
-                    <p className="text-sm">{nomReseauClient(d.reseau_client) || "Opérateur à préciser"}{d.technicien ? ` · ${d.technicien}` : ""}</p>
-                    <p className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${e.pastille}`}><span className={`h-2 w-2 rounded-full ${e.point}`} />{e.nom}</p>
+                  <CarteChantierEspace key={d.id} c={{...d,statut:d.statut??"planifie"}} token={token} session={session}>
+                    <p className="text-sm">{nomReseauClient(d.reseau_client) || "Opérateur à préciser"}</p>
                     <div><Link to="/partenaire/$token" params={{ token }} search={{ rubrique: "suivi", dossier: d.id }} className="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700">Consulter ce chantier →</Link></div>
-                  </li>
+                  </CarteChantierEspace>
                 );
               })}
             </ul>

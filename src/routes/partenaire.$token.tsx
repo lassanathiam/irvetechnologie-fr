@@ -693,11 +693,7 @@ function EspacePartenaire({
         <DossierChantierPartenaire d={d} token={token} session={session}
           fiches={(documentsChantiers.data?.fiches ?? []).filter((f) => f.rendezvous_id === d.id)}
           equipe={d.interne_partenaire && equipeChantiers.data ? { techniciens: equipeChantiers.data.techniciens, affecte: equipeChantiers.data.chantiers.find((c) => c.id === d.id)?.mission_technicien_id ?? null } : null} />
-        <details className="mt-3 rounded-lg border border-border/70 bg-muted/20">
-          <summary className="cursor-pointer list-none px-3 py-2 text-xs font-semibold text-primary">
-            Ouvrir le dossier · photos, matériel et montants
-          </summary>
-          <div className="border-t border-border px-3 py-3 space-y-3">
+        <div className="space-y-3 border-t border-border pt-3">
           {(d.termine_at || d.statut === "termine" || d.statut === "realise") && (
             <div>
               <p className="text-mono text-[11px] text-muted-foreground uppercase inline-flex items-center gap-1.5">
@@ -850,8 +846,7 @@ function EspacePartenaire({
               </p>
             )}
           </div>
-          </div>
-        </details>
+        </div>
       </CarteChantierEspace>
     );
   }
@@ -939,7 +934,7 @@ function EspacePartenaire({
 
 
 
-        {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning') && <AgendaPartenaire token={token} dossiers={dossiersOperateur} />}
+        {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning') && <AgendaPartenaire token={token} session={session} dossiers={dossiersOperateur} />}
 
         {((rubrique==='accueil' && vue==='chantiers') || rubrique==='planning' || rubrique==='suivi') && (
           <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label="Carte des interventions">

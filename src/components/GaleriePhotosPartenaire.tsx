@@ -1,5 +1,6 @@
+import { CarteChantierEspace } from "./CarteChantierEspace";
 import { useState } from "react";
-import { Images, MapPin, Search } from "lucide-react";
+import { Images, Search } from "lucide-react";
 import { PhotosDossierPartenaire } from "./PhotosDossierPartenaire";
 import { dossierPartenaireTelechargeable } from "@/lib/dossier-partenaire";
 import type { ComptePhotos } from "@/lib/partenaires.functions";
@@ -32,14 +33,9 @@ export function GaleriePhotosPartenaire({ dossiers, comptes, token, session }: {
       {avecPhotos.length > 0 && !visibles.length && <p className="text-sm text-muted-foreground">Aucun chantier ne correspond à cette recherche.</p>}
       <ul className="space-y-3">
         {visibles.map((d) => (
-          <li key={d.id} className="min-w-0 space-y-3 rounded-xl border border-border border-l-4 border-l-violet-500 bg-card p-4 shadow-xs">
-            <div className="min-w-0">
-              <p className="font-bold break-words">{d.client_nom}</p>
-              <p className="mt-1 flex items-start gap-1 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 break-words">{[d.adresse, d.cp_ville].filter(Boolean).join(", ")}</span></p>
-              <p className="mt-1 text-sm text-muted-foreground">{new Date(d.date_debut).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long" })}</p>
-            </div>
+          <CarteChantierEspace key={d.id} c={{...d,statut:d.statut??"planifie"}} token={token} session={session}>
             <PhotosDossierPartenaire id={d.id} client={d.client_nom} token={token} session={session} nombre={nombre(d.id)} />
-          </li>
+          </CarteChantierEspace>
         ))}
       </ul>
     </section>
