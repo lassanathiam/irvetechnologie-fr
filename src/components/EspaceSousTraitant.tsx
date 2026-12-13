@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Download, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Columns3, Euro, FileText, Home, ListChecks, Loader2, LogOut, Trash2, Upload } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CarteChantierEspace } from "@/components/CarteChantierEspace";
 import { EchangesSousTraitant } from "@/components/EchangesSousTraitant";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/partenaires.functions";
 import {
   ETAPES_AVANCEMENT,
+  ETAPES_DOSSIER,
   ETAPES_FINANCE,
   JALONS_DOSSIER,
   PIECES_ADMINISTRATIVES,
@@ -21,6 +22,7 @@ import {
   chantiersFacturables,
   documentRecevable,
   etapeAvancement,
+  etapeDossier,
   etapeFinance,
   factureDuChantier,
   libelleCategorie,
@@ -29,12 +31,13 @@ import {
   validitePiece,
   type CategorieDocument,
   type EtapeAvancement,
+  type EtapeDossier,
   type EtapeFinance,
 } from "@/lib/documents-sous-traitant";
 
 type Gestion = Awaited<ReturnType<typeof gestionSousTraitant>>;
 type Chantier = Gestion["chantiers"][number];
-type Onglet = "avancement" | "finances" | "documents" | "echanges";
+type Onglet = "avancement" | "attachements" | "finances" | "documents" | "echanges";
 
 const CHAMP = "mt-1 w-full rounded-md border border-border bg-input px-3 py-2 text-sm";
 const eur = (n: number | null | undefined) =>
@@ -61,6 +64,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
   const manquantes = q.data ? piecesManquantes(q.data.documents) : [];
   const ONGLETS: { cle: Onglet; label: string; Icone: typeof Euro }[] = [
     { cle: "avancement", label: "Avancement", Icone: ListChecks },
+    { cle: "attachements", label: "Attachements", Icone: Columns3 },
     { cle: "finances", label: "Finances", Icone: Euro },
     { cle: "documents", label: "Documents", Icone: FileText },
     { cle: "echanges", label: "Échanges", Icone: FileText },
@@ -68,7 +72,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-4xl space-y-5 px-4 py-6">
+      <div className={`mx-auto space-y-5 px-4 py-6 ${onglet === "attachements" ? "max-w-7xl" : "max-w-4xl"}`}>
         <header className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo />
@@ -82,7 +86,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
           </button>
         </header>
 
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Rubriques">
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Rubriques">
           {ONGLETS.map(({ cle, label, Icone }) => (
             <button
               key={cle}
@@ -103,6 +107,7 @@ export function EspaceSousTraitant({ token, session, onDeconnexion }: { token: s
         {q.isError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Lecture impossible. Réessayez dans un instant.</p>}
 
         {q.data && onglet === "avancement" && <Avancement chantiers={q.data.chantiers} token={token} session={session} />}
+        {q.data && onglet === "attachements" && <SuiviAttachements chantiers={q.data.chantiers} />}
         {q.data && onglet === "finances" && <Finances token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "documents" && <Documents token={token} session={session} gestion={q.data} onChange={rafraichir} />}
         {q.data && onglet === "echanges" && <EchangesSousTraitant acces={{ token, session }} />}
@@ -173,6 +178,65 @@ function Avancement({ chantiers, token, session }: { chantiers: Chantier[]; toke
       </div>
       <p className="text-xs text-muted-foreground">Le démarrage, les photos et la fin de chantier se font dans l’application du technicien ; l’avancement se met à jour ici tout seul.</p>
       {liste.length === 0 ? <p className="text-sm text-muted-foreground">Aucun chantier dans cette étape.</p> : <ul className="space-y-2">{liste.slice(0, 200).map((c) => <LigneChantier key={c.id} c={c} token={token} session={session} />)}</ul>}
+    </section>
+  );
+}
+
+/** Vue d'ensemble : chaque chantier terminé est rangé dans la colonne de son étape, sans rien ouvrir. */
+function SuiviAttachements({ chantiers }: { chantiers: Chantier[] }) {
+  const [tout, setTout] = useState<EtapeDossier[]>([]);
+  const colonnes = useMemo(() => {
+    const g = Object.fromEntries(ETAPES_DOSSIER.map((e) => [e.cle, [] as Chantier[]])) as Record<EtapeDossier, Chantier[]>;
+    for (const c of chantiers) if (etapeAvancement(c) === "termine") g[etapeDossier(c.jalons)].push(c);
+    for (const l of Object.values(g)) l.sort((a, b) => (b.termine_at ?? b.date_debut).localeCompare(a.termine_at ?? a.date_debut));
+    return g;
+  }, [chantiers]);
+  const total = ETAPES_DOSSIER.reduce((s, e) => s + colonnes[e.cle].length, 0);
+  return (
+    <section className="space-y-4" aria-label="Suivi des attachements">
+      <div>
+        <h2 className="text-base font-bold">Suivi des attachements</h2>
+        <p className="text-xs text-muted-foreground">Vos {total} chantier{total > 1 ? "s" : ""} terminé{total > 1 ? "s" : ""}, rangé{total > 1 ? "s" : ""} par étape. Chaque chantier avance tout seul d’une colonne à l’autre : vous n’avez rien à faire ni à ouvrir.</p>
+      </div>
+      {total > 0 && (
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          {ETAPES_DOSSIER.map((e) => colonnes[e.cle].length > 0 && <span key={e.cle} className={e.teinte} style={{ width: `${(colonnes[e.cle].length / total) * 100}%` }} />)}
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {ETAPES_DOSSIER.map((e, i) => {
+          const liste = colonnes[e.cle];
+          const visibles = tout.includes(e.cle) ? liste : liste.slice(0, 8);
+          return (
+            <section key={e.cle} aria-label={e.label} className={`min-w-0 rounded-lg border-2 bg-card ${e.bord}`}>
+              <header className="border-b border-border p-3">
+                <span className={`block h-1.5 w-10 rounded-full ${e.teinte}`} />
+                <p className="mt-2 flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-semibold text-muted-foreground">Étape {i + 1}</span>
+                  <span className="text-2xl font-bold">{liste.length}</span>
+                </p>
+                <h3 className="text-sm font-bold leading-tight">{e.label}</h3>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{e.aide}</p>
+              </header>
+              {liste.length === 0 ? <p className="p-3 text-xs text-muted-foreground">Aucun chantier.</p> : (
+                <ul className="divide-y divide-border">
+                  {visibles.map((c) => (
+                    <li key={c.id} className="px-3 py-2">
+                      <p className="truncate text-sm font-bold">{c.client_nom}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{[c.cp_ville, c.termine_at ? `terminé le ${jour(c.termine_at)}` : null].filter(Boolean).join(" · ")}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {liste.length > 8 && (
+                <button type="button" onClick={() => setTout((l) => (l.includes(e.cle) ? l.filter((x) => x !== e.cle) : [...l, e.cle]))} className="w-full border-t border-border px-3 py-2 text-xs font-semibold text-primary">
+                  {tout.includes(e.cle) ? "Réduire" : `Voir les ${liste.length - 8} autres`}
+                </button>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </section>
   );
 }

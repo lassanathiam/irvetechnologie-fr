@@ -373,3 +373,5 @@
 - [x] Retirer la fiche bleue et la seconde ouverture imbriquées du partenaire ; réutiliser la carte repliable dans agenda, jour choisi, équipe et photos. QOVOLTIS réel vérifié sur téléphone sans enregistrer de changement ; autres listes contrôlées dans le code.
 
 - [x] Consulter les retours travaux et photos depuis les propositions, listes et fiches d’attachement ; Boutoille, Amgaad et Bouvet vérifiés connecté, 23 photos et agrandissement mobile, dossier sans retour explicite ; aucune écriture ni navigation hors Attachements.
+
+- [x] Portail sous-traitant : rubrique « Attachements » en colonnes par étape, automatique et en lecture seule ; vérifié sur le portail MR PRO (ordinateur et téléphone).

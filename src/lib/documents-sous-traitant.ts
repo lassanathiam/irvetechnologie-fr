@@ -144,3 +144,23 @@ export function ligneDuChantier<L extends LigneDossier & { rdvId: string | null 
   const siennes = lignes.filter((l) => l.rdvId === id && l.attId);
   return siennes.find((l) => !l.ts) ?? siennes[0] ?? null;
 }
+
+/** Colonne unique d'un chantier terminé dans le suivi des attachements du sous-traitant. */
+export type EtapeDossier = "preparation" | JalonDossier;
+
+/** Une couleur fixe par étape, dans l'ordre du circuit de l'entreprise. */
+export const ETAPES_DOSSIER: { cle: EtapeDossier; label: string; aide: string; teinte: string; bord: string }[] = [
+  { cle: "preparation", label: "Attachement en préparation", aide: "Travaux terminés, le bureau prépare l’attachement.", teinte: "bg-slate-400", bord: "border-slate-400/60" },
+  { cle: "attachement", label: "Attachement validé par IRVE", aide: "Prêt, il va partir chez le donneur d’ordre.", teinte: "bg-sky-500", bord: "border-sky-500/60" },
+  { cle: "envoye", label: "Envoyé au donneur d’ordre", aide: "Il ne l’a pas encore ouvert.", teinte: "bg-indigo-500", bord: "border-indigo-500/60" },
+  { cle: "consulte", label: "Consulté par le donneur d’ordre", aide: "Sa commande est attendue.", teinte: "bg-violet-500", bord: "border-violet-500/60" },
+  { cle: "commande", label: "Commande reçue", aide: "Le donneur d’ordre a passé commande.", teinte: "bg-amber-500", bord: "border-amber-500/60" },
+  { cle: "receptionne", label: "Réceptionné", aide: "Chantier réceptionné par le donneur d’ordre.", teinte: "bg-teal-500", bord: "border-teal-500/60" },
+  { cle: "facturation", label: "Envoyé en facturation", aide: "Facturé au donneur d’ordre.", teinte: "bg-emerald-500", bord: "border-emerald-500/60" },
+];
+
+/** Étape la plus avancée réellement atteinte : le chantier n'occupe qu'une colonne et avance tout seul. */
+export function etapeDossier(j: JalonsDossier): EtapeDossier {
+  for (let i = JALONS_DOSSIER.length - 1; i >= 0; i--) if (j[JALONS_DOSSIER[i]!.cle]) return JALONS_DOSSIER[i]!.cle;
+  return "preparation";
+}

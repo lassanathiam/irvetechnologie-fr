@@ -84,3 +84,20 @@ describe("suivi du dossier vu par le sous-traitant", () => {
     expect(ligneDuChantier("z", [ts, base])).toBeNull();
   });
 });
+
+import { etapeDossier } from "@/lib/documents-sous-traitant";
+
+describe("colonne du chantier dans le suivi des attachements", () => {
+  const rien = { attachement: false, envoye: false, consulte: false, commande: false, receptionne: false, facturation: false };
+  test("sans attachement, le chantier attend en préparation", () => {
+    expect(etapeDossier(rien)).toBe("preparation");
+  });
+  test("le chantier occupe la colonne de son étape la plus avancée", () => {
+    expect(etapeDossier({ ...rien, attachement: true })).toBe("attachement");
+    expect(etapeDossier({ ...rien, attachement: true, envoye: true })).toBe("envoye");
+    expect(etapeDossier({ ...rien, attachement: true, envoye: true, consulte: true })).toBe("consulte");
+    expect(etapeDossier({ ...rien, attachement: true, envoye: true, commande: true })).toBe("commande");
+    expect(etapeDossier({ ...rien, attachement: true, envoye: true, consulte: true, commande: true, receptionne: true })).toBe("receptionne");
+    expect(etapeDossier({ ...rien, attachement: true, envoye: true, commande: true, facturation: true })).toBe("facturation");
+  });
+});
