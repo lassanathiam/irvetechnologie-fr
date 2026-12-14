@@ -95,7 +95,7 @@ export function pvPourReseau(reseau: string | null | undefined): PvAttendu {
   if (!r) return null;
   if (r.includes("50FIVE") || r.includes("FIFTYFIVE")) return { kind: "pv", cle: "50FIVE" };
   if (r.includes("TIME2PLUG")) return { kind: "pv", cle: "TIME2PLUG" };
-  if (r.includes("CAPBORNE") || r.includes("AMARA")) return { kind: "pv", cle: "ENSIO" };
+  if (r.includes("CAPBORNE") || r.includes("AMARA") || r.includes("TOTAL")) return { kind: "pv", cle: "ENSIO" };
   if (r.includes("BUMP")) return { kind: "crm", outil: "Kizéo" };
   if (r.includes("DKV")) return { kind: "pv", cle: "ENSIO" };
   return null;

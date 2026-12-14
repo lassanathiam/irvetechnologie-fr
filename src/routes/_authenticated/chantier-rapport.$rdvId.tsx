@@ -313,9 +313,9 @@ function RapportChantierPageInner() {
 
       {estTotal(data.rdv.reseau_client) && (
         <div className="rounded-lg border border-primary/40 bg-primary/10 p-3 print:hidden">
-          <p className="text-sm font-semibold">Client TotalEnergies : le PV se remplit sur l'écran dédié, avec les photos dans les cases du document.</p>
+          <p className="text-sm font-semibold">Client TotalEnergies : remplissez le PV ENSIO ci-dessous. Le compte rendu TotalEnergies reste disponible en complément avec les photos et le débrief.</p>
           <Button asChild className="mt-2 h-12 w-full text-base font-bold">
-            <Link to="/chantier-cri-total/$rdvId" params={{ rdvId: data.rdv.id }}><ClipboardCheck /> Ouvrir le PV TotalEnergies</Link>
+            <Link to="/chantier-cri-total/$rdvId" params={{ rdvId: data.rdv.id }}><ClipboardCheck /> Ouvrir le compte rendu TotalEnergies</Link>
           </Button>
         </div>
       )}

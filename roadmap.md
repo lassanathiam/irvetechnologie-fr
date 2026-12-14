@@ -379,3 +379,5 @@
 - [x] Portail sous-traitant : une seule rubrique « Finances » (colonnes par étape + dépôt de facture), clic sur un chantier = son dossier ; vérifié sur MR PRO, ordinateur et téléphone.
 - [x] Liste d'états du Planning alignée sur les onglets (À planifier, À replanifier, un seul « Terminé ») ; affichage vérifié sur 56 chantiers réels sans rien modifier, aucun choix cliqué.
 - [x] Chantier « à planifier » retiré des interventions datées (Planning, rappels, application technicien) ; Qovoltis vérifié dans le Planning et le rappel, application technicien non ouverte.
+
+- [x] Total / TotalEnergies : PV ENSIO pour installation, maintenance, mise en service et remplacement ; sélection automatique vérifiée sur GUINAUDEAU Raphael en cours, sans enregistrer ni envoyer ; anciens PV signés conservés.

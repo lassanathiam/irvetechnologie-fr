@@ -8,6 +8,18 @@ describe("PV selon le client du chantier", () => {
   it("AMARA → PV ENSIO", () => expect(pvPourReseau("AMARA")).toEqual({ kind: "pv", cle: "ENSIO" }));
   it("BUMP → Kizéo", () => expect(pvPourReseau("BUMP")).toEqual({ kind: "crm", outil: "Kizéo" }));
   it("DKV → PV ENSIO", () => expect(pvPourReseau("DKV")).toEqual({ kind: "pv", cle: "ENSIO" }));
+  it("Total → PV ENSIO pour toute nature d’intervention, jamais 50FIVE", () => {
+      const modeles = [
+        { id: "50five", actif: true, reseaux: ["50FIVE"] },
+        { id: "ensio-inactif", actif: false, reseaux: ["ENSIO"] },
+        { id: "ensio", actif: true, reseaux: ["ENSIO"] },
+      ];
+      // Le PV dépend du réseau, quelle que soit la nature de l'intervention.
+      for (const reseau of ["Total", "TOTALENERGIES", "Total Energies", "TotalEnergies"]) {
+        expect(pvPourReseau(reseau)).toEqual({ kind: "pv", cle: "ENSIO" });
+        expect(modelePourReseau(modeles, reseau)?.id).toEqual("ensio");
+      }
+  });
   it("DKV sélectionne le modèle ENSIO actif", () => {
     const modeles = [
       { id: "inactif", actif: false, reseaux: ["ENSIO"] },
