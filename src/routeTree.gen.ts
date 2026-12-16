@@ -78,6 +78,7 @@ import { Route as AuthenticatedSignaturesIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedStockIndexRouteImport } from './routes/_authenticated/stock.index'
 import { Route as ApiPublicManifestMissionRouteImport } from './routes/api/public/manifest-mission'
 import { Route as ApiPublicNotificationPartenaireRouteImport } from './routes/api/public/notification-partenaire'
+import { Route as ApiPublicNotificationTechnicienRouteImport } from './routes/api/public/notification-technicien'
 import { Route as ApiPublicBornePhotoSplatRouteImport } from './routes/api/public/borne-photo.$'
 import { Route as ApiPublicHooksRappelsRdvRouteImport } from './routes/api/public/hooks/rappels-rdv'
 import { Route as ApiPublicPhotoSplatRouteImport } from './routes/api/public/photo.$'
@@ -464,6 +465,12 @@ const ApiPublicNotificationPartenaireRoute =
     path: '/api/public/notification-partenaire',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicNotificationTechnicienRoute =
+  ApiPublicNotificationTechnicienRouteImport.update({
+    id: '/api/public/notification-technicien',
+    path: '/api/public/notification-technicien',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicBornePhotoSplatRoute =
   ApiPublicBornePhotoSplatRouteImport.update({
     id: '/api/public/borne-photo/$',
@@ -562,6 +569,7 @@ export interface FileRoutesByFullPath {
   '/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
   '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/api/public/notification-partenaire': typeof ApiPublicNotificationPartenaireRoute
+  '/api/public/notification-technicien': typeof ApiPublicNotificationTechnicienRoute
   '/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/devis/': typeof AuthenticatedDevisIndexRoute
@@ -640,6 +648,7 @@ export interface FileRoutesByTo {
   '/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
   '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/api/public/notification-partenaire': typeof ApiPublicNotificationPartenaireRoute
+  '/api/public/notification-technicien': typeof ApiPublicNotificationTechnicienRoute
   '/attachements': typeof AuthenticatedAttachementsIndexRoute
   '/demandes': typeof AuthenticatedDemandesIndexRoute
   '/devis': typeof AuthenticatedDevisIndexRoute
@@ -720,6 +729,7 @@ export interface FileRoutesById {
   '/_authenticated/rapports/modeles': typeof AuthenticatedRapportsModelesRoute
   '/api/public/manifest-mission': typeof ApiPublicManifestMissionRoute
   '/api/public/notification-partenaire': typeof ApiPublicNotificationPartenaireRoute
+  '/api/public/notification-technicien': typeof ApiPublicNotificationTechnicienRoute
   '/_authenticated/attachements/': typeof AuthenticatedAttachementsIndexRoute
   '/_authenticated/demandes/': typeof AuthenticatedDemandesIndexRoute
   '/_authenticated/devis/': typeof AuthenticatedDevisIndexRoute
@@ -800,6 +810,7 @@ export interface FileRouteTypes {
     | '/rapports/modeles'
     | '/api/public/manifest-mission'
     | '/api/public/notification-partenaire'
+    | '/api/public/notification-technicien'
     | '/attachements/'
     | '/demandes/'
     | '/devis/'
@@ -878,6 +889,7 @@ export interface FileRouteTypes {
     | '/rapports/modeles'
     | '/api/public/manifest-mission'
     | '/api/public/notification-partenaire'
+    | '/api/public/notification-technicien'
     | '/attachements'
     | '/demandes'
     | '/devis'
@@ -957,6 +969,7 @@ export interface FileRouteTypes {
     | '/_authenticated/rapports/modeles'
     | '/api/public/manifest-mission'
     | '/api/public/notification-partenaire'
+    | '/api/public/notification-technicien'
     | '/_authenticated/attachements/'
     | '/_authenticated/demandes/'
     | '/_authenticated/devis/'
@@ -1015,6 +1028,7 @@ export interface RootRouteChildren {
   BlogIndexRoute: typeof BlogIndexRoute
   ApiPublicManifestMissionRoute: typeof ApiPublicManifestMissionRoute
   ApiPublicNotificationPartenaireRoute: typeof ApiPublicNotificationPartenaireRoute
+  ApiPublicNotificationTechnicienRoute: typeof ApiPublicNotificationTechnicienRoute
   ApiPublicBornePhotoSplatRoute: typeof ApiPublicBornePhotoSplatRoute
   ApiPublicHooksRappelsRdvRoute: typeof ApiPublicHooksRappelsRdvRoute
   ApiPublicPhotoSplatRoute: typeof ApiPublicPhotoSplatRoute
@@ -1510,6 +1524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicNotificationPartenaireRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/notification-technicien': {
+      id: '/api/public/notification-technicien'
+      path: '/api/public/notification-technicien'
+      fullPath: '/api/public/notification-technicien'
+      preLoaderRoute: typeof ApiPublicNotificationTechnicienRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/borne-photo/$': {
       id: '/api/public/borne-photo/$'
       path: '/api/public/borne-photo/$'
@@ -1689,6 +1710,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogIndexRoute: BlogIndexRoute,
   ApiPublicManifestMissionRoute: ApiPublicManifestMissionRoute,
   ApiPublicNotificationPartenaireRoute: ApiPublicNotificationPartenaireRoute,
+  ApiPublicNotificationTechnicienRoute: ApiPublicNotificationTechnicienRoute,
   ApiPublicBornePhotoSplatRoute: ApiPublicBornePhotoSplatRoute,
   ApiPublicHooksRappelsRdvRoute: ApiPublicHooksRappelsRdvRoute,
   ApiPublicPhotoSplatRoute: ApiPublicPhotoSplatRoute,

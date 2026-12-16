@@ -1628,6 +1628,8 @@ export type Database = {
           id: string
           lu_at: string | null
           message: string
+          push_at: string | null
+          push_verification: string
           rendezvous_id: string
           technicien_id: string
           titre: string
@@ -1639,6 +1641,8 @@ export type Database = {
           id?: string
           lu_at?: string | null
           message: string
+          push_at?: string | null
+          push_verification?: string
           rendezvous_id: string
           technicien_id: string
           titre: string
@@ -1649,6 +1653,8 @@ export type Database = {
           id?: string
           lu_at?: string | null
           message?: string
+          push_at?: string | null
+          push_verification?: string
           rendezvous_id?: string
           technicien_id?: string
           titre?: string
@@ -1699,6 +1705,45 @@ export type Database = {
             foreignKeyName: "mission_positions_technicien_id_fkey"
             columns: ["technicien_id"]
             isOneToOne: true
+            referencedRelation: "mission_techniciens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_push_subscriptions: {
+        Row: {
+          appareil: string | null
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          technicien_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          appareil?: string | null
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          technicien_id: string
+        }
+        Update: {
+          appareil?: string | null
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          technicien_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_push_subscriptions_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
             referencedRelation: "mission_techniciens"
             referencedColumns: ["id"]
           },

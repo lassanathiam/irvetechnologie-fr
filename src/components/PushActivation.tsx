@@ -3,18 +3,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { BellRing, Loader2, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { VAPID_PUBLIC_KEY } from "@/lib/push-config";
+import { type EtatPush, abonnerNavigateur, desabonnerNavigateur, etatPushNavigateur } from "@/lib/push-navigateur";
 import { enregistrerAbonnementPush, supprimerAbonnementPush, testerPush } from "@/lib/push.functions";
 
-type Etat = "chargement" | "actif" | "inactif" | "non-supporte" | "iphone-installer" | "iframe" | "refuse";
-
-const versUint8 = (s: string): Uint8Array<ArrayBuffer> => {
-  const p = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
-  return Uint8Array.from(atob(p), (c) => c.charCodeAt(0));
-};
-const estIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const estInstallee = () =>
-  window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+type Etat = "chargement" | EtatPush;
 
 export function PushActivation() {
   const [etat, setEtat] = useState<Etat>("chargement");
@@ -24,27 +16,15 @@ export function PushActivation() {
   const tester = useServerFn(testerPush);
 
   useEffect(() => {
-    (async () => {
-      if (window.top !== window.self) return setEtat("iframe");
-      if (estIos() && !estInstallee()) return setEtat("iphone-installer");
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setEtat("non-supporte");
-      if (Notification.permission === "denied") return setEtat("refuse");
-      const reg = await navigator.serviceWorker.getRegistration("/");
-      const sub = await reg?.pushManager.getSubscription();
-      setEtat(sub ? "actif" : "inactif");
-    })().catch(() => setEtat("non-supporte"));
+    etatPushNavigateur().then(setEtat).catch(() => setEtat("non-supporte"));
   }, []);
 
   const activer = async () => {
     setOccupe(true);
     try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") return setEtat("refuse");
-      const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
-      await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: versUint8(VAPID_PUBLIC_KEY) });
-      const j = sub.toJSON();
-      await enregistrer({ data: { endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, appareil: navigator.userAgent.slice(0, 120) } });
+      const sub = await abonnerNavigateur();
+      if (!sub) return setEtat("refuse");
+      await enregistrer({ data: sub });
       setEtat("actif");
       toast.success("Notifications activées sur ce téléphone");
     } catch (e) {
@@ -55,9 +35,8 @@ export function PushActivation() {
   };
 
   const desactiver = async () => {
-    const reg = await navigator.serviceWorker.getRegistration("/");
-    const sub = await reg?.pushManager.getSubscription();
-    if (sub) { await supprimer({ data: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+    const endpoint = await desabonnerNavigateur();
+    if (endpoint) await supprimer({ data: { endpoint } });
     setEtat("inactif");
   };
 

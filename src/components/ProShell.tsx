@@ -44,6 +44,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { compterNotificationsNonLues } from "@/lib/notifications.functions";
 import { RappelsRdvPopup } from "@/components/RappelsRdv";
+import { PushEntretien } from "@/components/PushEntretien";
 
 type LienPro = { to: string; label: string; icon: LucideIcon; externe?: boolean };
 
@@ -373,6 +374,7 @@ export function ProShell({
             </div>
           )}
           <RappelsRdvPopup />
+          <PushEntretien />
           {children}
         </main>
       </div>

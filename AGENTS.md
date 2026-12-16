@@ -38,3 +38,4 @@
 - Direct-sale pricing math: only `lib/tarification.ts`; purchase prices, costs and margins stay in admin-only tables via `is_admin()` (why: staff quote without supplier prices).
 - Pro home and global manifest start at /controle; legacy /espace and /espace/dashboard permanently redirect there with history replacement. Keep RappelsRdvPopup in ProShell only, with no fixed reminder banner in /controle (why: reminders dismiss without cluttering the home).
 - Portal status tabs: `ongletMission` (lib/mission-terrain.ts), one tab per job (why: counts match lists).
+- Phone rings go through `push.server.ts` only: office alerts via `creerNotification` (never a bare insert into `notifications`), technician alerts via the `mission_notifications` insert trigger → `/api/public/notification-technicien`, claimed once with `push_at`; ring types live in `lib/mission-push.ts` and the trigger (why: an alert saved without a ring went unnoticed).

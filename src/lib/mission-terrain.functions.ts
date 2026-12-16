@@ -126,6 +126,14 @@ export const notificationsMission=createServerFn({method:'GET'}).inputValidator(
   const {tech,db}=await accesMission(data);
   return lireNotificationsMission(db,tech.id);
 });
+/** Rattache le téléphone du technicien à son accès pour le faire sonner ; un téléphone ne suit qu'un seul technicien. */
+export const enregistrerPushMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.extend({endpoint:z.string().url().startsWith('https://').max(1000),p256dh:z.string().min(10).max(200),auth:z.string().min(4).max(100),appareil:z.string().max(120).optional()}).parse(raw)).handler(async({data})=>{
+  const {accesMission}=await import('./mission-terrain.server');
+  const {tech,db}=await accesMission(data);
+  const {error}=await db.from('mission_push_subscriptions').upsert({technicien_id:tech.id,endpoint:data.endpoint,p256dh:data.p256dh,auth:data.auth,appareil:data.appareil??null},{onConflict:'endpoint'});
+  if(error) throw new Error('Activation des notifications impossible.');
+  return {ok:true};
+});
 export const lireNotificationsTechnicien=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>acces.extend({ids:z.array(z.string().uuid()).max(200)}).parse(raw)).handler(async({data})=>{
   const {accesMission}=await import('./mission-terrain.server');
   const {marquerNotificationsMission}=await import('./mission-notifications.server');
@@ -174,7 +182,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     const patch=patchReplanificationMission(data.motif??'',now);
     const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).eq('updated_at',rdv.updated_at).is('termine_at',null).select('id').maybeSingle();
     if(error||!saved)throw new Error('Le chantier a changé. Actualisez avant de réessayer.');
-    if(!rdv.interne_partenaire) await db.from('notifications').insert({type:'chantier_non_realise',titre:`Dossier à replanifier — ${tech.nom}`,message:`${rdv.client_nom} · ${patch.echec_motif}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+    if(!rdv.interne_partenaire) await (await import('./notifications.server')).creerNotification(db,{type:'chantier_non_realise',titre:`Dossier à replanifier — ${tech.nom}`,message:`${rdv.client_nom} · ${patch.echec_motif}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
     return {ok:true};
   }
   if(data.action==='cloturer'&&!rdv.demarre_at) throw new Error('Commencez le chantier avant de le clôturer.');
@@ -195,7 +203,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     await db.from('mission_positions').delete().eq('technicien_id',tech.id);
     // Chantier interne d'un partenaire : ni alerte au bureau ni email de l'entreprise.
     if(rdv.interne_partenaire) return {ok:true};
-    await db.from('notifications').insert({type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
+    await (await import('./notifications.server')).creerNotification(db,{type:'chantier_termine',titre:`Chantier terminé par ${tech.nom}`,message:`${rdv.client_nom} · ${rdv.adresse}`,lien:`/planning?rdv=${rdv.id}`,meta:{rendezvous_id:rdv.id}});
     // Email de fin de chantier envoyé dès la clôture terrain ; un échec d'envoi ne bloque jamais la clôture et ne touche pas à la facturation.
     try {
       const {envoyerFinChantier}=await import('./fin-chantier-email.server');

@@ -1,4 +1,6 @@
 /** Envoi de notifications push (Web Push standard, VAPID + chiffrement aes128gcm) via WebCrypto. */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { VAPID_PUBLIC_KEY } from "@/lib/push-config";
 
 const enc = new TextEncoder();
@@ -58,42 +60,79 @@ async function chiffrer(payload: string, p256dh: string, authSecret: string) {
 
 export type PushMessage = { title: string; body?: string; url?: string; tag?: string };
 
-/** Envoie à tous les téléphones enregistrés. Ne lève jamais d'erreur. */
-export async function envoyerPushATous(msg: PushMessage): Promise<{ envoyes: number; echecs: number }> {
+type Abonnement = { id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Envoie le message à chaque abonnement ; renvoie les abonnements périmés à supprimer. Ne lève jamais d'erreur. */
+async function envoyerAuxAbonnements(subs: Abonnement[], msg: PushMessage, d: string) {
   let envoyes = 0, echecs = 0;
+  const perimes: string[] = [];
+  const payload = JSON.stringify(msg);
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const aud = new URL(s.endpoint).origin;
+      const res = await fetch(s.endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `vapid t=${await vapidJwt(aud, d)}, k=${VAPID_PUBLIC_KEY}`,
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          TTL: "86400",
+          Urgency: "high",
+        },
+        body: await chiffrer(payload, s.p256dh, s.auth),
+      });
+      if (res.ok) envoyes++;
+      else {
+        echecs++;
+        console.error(`Push refusé [${res.status}]: ${await res.text()}`);
+        if (res.status === 404 || res.status === 410) perimes.push(s.id);
+      }
+    } catch (e) {
+      echecs++;
+      console.error("Push échec:", e instanceof Error ? e.message : e);
+    }
+  }));
+  return { envoyes, echecs, perimes };
+}
+
+/** Envoie à tous les téléphones du bureau enregistrés. Ne lève jamais d'erreur. */
+export async function envoyerPushATous(msg: PushMessage): Promise<{ envoyes: number; echecs: number }> {
   try {
-    const d = process.env.VAPID_PRIVATE_D;
-    if (!d) { console.error("Push: clé VAPID absente"); return { envoyes, echecs }; }
+    const d = process.env["VAPID_PRIVATE_D"];
+    if (!d) { console.error("Push: clé VAPID absente"); return { envoyes: 0, echecs: 0 }; }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: subs } = await supabaseAdmin.from("push_subscriptions").select("id, endpoint, p256dh, auth");
-    const payload = JSON.stringify(msg);
-    await Promise.all((subs ?? []).map(async (s) => {
-      try {
-        const aud = new URL(s.endpoint).origin;
-        const res = await fetch(s.endpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `vapid t=${await vapidJwt(aud, d)}, k=${VAPID_PUBLIC_KEY}`,
-            "Content-Encoding": "aes128gcm",
-            "Content-Type": "application/octet-stream",
-            TTL: "86400",
-            Urgency: "high",
-          },
-          body: await chiffrer(payload, s.p256dh, s.auth),
-        });
-        if (res.ok) envoyes++;
-        else {
-          echecs++;
-          console.error(`Push refusé [${res.status}]: ${await res.text()}`);
-          if (res.status === 404 || res.status === 410) await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
-        }
-      } catch (e) {
-        echecs++;
-        console.error("Push échec:", e instanceof Error ? e.message : e);
-      }
-    }));
+    const r = await envoyerAuxAbonnements(subs ?? [], msg, d);
+    if (r.perimes.length) await supabaseAdmin.from("push_subscriptions").delete().in("id", r.perimes);
+    return { envoyes: r.envoyes, echecs: r.echecs };
   } catch (e) {
     console.error("Push:", e instanceof Error ? e.message : e);
+    return { envoyes: 0, echecs: 0 };
   }
-  return { envoyes, echecs };
+}
+
+/**
+ * Fait sonner les téléphones d'un technicien pour une alerte de sa cloche.
+ * L'alerte est réservée d'abord (push_at) : un second appel ne sonne jamais deux fois.
+ */
+export async function envoyerPushTechnicien(db: SupabaseClient<Database>, id: string, verification: string): Promise<boolean> {
+  const { sonneTechnicien } = await import("@/lib/mission-push");
+  const { data: n } = await db.from("mission_notifications")
+    .update({ push_at: new Date().toISOString() })
+    .eq("id", id).eq("push_verification", verification).is("push_at", null).is("lu_at", null)
+    .select("id,technicien_id,type,titre,message").maybeSingle();
+  if (!n) return false;
+  if (!sonneTechnicien(n.type)) return true;
+  const d = process.env["VAPID_PRIVATE_D"];
+  if (!d) { console.error("Push: clé VAPID absente"); return true; }
+  const [{ data: tech }, { data: subs }] = await Promise.all([
+    db.from("mission_techniciens").select("token,actif").eq("id", n.technicien_id).maybeSingle(),
+    db.from("mission_push_subscriptions").select("id, endpoint, p256dh, auth").eq("technicien_id", n.technicien_id),
+  ]);
+  if (!tech?.actif || !subs?.length) return true;
+  const r = await envoyerAuxAbonnements(subs, {
+    title: n.titre, body: n.message ?? undefined, url: `/mission/${tech.token}?app=irvetech`, tag: `mission-${n.id}`,
+  }, d);
+  if (r.perimes.length) await db.from("mission_push_subscriptions").delete().in("id", r.perimes);
+  return true;
 }

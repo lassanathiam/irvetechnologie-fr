@@ -11,6 +11,7 @@ export type NotificationType =
   | "partenaire_dossier"
   | "partenaire_montant"
   | "chantier_termine"
+  | "chantier_non_realise"
   | "photos_telechargees"
   | "attachement_reponse"
   | "attachement_proposition"

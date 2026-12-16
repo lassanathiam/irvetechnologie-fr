@@ -421,6 +421,13 @@
       "when": 1797182994286,
       "tag": "0059_message_donneur_ordre_attachement",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797439078938,
+      "tag": "0060_push_techniciens",
+      "breakpoints": true
     }
   ]
 }
