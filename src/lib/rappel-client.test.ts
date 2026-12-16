@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { motifRappel, preparerRappel } from "./rappel-client";
+import { commandesManquantes, motifRappel, preparerRappel } from "./rappel-client";
 import type { LigneSuivi } from "./etape-chantier";
 
 const l = (cle: string, etape: LigneSuivi["etape"], montantHt: number, extra: Partial<LigneSuivi> = {}): LigneSuivi => ({
@@ -9,6 +9,16 @@ const l = (cle: string, etape: LigneSuivi["etape"], montantHt: number, extra: Pa
 });
 
 describe("rappel client", () => {
+  it("réunit les envoyés et consultés sans commande dans un seul rappel", () => {
+    const lignes = [l("a", 3, 120), l("b", 4, 150), l("c", 4, 90, { factureId: "facture-c" }), l("d", 2, 50), l("e", 5, 70), l("f", 6, 80), l("g", 4, 40, { attId: null }), l("h", 4, 30, { commande: "CST123" })];
+    const groupe = commandesManquantes(lignes);
+    expect(groupe.map((x) => x.cle)).toEqual(["a", "b", "c"]);
+    const rappel = preparerRappel(lignes, groupe.map((x) => x.cle));
+    expect(rappel.commandes.map((x) => x.cle)).toEqual(["a", "b", "c"]);
+    expect(rappel.receptions).toEqual([]);
+    expect(rappel.totalCommandes).toBe(360);
+    expect(rappel.attIds.length).toBe(3);
+  });
   it("attend la commande aux étapes 3 et 4, la réception à l'étape 6", () => {
     expect(motifRappel({ etape: 3 })).toBe("commande");
     expect(motifRappel({ etape: 4 })).toBe("commande");

@@ -381,3 +381,7 @@
 - [x] Chantier « à planifier » retiré des interventions datées (Planning, rappels, application technicien) ; Qovoltis vérifié dans le Planning et le rappel, application technicien non ouverte.
 
 - [x] Total / TotalEnergies : PV ENSIO pour installation, maintenance, mise en service et remplacement ; sélection automatique vérifiée sur GUINAUDEAU Raphael en cours, sans enregistrer ni envoyer ; anciens PV signés conservés.
+
+## Rappel ENSIO en un bloc — 16 décembre 2026
+- [x] Regrouper les attachements envoyés et consultés sans commande, avec les filtres existants et « Tout cocher ».
+- [x] Vérifier la sélection groupée : 48 lignes ENSIO cochées, rappel unique confirmé puis annulé sans envoi ; ordinateur et téléphone, compte d’essai temporaire, droits retirés.

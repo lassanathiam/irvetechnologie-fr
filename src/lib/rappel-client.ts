@@ -5,6 +5,11 @@ export type MotifRappel = "commande" | "reception";
 
 export const ETAPES_RAPPEL = [3, 4, 6] as const;
 
+/** Vue groupée des attachements envoyés ou consultés qui attendent une commande. */
+export function commandesManquantes(lignes: LigneSuivi[]): LigneSuivi[] {
+  return lignes.filter((l) => Boolean(l.attId) && (l.etape === 3 || l.etape === 4) && !l.commande?.trim());
+}
+
 export function motifRappel(l: Pick<LigneSuivi, "etape">): MotifRappel | null {
   if (l.etape === 3 || l.etape === 4) return "commande";
   if (l.etape === 6) return "reception";

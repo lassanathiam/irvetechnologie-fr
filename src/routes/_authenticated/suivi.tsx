@@ -17,13 +17,13 @@ import { convertirAttachementEnFacture, enregistrerCommandeAttachement, envoyerA
 import { updateFactureDepot, updateFactureStatut } from "@/lib/factures.functions";
 import { envoyerBilanReception } from "@/lib/bilan-reception.functions";
 import { envoyerRappelClient } from "@/lib/rappel-client.functions";
-import { motifRappel } from "@/lib/rappel-client";
+import { commandesManquantes, motifRappel } from "@/lib/rappel-client";
 import { TelechargerPdfSuivi } from "@/components/TelechargerPdfSuivi";
 
 export const Route = createFileRoute("/_authenticated/suivi")({
-  validateSearch: (s: Record<string, unknown>): { etape?: number; vue?: "receptionnes" } => {
-    if (s.vue === "receptionnes") return { vue: "receptionnes" };
-    const n = Number(s.etape);
+  validateSearch: (s: Record<string, unknown>): { etape?: number; vue?: "receptionnes" | "commandes_manquantes" } => {
+    if (s["vue"] === "receptionnes" || s["vue"] === "commandes_manquantes") return { vue: s["vue"] };
+    const n = Number(s["etape"]);
     return n >= 1 && n <= 8 ? { etape: n } : {};
   },
   head: () => ({
@@ -60,6 +60,8 @@ function SuiviPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const vueRecus = search.vue === "receptionnes";
+  const vueCommandes = search.vue === "commandes_manquantes";
+  const vueEtape = !vueRecus && !vueCommandes;
   const etape = (search.etape ?? 1) as EtapeChantier;
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["suivi-chantiers"], queryFn: useServerFn(getSuiviChantiers) });
@@ -98,6 +100,7 @@ function SuiviPage() {
     return true;
   }), [toutes, donneur, du, au, recherche]);
   const resume = resumeEtapes(filtrees);
+  const commandesAttendues = commandesManquantes(filtrees);
   const idsSansCommande = useMemo(() => receptionnesSansCommande(filtrees), [filtrees]);
   // Réceptionné = chantier réceptionné + document avec sa commande ; « sans commande » liste les chantiers réceptionnés sans aucune commande.
   const recus = filtrees.filter((l) => (sansCommande ? Boolean(l.receptionneLe && l.rdvId && idsSansCommande.has(l.rdvId)) : ligneReceptionnee(l)));
@@ -111,7 +114,7 @@ function SuiviPage() {
   }, [recus]);
   const lignes = vueRecus
     ? [...recus].sort((a, b) => (b.receptionneLe ?? "").localeCompare(a.receptionneLe ?? ""))
-    : filtrees.filter((l) => l.etape === etape);
+    : vueCommandes ? commandesAttendues : filtrees.filter((l) => l.etape === etape);
   const alertes = !vueRecus && etape <= 5 ? lignes.filter((l) => l.recuSansCommande) : [];
   const groupes = useMemo(() => {
     const m = new Map<string, LigneSuivi[]>();
@@ -181,7 +184,7 @@ function SuiviPage() {
     catch (e) { toast.error(e instanceof Error ? e.message : "Commande non intégrée."); } finally { setEnCours(null); }
   };
   const telecharger = () => {
-    const blob = new Blob([csvSuivi(selection.length ? selection : filtrees)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([csvSuivi(selection.length ? selection : vueCommandes ? lignes : filtrees)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `suivi-chantiers-${(donneur || "tous").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -222,7 +225,7 @@ function SuiviPage() {
       } else toast.error("L’email n’est pas parti.");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Envoi impossible."); } finally { setEnCours(null); }
   };
-  const etapeRappel = !vueRecus && (etape === 3 || etape === 4 || etape === 6);
+  const etapeRappel = vueCommandes || (vueEtape && (etape === 3 || etape === 4 || etape === 6));
   const envoyerAuClient = async () => {
     const ids = [...new Set(selection.map((l) => l.attId).filter(Boolean))] as string[];
     if (!ids.length) { toast.error("Cochez des chantiers qui ont un attachement."); return; }
@@ -235,7 +238,7 @@ function SuiviPage() {
 
   const info = vueRecus
     ? { label: "Tous les chantiers réceptionnés", aide: "Liste complète des réceptions, de la plus récente à la plus ancienne. L’étape actuelle de chaque chantier est indiquée." }
-    : ETAPES_CHANTIER[etape - 1];
+    : vueCommandes ? { label: "Toutes les commandes manquantes", aide: "Attachements envoyés ou consultés sans commande reçue, réunis ici. Choisissez ENSIO dans Client, cochez tout puis envoyez un seul rappel avec tous les liens d’attachement." } : ETAPES_CHANTIER[etape - 1];
   return <ProShell><div className="space-y-4">
     <header>
       <h1 className="text-2xl font-bold">Suivi administratif</h1>
@@ -248,7 +251,7 @@ function SuiviPage() {
         </div>
         <nav aria-label="Étapes" className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4 xl:grid-cols-8">
           {ETAPES_CHANTIER.map((e) => {
-            const actif = !vueRecus && e.n === etape, c = COULEUR_ETAPE[e.n], vide = resume[e.n].nb === 0;
+            const actif = vueEtape && e.n === etape, c = COULEUR_ETAPE[e.n], vide = resume[e.n].nb === 0;
             return <button key={e.n} type="button" title={e.label} onClick={() => changerEtape(e.n)} aria-current={actif ? "step" : undefined}
               className={`min-w-0 border-b-4 p-2.5 text-left transition ${actif ? `${c.fond} ${c.bord}` : "border-transparent bg-card hover:bg-muted/50"} ${vide && !actif ? "opacity-60" : ""}`}>
               <span className={`flex items-center gap-1.5 text-xs font-bold ${c.texte}`}><span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white ${c.point}`}>{e.n === ETAPE_TERMINEE ? <CheckCircle2 className="size-3.5" /> : e.n}</span><span className="truncate">{e.court}</span></span>
@@ -258,6 +261,12 @@ function SuiviPage() {
           })}
         </nav>
       </div>
+      <button type="button" onClick={() => { setCoches([]); void navigate({ search: { vue: "commandes_manquantes" } }); }} aria-current={vueCommandes ? "page" : undefined}
+        className={`flex w-full items-center gap-3 rounded-xl border border-l-4 border-l-orange-500 px-3 py-2 text-left transition ${vueCommandes ? "border-orange-500 bg-orange-500/10" : "border-border bg-card hover:bg-muted/50"}`}>
+        <BellRing className="size-5 shrink-0 text-orange-600" />
+        <span className="min-w-0 flex-1 text-sm font-bold">Toutes les commandes manquantes <span className="font-normal text-muted-foreground">· {commandesAttendues.length} chantier(s)</span></span>
+        <strong className="text-lg font-extrabold tabular-nums text-dashboard-green">{euro(commandesAttendues.reduce((t, l) => t + l.montantHt, 0))}</strong>
+      </button>
       <button type="button" onClick={voirRecus} aria-current={vueRecus ? "page" : undefined}
         className={`flex w-full items-center gap-3 rounded-xl border border-l-4 border-l-green-600 px-3 py-2 text-left transition ${vueRecus ? "border-green-600 bg-green-600/10" : "border-border bg-card hover:bg-muted/50"}`}>
         <CheckCircle2 className="size-5 shrink-0 text-green-600" />
@@ -280,26 +289,26 @@ function SuiviPage() {
         {(du || au || donneur || recherche) && <Button variant="ghost" size="sm" onClick={() => { setDu(""); setAu(""); setDonneur(""); setRecherche(""); }}>Tout effacer</Button>}
       </section>
 
-      <section className={`overflow-hidden rounded-xl border border-t-4 bg-card ${vueRecus ? "border-green-600" : COULEUR_ETAPE[etape].bord}`}>
+      <section className={`overflow-hidden rounded-xl border border-t-4 bg-card ${vueRecus ? "border-green-600" : vueCommandes ? "border-orange-500" : COULEUR_ETAPE[etape].bord}`}>
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold">{vueRecus || etape === ETAPE_TERMINEE ? "" : `${etape}. `}{info.label} <span className="text-dashboard-green">· {euro(totalEtape)} HT</span></h2>
+            <h2 className="text-lg font-bold">{!vueEtape || etape === ETAPE_TERMINEE ? "" : `${etape}. `}{info.label} <span className="text-dashboard-green">· {euro(totalEtape)} HT</span></h2>
             <p className="text-xs text-muted-foreground">{info.aide}</p>
           </div>
           {vueRecus && <Button size="sm" variant={sansCommande ? "default" : "outline"} aria-pressed={sansCommande} onClick={() => { setSansCommande((v) => !v); setCoches([]); }}>
             <AlertTriangle /> Réceptionnés sans commande ({idsSansCommande.size})
           </Button>}
-          {!vueRecus && (etape === 3 || etape === 4) && <Button asChild size="sm" variant="outline"><Link to="/attachements/commandes"><Upload /> Importer les bons de commande</Link></Button>}
-          {!vueRecus && etape === 1 && lignes.some((l) => l.rdvId) && <Button asChild size="sm"><Link to="/attachements" search={{ rdv: [...new Set((selection.length ? selection : lignes).map((l) => l.rdvId).filter(Boolean))].join(",") }}><FileText /> Faire l’attachement {selection.length ? `(${selection.length})` : "de tous"}</Link></Button>}
+          {(vueCommandes || (vueEtape && (etape === 3 || etape === 4))) && <Button asChild size="sm" variant="outline"><Link to="/attachements/commandes"><Upload /> Importer les bons de commande</Link></Button>}
+          {vueEtape && etape === 1 && lignes.some((l) => l.rdvId) && <Button asChild size="sm"><Link to="/attachements" search={{ rdv: [...new Set((selection.length ? selection : lignes).map((l) => l.rdvId).filter(Boolean))].join(",") }}><FileText /> Faire l’attachement {selection.length ? `(${selection.length})` : "de tous"}</Link></Button>}
         </div>
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-card p-3 text-sm">
           <label className="flex items-center gap-2 font-semibold"><input type="checkbox" className="h-5 w-5" checked={lignes.length > 0 && lignes.every((l) => coches.includes(l.cle))} onChange={(e) => basculer(lignes.map((l) => l.cle), e.target.checked)} /> Tout cocher ({vueRecus ? `${groupesRecus.length} chantiers` : lignes.length})</label>
           <span>{selection.length} coché(s) · <strong className="text-base text-dashboard-green">{euro(totalSel)} HT</strong></span>
           <div className="ml-auto flex flex-wrap gap-2">
-            {!vueRecus && ACTION[etape] && <Button size="sm" disabled={!selection.length || !!enCours} onClick={() => void avancer(selection, "lot")}>{enCours === "lot" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {ACTION[etape]} ({selection.length})</Button>}
+            {vueEtape && ACTION[etape] && <Button size="sm" disabled={!selection.length || !!enCours} onClick={() => void avancer(selection, "lot")}>{enCours === "lot" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {ACTION[etape]} ({selection.length})</Button>}
             <TelechargerPdfSuivi lignes={selection.length ? selection : lignes} disabled={!!enCours} />
             <Button size="sm" variant="outline" disabled={!filtrees.length} onClick={telecharger}><Download /> Liste Excel {selection.length ? `(${selection.length})` : "(tout)"}</Button>
-            {!vueRecus && etape >= 2 && etape <= 4 && <Button size="sm" className="font-bold" disabled={!selection.some((l) => l.attId) || !!enCours} onClick={() => void envoyerAttachements(selection, "atts")}>{enCours === "atts" ? <Loader2 className="animate-spin" /> : <Send />} {etape === 2 ? "Envoyer les attachements" : "Renvoyer les attachements"} ({new Set(selection.map((l) => l.attId).filter(Boolean)).size})</Button>}
+            {vueEtape && etape >= 2 && etape <= 4 && <Button size="sm" className="font-bold" disabled={!selection.some((l) => l.attId) || !!enCours} onClick={() => void envoyerAttachements(selection, "atts")}>{enCours === "atts" ? <Loader2 className="animate-spin" /> : <Send />} {etape === 2 ? "Envoyer les attachements" : "Renvoyer les attachements"} ({new Set(selection.map((l) => l.attId).filter(Boolean)).size})</Button>}
             {etapeRappel && <Button size="sm" className="font-bold" variant="secondary" disabled={!selection.length || !!enCours} onClick={() => void envoyerRappel()}>{enCours === "rappel" ? <Loader2 className="animate-spin" /> : <BellRing />} Faire un rappel au client ({selection.length})</Button>}
             {(vueRecus || etape >= 5) && <Button size="sm" variant="outline" disabled={!selection.length || !!enCours} onClick={() => void envoyerAuClient()}>{enCours === "envoi" ? <Loader2 className="animate-spin" /> : <Mail />} Envoyer le bilan au client</Button>}
             {(vueRecus || etape >= 5) && <Button size="sm" variant="ghost" disabled={!selection.length || !!enCours} onClick={() => void envoyerPourMoi()}>{enCours === "moi" ? <Loader2 className="animate-spin" /> : <Mail />} M’envoyer une copie du bilan</Button>}
