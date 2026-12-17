@@ -12,6 +12,7 @@ import { technicienByNom } from "@/lib/geo";
 import { photoPvObligatoire, verifierPhotoPv } from "@/lib/photo-pv";
 import { NATURES_INTERVENTION, type NatureIntervention } from "@/lib/chantier-intervention";
 import { repriseApresNouvelleDate } from "@/lib/reprogrammation-chantier";
+import { heureDemarrageSaisie } from "@/lib/heure-demarrage";
 
 /** Trajet routier réel (réseau OSRM, autoroutes/péages compris). Jamais à vol d'oiseau. */
 async function trajetDepuisBase(
@@ -1181,24 +1182,32 @@ export const envoyerPropositionRdv = createServerFn({ method: "POST" })
 /* Suivi en direct du chantier : démarrage, fin, notification         */
 /* ------------------------------------------------------------------ */
 
-/** Démarrage des travaux : le chantier passe « en cours » avec l'heure d'arrivée. */
+/** Démarrage des travaux : heure actuelle, ou heure réelle d'arrivée saisie après un oubli. */
 export const demarrerChantier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { id: string; demarre: boolean }) =>
-    z.object({ id: z.string().uuid(), demarre: z.boolean() }).parse(raw),
+  .inputValidator((raw: { id: string; demarre: boolean; demarre_at?: string }) =>
+    z.object({ id: z.string().uuid(), demarre: z.boolean(), demarre_at: z.string().max(60).optional() }).parse(raw),
   )
   .handler(async ({ data, context }) => {
     if (!data.demarre) {
       const { annulerDemarrage } = await import('./demarrage-chantier.server');
       return annulerDemarrage(context.supabase, data.id);
     }
+    let debut = new Date().toISOString();
+    if (data.demarre_at) {
+      const { data: actuel, error: lecture } = await context.supabase
+        .from("rendezvous")
+        .select("demarre_at,termine_at")
+        .eq("id", data.id)
+        .single();
+      if (lecture) throw new Error(lecture.message);
+      if (actuel.termine_at) throw new Error("Ce chantier est terminé : son heure d’arrivée ne peut plus être modifiée.");
+      if (actuel.demarre_at) throw new Error("Une heure d’arrivée est déjà enregistrée sur ce chantier.");
+      debut = heureDemarrageSaisie(data.demarre_at);
+    }
     const { error } = await context.supabase
       .from("rendezvous")
-      .update(
-        data.demarre
-          ? { demarre_at: new Date().toISOString(), termine_at: null, statut: "en_cours" }
-          : { demarre_at: null, statut: "confirme" },
-      )
+      .update({ demarre_at: debut, termine_at: null, statut: "en_cours" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

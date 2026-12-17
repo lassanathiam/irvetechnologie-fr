@@ -166,7 +166,7 @@ export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:
   await db.from('mission_positions').delete().eq('technicien_id',tech.id);
   return {ok:true};
 });
-export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier','annuler_validation']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional()}).parse(raw)).handler(async({data})=>{
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier','annuler_validation']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional(),demarre_at:z.string().max(60).optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
   const {tech,db,rdv}=await dossierMission(data,data.action!=='annuler_validation');
   if(data.action==='annuler_validation') {
@@ -188,6 +188,9 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
   if(data.action==='cloturer'&&!rdv.demarre_at) throw new Error('Commencez le chantier avant de le clôturer.');
   if(data.action==='suspendre'&&!rdv.demarre_at) throw new Error('Ce chantier n’a pas commencé.');
   if(data.action==='commencer'&&rdv.statut==='en_cours') return {ok:true};
+  if(data.demarre_at&&data.action!=='commencer') throw new Error('L’heure d’arrivée ne se règle qu’au démarrage.');
+  if(data.demarre_at&&rdv.demarre_at) throw new Error('Une heure d’arrivée est déjà enregistrée sur ce chantier.');
+  const debutManuel=data.demarre_at?(await import('./heure-demarrage')).heureDemarrageSaisie(data.demarre_at,Date.now(),rdv.termine_at):null;
   if(data.action==='cloturer') {
     const {data:photos,error}=await db.from('rendezvous_photos').select('categorie,path').eq('rendezvous_id',rdv.id);
     if(error) throw new Error('Vérification des preuves impossible.');
@@ -195,7 +198,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
   }
   const observations=data.observations??rdv.retour_observations;
-  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
+  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??debutManuel??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
   // Ne jamais modifier facturation, prix, signatures ou historique depuis le portail.
   const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).is('termine_at',null).select('id').maybeSingle();
   if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');

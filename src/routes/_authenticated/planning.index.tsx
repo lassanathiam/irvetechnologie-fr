@@ -1,5 +1,6 @@
 import { ETATS_CHANTIER, choixEtat, etatChantier, sansDateFixee, type EtatChantierListe } from "@/lib/etat-chantier";
 import { EtapeMission } from "@/components/EtapeMission";
+import DemarrageManuel from "@/components/DemarrageManuel";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
 import { correspondPilotage, VUES_PILOTAGE, CATEGORIES_PLANNING, categoriePlanning, estCloturePlanning, estAffectePlanning, visibleCartePlanning, correspondAffectationPlanning, dansMoisPlanning, dansDatesPlanning, cleMoisPlanning, lundiPlanning } from "@/lib/pilotage-planning";
@@ -592,7 +593,7 @@ function PlanningPage() {
   });
   const demarrerFn = useServerFn(demarrerChantier);
   const demarrer = useMutation({
-    mutationFn: (p: { id: string; demarre: boolean }) => demarrerFn({ data: p }),
+    mutationFn: (p: { id: string; demarre: boolean; demarre_at?: string }) => demarrerFn({ data: p }),
     onSuccess: refresh,
     onError: (e: unknown) => {
       const msg = e instanceof Error ? e.message : "Démarrage du chantier impossible.";
@@ -1613,7 +1614,10 @@ function PlanningPage() {
                 </div>}
 
                 <EtapeMission titre="Arrivée sur site" detail={missionTerrain.demarre_at ? `Validée à ${new Date(missionTerrain.demarre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : `${creneauTexte(missionTerrain.date_debut, missionTerrain.creneau_fin)} prévu`} etat={missionTerrain.demarre_at ? "termine" : "active"} icone={<MapPin />}>
-                  {!missionTerrain.demarre_at && <Button className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal px-2 py-3 text-center text-sm font-bold leading-tight sm:px-4 sm:text-base" onClick={() => demarrer.mutate({ id: missionTerrain.id, demarre: true })} disabled={demarrer.isPending}><Play className="shrink-0" /><span className="min-w-0 break-words">Je suis arrivé — démarrer</span></Button>}
+                  {!missionTerrain.demarre_at && <>
+                    <Button className="mt-3 min-h-12 h-auto w-full min-w-0 whitespace-normal px-2 py-3 text-center text-sm font-bold leading-tight sm:px-4 sm:text-base" onClick={() => demarrer.mutate({ id: missionTerrain.id, demarre: true })} disabled={demarrer.isPending}><Play className="shrink-0" /><span className="min-w-0 break-words">Je suis arrivé — démarrer</span></Button>
+                    <DemarrageManuel occupe={demarrer.isPending} onDemarrer={(iso) => demarrer.mutate({ id: missionTerrain.id, demarre: true, demarre_at: iso })} />
+                  </>}
                   {peutAnnulerDemarrage(missionTerrain) && <Button variant="outline" className="mt-3 min-h-11 h-auto w-full min-w-0 whitespace-normal border-destructive/40 px-2 py-3 text-center text-sm leading-tight text-destructive sm:px-4" disabled={demarrer.isPending} onClick={() => { if (window.confirm(`Annuler le démarrage des travaux chez ${missionTerrain.client_nom} ?\n\nÀ utiliser seulement si vous avez démarré par erreur. Le chantier repasse en « confirmé », sans email. Les photos et documents sont conservés.`)) demarrer.mutate({ id: missionTerrain.id, demarre: false }); }}><span className="min-w-0 break-words">Annuler les travaux démarrés par erreur — sans email</span></Button>}
                 </EtapeMission>
                 <EtapeMission titre={missionTerrain.type === "maintenance" ? "Maintenance, photos et contrôle" : "Matériel, photos et métrage"} detail={missionTerrain.retour_complete_at ? "Enregistré" : undefined} etat={missionTerrain.retour_complete_at ? "termine" : missionTerrain.demarre_at ? "active" : "attente"} icone={<Camera />}>

@@ -7,6 +7,8 @@
 
 - [x] Ajouter le mode intervention mobile repliable au planning
 - [x] Retour de travaux : photos essentielles obligatoires, métrage réel/plus-value, email de fin enrichi (10/09/2026)
+- [x] Supprimer l’email général d’avancement en doublon et enrichir le seul retour de travaux conservé ; heures, travaux, câble, matériel et observations inclus, 30 essais réussis
+- [x] Permettre la saisie de l’heure réelle d’arrivée en cas d’oubli du démarrage, avec durée calculée depuis cette heure ; formulaire vérifié sur ordinateur/téléphone sans modifier de chantier
 - [x] Refaire la page d’accueil dans la direction Premium Industrial Tech choisie (14/09/2026)
 
 - [x] Uniformiser les pages publiques avec le style premium, mode jour/nuit et réalisations accélérées (14/09/2026)

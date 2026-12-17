@@ -11,6 +11,10 @@ it('démarrage, reprise et annulation sont sans email', () => {
   expect(emailActionChantier('avancement', 'Client — Travaux en cours.')).toBe(false);
   expect(emailActionChantier('avancement', 'Client — État : confirme')).toBe(false);
 });
-for (const type of ['chantier_termine', 'chantier_pause', 'probleme', 'chantier_non_realise']) {
+for (const type of ['chantier_pause', 'probleme', 'chantier_non_realise']) {
   it(`conserve l’email pour ${type}`, () => expect(emailActionChantier(type, '')).toBe(true));
 }
+it('n’envoie aucun email général en doublon du retour de travaux', () => {
+  expect(emailActionChantier('chantier_termine', '')).toBe(false);
+  expect(emailActionChantier('avancement', 'Client — Travaux terminés.')).toBe(false);
+});

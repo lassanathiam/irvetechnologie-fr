@@ -13,7 +13,8 @@ export function peutAnnulerDemarrage(r: DemarrageChantier): boolean {
 }
 
 export function emailActionChantier(type: string, message: string): boolean {
-  if (['chantier_termine', 'chantier_pause', 'chantier_non_realise', 'probleme'].includes(type)) return true;
-  // Anciennes alertes encore en livraison : les démarrages restent silencieux.
-  return type === 'avancement' && /— (Travaux terminés\.|Travaux en pause\.|Intervention non réalisée :)/.test(message);
+  // La clôture n'envoie que le retour de travaux détaillé, jamais une seconde alerte générale.
+  if (['chantier_pause', 'chantier_non_realise', 'probleme'].includes(type)) return true;
+  // Anciennes alertes encore en livraison : démarrages et clôtures restent silencieux.
+  return type === 'avancement' && /— (Travaux en pause\.|Intervention non réalisée :)/.test(message);
 }

@@ -54,3 +54,11 @@ it('un démarrage ou une annulation ne produit aucun email même si une ancienne
   }
   expect(envois).toBe(0);
 });
+it('la clôture ne produit pas un second email général en plus du retour de travaux', async () => {
+  const { db, tables } = base(); let envois = 0;
+  Object.assign(tables['partenaire_notifications'][0], { type: 'chantier_termine', message: 'Client — Travaux terminés.' });
+  expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; })).toBe(true);
+  Object.assign(tables['partenaire_notifications'][0], { type: 'avancement', message: 'Client — Travaux terminés.' });
+  expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; })).toBe(true);
+  expect(envois).toBe(0);
+});
