@@ -16,6 +16,16 @@ export function motifRappel(l: Pick<LigneSuivi, "etape">): MotifRappel | null {
   return null;
 }
 
+/**
+ * Un rappel envoyé avant la création de la facture demandait la commande : une fois la commande reçue et la facture faite,
+ * il ne doit plus s'afficher comme un rappel de réception (affichage seulement, rien n'est effacé).
+ */
+export function rappelEncoreValable(etape: number, rappelLe: string | null | undefined, factureCreeeLe: string | null | undefined): boolean {
+  if (!rappelLe) return false;
+  if (etape !== 6 || !factureCreeeLe) return true;
+  return new Date(rappelLe).getTime() >= new Date(factureCreeeLe).getTime();
+}
+
 export type LigneRappel = Pick<LigneSuivi, "cle" | "attId" | "attNumero" | "client" | "ville" | "date" | "montantHt" | "commande" | "factureNumero" | "envoyeLe" | "donneur">;
 
 const arrondi = (n: number) => Math.round(n * 100) / 100;

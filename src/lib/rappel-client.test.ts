@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { commandesManquantes, motifRappel, preparerRappel } from "./rappel-client";
+import { commandesManquantes, motifRappel, preparerRappel, rappelEncoreValable } from "./rappel-client";
 import type { LigneSuivi } from "./etape-chantier";
 
 const l = (cle: string, etape: LigneSuivi["etape"], montantHt: number, extra: Partial<LigneSuivi> = {}): LigneSuivi => ({
@@ -36,5 +36,11 @@ describe("rappel client", () => {
   });
   it("ignore un chantier sans attachement", () => {
     expect(preparerRappel([l("a", 4, 150, { attId: null })], ["a"]).commandes).toEqual([]);
+  });
+  it("n'affiche plus à la réception un rappel fait pour la commande, avant la facture", () => {
+    expect(rappelEncoreValable(6, "2026-12-16T09:19:00Z", "2026-12-18T15:00:00Z")).toBe(false);
+    expect(rappelEncoreValable(6, "2026-12-16T09:21:00Z", "2026-12-05T10:00:00Z")).toBe(true);
+    expect(rappelEncoreValable(4, "2026-12-16T09:19:00Z", null)).toBe(true);
+    expect(rappelEncoreValable(6, null, "2026-12-05T10:00:00Z")).toBe(false);
   });
 });

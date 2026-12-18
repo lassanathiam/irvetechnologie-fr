@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { rappelEncoreValable } from "./rappel-client";
 import { attachementConsulte, attachementEnvoye, chantierAAttacher, etapeChantier, nomDonneur, numeroCommandeValide, recuSansCommande, type LigneSuivi } from "./etape-chantier";
 
 const arrondi = (n: number) => Math.round(n * 100) / 100;
@@ -41,7 +42,7 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
     const rdv = new Map(rdvs.map((r) => [r.id, r]));
     const factureIds = [...new Set(listeAtt.map((a) => a.facture_id).filter(Boolean))];
     const { data: facs, error: ef } = factureIds.length
-      ? await s.from("factures").select("id, numero, statut, depose_at, paid_at, bon_commande").in("id", factureIds)
+      ? await s.from("factures").select("id, numero, statut, depose_at, paid_at, bon_commande, created_at").in("id", factureIds)
       : { data: [], error: null };
     if (ef) throw new Error(ef.message);
     const fac = new Map<string, any>((facs ?? []).map((f: any) => [f.id, f]));
@@ -74,6 +75,9 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
           attachement: true, envoye: attachementEnvoye(a), consulte: attachementConsulte(a), commande: Boolean(commande), receptionne: Boolean(r?.receptionne_at),
           facture: Boolean(factureActive), sansReception: !k, depose: Boolean(factureActive?.depose_at || a.depose_at), paye: Boolean(factureActive?.paid_at || factureActive?.statut === "payee" || a.paye_at),
         };
+        const etape = etapeChantier(etat);
+        // Rappel fait pour la commande, avant la facture : il ne vaut pas rappel de réception.
+        const rappelValable = rappelEncoreValable(etape, a.rappel_at, factureActive?.created_at);
         lignes.push({
           cle: `${a.id}|${k ?? "-"}`, rdvId: k, attId: a.id, attNumero: a.numero, ts: Boolean(a.attachement_initial_id),
           client: r?.client_nom || (k ? "Chantier" : chantiers.length ? `Autres lignes de ${a.numero}` : a.objet || a.numero),
@@ -81,9 +85,9 @@ export async function chargerSuivi(s: any): Promise<LigneSuivi[]> {
           montantHt: arrondi(montant), commande, receptionneLe: r?.receptionne_at ?? null,
           factureId: factureActive?.id ?? null, factureNumero: factureActive?.numero ?? null,
           deposeLe: factureActive?.depose_at ?? a.depose_at ?? null, payeLe: factureActive?.paid_at ?? a.paye_at ?? null,
-          envoyeLe: a.sent_at ?? null, consulteLe: a.viewed_at ?? null, derniereConsultation: a.last_viewed_at ?? null, vues: Number(a.view_count ?? 0), valideLe: a.accepted_at ?? null, rappelLe: a.rappel_at ?? null, rappels: Number(a.nb_rappels ?? 0),
+          envoyeLe: a.sent_at ?? null, consulteLe: a.viewed_at ?? null, derniereConsultation: a.last_viewed_at ?? null, vues: Number(a.view_count ?? 0), valideLe: a.accepted_at ?? null, rappelLe: rappelValable ? a.rappel_at : null, rappels: rappelValable ? Number(a.nb_rappels ?? 0) : 0,
           statutPlanning: r?.statut ?? null,
-          etape: etapeChantier(etat), recuSansCommande: recuSansCommande(etat),
+          etape, recuSansCommande: recuSansCommande(etat),
         });
       }
     }
