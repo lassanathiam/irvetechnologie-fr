@@ -399,3 +399,8 @@
 - [x] Corriger les faux doublons des suppléments absorbés dans une commande ; leur provenance est aussi respectée dans les contrôles de création, modification et facturation.
 - [x] Afficher les commandes et proposer le regroupement confirmé des attachements non facturés cochés, avec numéro et montant reçu ; aucun prix corrigé automatiquement, aucun email ni facture créé au regroupement.
 - [x] Vérifier les protections et le parcours connecté : deux attachements d’essai de 150 € réunis en un document de 300 €, deux lignes conservées, source retirée, confirmation et absence de débordement sur téléphone ; essais retirés. CA002114 / F-2026-0099 retrouvées dans Archives ; 22 tests réussis.
+
+## Point ENSIO du lundi 21 décembre 2026 — document pour Antoni
+- [x] LEVESCOT Jean-Christophe : confirmé par Lassana le 18/12, seulement 150 € à retenir (la facture de 300/350 € a été annulée, reprises faites). Déjà réglé dans la commande CST CA002105 → AT-2026-0107 → F-2026-0094 validée. Rien à réclamer, le document ne le mentionne pas.
+- [x] BOCLAUD : confirmé par Lassana le 18/12, rien à réclamer, reste hors du document.
+- [ ] THERET, DE SOUZA, BOURGUET : montants en attente de la réponse de Lassana avant envoi du document.
