@@ -387,3 +387,9 @@
 ## Rappel ENSIO en un bloc — 16 décembre 2026
 - [x] Regrouper les attachements envoyés et consultés sans commande, avec les filtres existants et « Tout cocher ».
 - [x] Vérifier la sélection groupée : 48 lignes ENSIO cochées, rappel unique confirmé puis annulé sans envoi ; ordinateur et téléphone, compte d’essai temporaire, droits retirés.
+
+## Commandes ENSIO reçues — 18 décembre 2026
+- [x] CA002076, CA002078, CA002104, CA002115 (regroupée GUILLET + LE NOZAHIC TS) facturées F-2026-0090 à 0093 ; CA002118 rattachée à F-2026-0045.
+- [ ] CA002114 (GUILLEBOT, MARCOUYEUX, KERNES TS) : attend la décision sur l'écart KERNES 65 € commandés / 100 € déjà facturés (F-2026-0042).
+- [ ] 5 commandes restantes : attendent l'envoi des fichiers.
+- [ ] Notifications : enregistrement du téléphone Android périmé en quelques heures ; attend un nouvel essai depuis le téléphone.
