@@ -28,6 +28,15 @@ describe("doublons d'attachements", () => {
   test("autre client = pas un doublon", () => {
     expect(raisonDoublon(att({ id: "a", lignes: ligne("r1") }), att({ id: "b", client_nom: "AXIANS", lignes: ligne("r1") }))).toBeNull();
   });
+  test("un TS absorbé dans une commande ne répète pas son attachement initial", () => {
+    const initial = att({ id: "initial", lignes: ligne("kernes") });
+    const groupe = att({ id: "groupe", lignes: [...ligne("guillebot"), { ...ligne("kernes")[0]!, tes: true, description: "KERNES — attachement initial AT-2026-0022" }] });
+    expect(raisonDoublon(initial, groupe)).toBeNull();
+    expect(raisonDoublon(initial, att({ id: "autre", lignes: [{ ...ligne("kernes")[0]!, tes: true, description: "TS (AT-2026-0022) · KERNES" }] }))).toBeNull();
+  });
+  test("un supplément de câble sans provenance TS ne masque pas un vrai doublon", () => {
+    expect(raisonDoublon(att({ id: "a", lignes: ligne("r1") }), att({ id: "b", lignes: [{ ...ligne("r1")[0]!, tes: true, description: "Câble supplémentaire" }] }))).toEqual({ type: "chantier", chantiers: ["r1"] });
+  });
   test("on garde le facturé, puis l'envoyé, puis celui relié à un chantier", () => {
     expect(aGarder(att({ id: "a", lignes: ligne("r1") }), att({ id: "b", lignes: ligne("r1"), facture_id: "f" })).id).toEqual("b");
     expect(aGarder(att({ id: "a", lignes: ligne("r1") }), att({ id: "b", lignes: ligne("r1"), sent_at: "2026-11-21" })).id).toEqual("b");

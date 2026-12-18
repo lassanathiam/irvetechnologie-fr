@@ -5,7 +5,7 @@ import { computeTotals } from "@/lib/billing";
 import { cleCommande } from "@/lib/attachement-suivi";
 import { blocageAnnulation } from "@/lib/attachement-statut";
 import { preparerLignesTs } from "@/lib/attachement-ts";
-import { chantiersDe, doublonsPour, pairesDoublons, type AttPourDoublon, type RaisonDoublon } from "@/lib/doublons-attachement";
+import { chantiersDe, chantiersOrdinaires, ligneTsRegroupee, doublonsPour, pairesDoublons, type AttPourDoublon, type RaisonDoublon } from "@/lib/doublons-attachement";
 import { nomDonneur } from "@/lib/etape-chantier";
 import { MESSAGE_CLIENT_MAX } from "@/lib/message-attachement";
 
@@ -55,12 +55,12 @@ async function chargerPourDoublons(supabase: any, client?: string) {
   const ids = atts.map((a: any) => a.id);
   const lignes: any[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const q = await supabase.from("attachement_items").select("attachement_id, libelle, quantite, prix_unitaire, rendezvous_id").in("attachement_id", ids.slice(i, i + 200));
+    const q = await supabase.from("attachement_items").select("attachement_id, libelle, quantite, prix_unitaire, rendezvous_id, tes, description").in("attachement_id", ids.slice(i, i + 200));
     if (q.error) throw new Error(q.error.message);
     lignes.push(...(q.data ?? []));
   }
   const parAtt = new Map<string, AttPourDoublon["lignes"]>();
-  for (const l of lignes) parAtt.set(l.attachement_id, [...(parAtt.get(l.attachement_id) ?? []), { libelle: l.libelle ?? "", quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire), rendezvous_id: l.rendezvous_id ?? null }]);
+  for (const l of lignes) parAtt.set(l.attachement_id, [...(parAtt.get(l.attachement_id) ?? []), { libelle: l.libelle ?? "", quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire), rendezvous_id: l.rendezvous_id ?? null, tes: Boolean(l.tes), description: l.description ?? null }]);
   const liste: AttPourDoublon[] = atts.map((a: any) => ({ ...a, total_ht: Number(a.total_ht ?? 0), lignes: parAtt.get(a.id) ?? [] }));
   const rdvIds = [...new Set(liste.flatMap((a) => chantiersDe(a)))];
   const noms = new Map<string, string>();
@@ -427,7 +427,7 @@ export const createAttachement = createServerFn({ method: "POST" })
     const items = data.items.map((item) => ({ ...item, tva: data.autoliquidation ? 0 : 20 }));
     const prisC = await commandeDejaUtilisee(context.supabase, data.bon_commande);
     if (prisC) throw new Error(erreurCommande(data.bon_commande!, prisC));
-    const doublons = await autresAttachementsDesChantiers(context.supabase, [data.rendezvous_id, ...items.map((i) => i.rendezvous_id)]);
+    const doublons = await autresAttachementsDesChantiers(context.supabase, chantiersOrdinaires({ rendezvous_id: data.rendezvous_id ?? null, lignes: items.map((i) => ({ ...i, rendezvous_id: i.rendezvous_id ?? null })) }));
     if (doublons.bloquants.length) throw new Error(`Déjà dans un attachement envoyé ou facturé : ${listeDoublons(doublons.bloquants)}. Pour un supplément, créez un TS depuis cet attachement.`);
     if (!data.confirmer_doublon) {
       const { liste, noms } = await chargerPourDoublons(context.supabase, data.client_nom);
@@ -481,7 +481,7 @@ async function autresAttachementsDesChantiers(supabase: any, rdvIds: (string | n
   if (!ids.length) return vide;
   const [direct, lignes, rdvs] = await Promise.all([
     supabase.from("attachements_travaux").select("id, numero, statut, facture_id, attachement_initial_id, rendezvous_id").in("rendezvous_id", ids),
-    supabase.from("attachement_items").select("rendezvous_id, attachements_travaux!inner(id, numero, statut, facture_id, attachement_initial_id)").in("rendezvous_id", ids),
+    supabase.from("attachement_items").select("rendezvous_id, tes, description, attachements_travaux!inner(id, numero, statut, facture_id, attachement_initial_id)").in("rendezvous_id", ids),
     supabase.from("rendezvous").select("id, client_nom").in("id", ids),
   ]);
   for (const q of [direct, lignes, rdvs]) if (q.error) throw new Error(q.error.message);
@@ -495,7 +495,7 @@ async function autresAttachementsDesChantiers(supabase: any, rdvIds: (string | n
     if (a.facture_id) vide.factures.push(e);
   };
   for (const a of direct.data ?? []) ajouter(a, a.rendezvous_id);
-  for (const l of lignes.data ?? []) ajouter((l as any).attachements_travaux, (l as any).rendezvous_id);
+  for (const l of lignes.data ?? []) if (!ligneTsRegroupee(l)) ajouter((l as any).attachements_travaux, (l as any).rendezvous_id);
   return vide;
 }
 const listeDoublons = (l: { numero: string; client: string }[]) => [...new Set(l.map((x) => `${x.client} (${x.numero})`))].join(", ");
@@ -518,7 +518,7 @@ export const updateAttachement = createServerFn({ method: "POST" })
     const prisC = await commandeDejaUtilisee(context.supabase, data.bon_commande, { attId: id });
     if (prisC) throw new Error(erreurCommande(data.bon_commande!, prisC));
     const items = rawItems.map((item) => ({ ...item, tva: data.autoliquidation ? 0 : 20 }));
-    const doublons = await autresAttachementsDesChantiers(context.supabase, [data.rendezvous_id, ...items.map((i) => i.rendezvous_id)], id);
+    const doublons = await autresAttachementsDesChantiers(context.supabase, chantiersOrdinaires({ rendezvous_id: data.rendezvous_id ?? null, lignes: items.map((i) => ({ ...i, rendezvous_id: i.rendezvous_id ?? null })) }), id);
     if (doublons.bloquants.length) throw new Error(`Déjà dans un autre attachement envoyé ou facturé : ${listeDoublons(doublons.bloquants)}. Pour un supplément, créez un TS depuis cet attachement.`);
     const totals = computeTotals(items, 0);
     const { error } = await context.supabase.from("attachements_travaux").update({
@@ -614,7 +614,7 @@ async function convertirEnFacture(context: { supabase: any; userId: string }, da
     if (prisC) throw new Error(`${attachment.numero} non facturé : ${erreurCommande(attachment.bon_commande, prisC)}`);
     if (!attachment.attachement_initial_id) {
       // Un chantier ne se facture qu'une fois : un supplément passe par un TS.
-      const doublons = await autresAttachementsDesChantiers(context.supabase, [attachment.rendezvous_id, ...(items ?? []).map((i: any) => i.rendezvous_id)], attachment.id);
+      const doublons = await autresAttachementsDesChantiers(context.supabase, chantiersOrdinaires({ rendezvous_id: attachment.rendezvous_id ?? null, lignes: items ?? [] }), attachment.id);
       if (doublons.factures.length) throw new Error(`${attachment.numero} non facturé : déjà facturé dans ${listeDoublons(doublons.factures)}. Annulez le doublon ou passez par un TS.`);
     }
     const today = new Date();

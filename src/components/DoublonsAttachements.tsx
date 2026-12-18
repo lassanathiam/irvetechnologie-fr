@@ -26,7 +26,7 @@ export function DoublonsAttachements() {
   const listFn = useServerFn(listDoublonsAttachements); const supprimerFn = useServerFn(supprimerAttachement);
   const q = useQuery({ queryKey: ["attachements-doublons"], queryFn: () => listFn() });
   const [ignores, setIgnores] = useState<string[]>([]);
-  const [ouvert, setOuvert] = useState(true);
+  const [ouvert, setOuvert] = useState(false);
   const [enCours, setEnCours] = useState<string | null>(null);
   useEffect(() => { try { setIgnores(JSON.parse(localStorage.getItem(CLE_IGNORES) ?? "[]")); } catch { /* rien */ } }, []);
   const ignorer = (cles: string[]) => setIgnores((cur) => { const n = [...new Set([...cur, ...cles])]; try { localStorage.setItem(CLE_IGNORES, JSON.stringify(n)); } catch { /* rien */ } return n; });
@@ -50,10 +50,10 @@ export function DoublonsAttachements() {
       <h2 className="flex flex-1 items-center gap-2 text-lg font-semibold"><AlertTriangle className="h-5 w-5 text-destructive" /> Doublons possibles ({groupes.length})</h2>
     </button>
     {ouvert && <>
-      <p className="text-sm text-muted-foreground">Ces attachements portent le même chantier, ou sont identiques (même semaine, mêmes lignes, même montant) alors que l’un n’est relié à aucun chantier. Rien n’est supprimé sans votre accord.</p>
+      <p className="text-sm text-muted-foreground">Vérifications séparées de vos commandes regroupées : ces documents semblent répéter une prestation. Les suppléments avec leur provenance sont exclus. Rien n’est supprimé sans votre accord.</p>
       <ul className="space-y-3">{groupes.map((g0) => { const surs = g0.filter((p) => !proposes.has(p.garder.id)); const g = surs.length ? surs : g0; const d = g[0]!.doublon; const garder = g[0]!.garder; return <li key={d.id} className="rounded-md border border-border p-3 space-y-2">
         <p className="text-sm font-semibold">{d.raison === "chantier" ? "Même chantier dans deux attachements" : "Attachement identique à un autre"} · {g[0]!.client}</p>
-        <div className="grid gap-2 sm:grid-cols-2"><Fiche d={d} titre="Doublon proposé à la suppression" /><div className="space-y-2">{g.map((p) => <Fiche key={p.garder.id} d={p.garder} titre="Déjà existant, à garder" />)}</div></div>
+        <div className="grid gap-2 sm:grid-cols-2"><Fiche d={d} titre="Document à vérifier" /><div className="space-y-2">{g.map((p) => <Fiche key={p.garder.id} d={p.garder} titre="Document portant la même prestation" />)}</div></div>
         <div className="flex flex-wrap gap-2">
           {!d.facture && !d.envoye
             ? <Button size="sm" variant="destructive" disabled={enCours !== null} onClick={() => void supprimer(d, garder)}>{enCours === d.id ? <Loader2 className="animate-spin" /> : <Trash2 />} Supprimer {d.numero}</Button>

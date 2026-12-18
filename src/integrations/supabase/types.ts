@@ -3498,6 +3498,15 @@ export type Database = {
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      regrouper_attachements_commande: {
+        Args: {
+          p_base: string
+          p_commande: string
+          p_ids: string[]
+          p_montant: number
+        }
+        Returns: string
+      }
       sous_traitant_des_intervenants: {
         Args: { _cles: string[] }
         Returns: string

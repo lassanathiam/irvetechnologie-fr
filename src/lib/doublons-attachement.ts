@@ -7,7 +7,7 @@
 import { nomDonneur } from "@/lib/etape-chantier";
 import { numeroSemaine } from "@/lib/recherche-periode";
 
-export type LigneDoublon = { libelle: string; quantite: number; prix_unitaire: number; rendezvous_id: string | null };
+export type LigneDoublon = { libelle: string; quantite: number; prix_unitaire: number; rendezvous_id: string | null; tes?: boolean; description?: string | null };
 export type AttPourDoublon = {
   id: string;
   numero: string;
@@ -52,12 +52,20 @@ const signature = (lignes: LigneDoublon[]) =>
 
 const comparable = (a: AttPourDoublon) => a.statut !== "annule" && !a.attachement_initial_id;
 
+/** Un TS absorbé garde sa provenance : il ne répète pas la prestation initiale. */
+export const ligneTsRegroupee = (l: { tes?: boolean; description?: string | null }) => l.tes === true && (/^TS\s*\(/i.test(l.description ?? "") || /attachement initial\s+AT-/i.test(l.description ?? ""));
+
+export function chantiersOrdinaires(a: Pick<AttPourDoublon, "rendezvous_id" | "lignes">): string[] {
+  const lignes = a.lignes.filter((l) => !ligneTsRegroupee(l));
+  return chantiersDe({ rendezvous_id: lignes.length || !a.lignes.length ? a.rendezvous_id : null, lignes });
+}
+
 /** Raison pour laquelle deux attachements sont un doublon possible, ou null. */
 export function raisonDoublon(a: AttPourDoublon, b: AttPourDoublon): RaisonDoublon | null {
   if (a.id === b.id || !comparable(a) || !comparable(b)) return null;
   if (nomDonneur(a.client_nom) !== nomDonneur(b.client_nom)) return null;
-  const cb = new Set(chantiersDe(b));
-  const communs = chantiersDe(a).filter((c) => cb.has(c));
+  const cb = new Set(chantiersOrdinaires(b));
+  const communs = chantiersOrdinaires(a).filter((c) => cb.has(c));
   if (communs.length) return { type: "chantier", chantiers: communs };
   if (!aLigneSansChantier(a) && !aLigneSansChantier(b)) return null;
   const sa = semaineDe(a);

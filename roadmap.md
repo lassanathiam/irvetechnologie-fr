@@ -394,3 +394,8 @@
 - [x] CA002105 (10 chantiers), CA002116 (4) et CA002117 (7) regroupées et facturées, totaux identiques aux commandes.
 - [x] CA002110 et CA002112 regroupées et facturées avec l'accord de Lassana ; anciennes factures séparées non envoyées annulées (0039, 0040, 0044, 0050, 0054, 0055, 0061).
 - [ ] Notifications : enregistrement du téléphone Android périmé en quelques heures ; attend un nouvel essai depuis le téléphone.
+
+## Regroupement autonome des attachements — 18 décembre 2026
+- [x] Corriger les faux doublons des suppléments absorbés dans une commande ; leur provenance est aussi respectée dans les contrôles de création, modification et facturation.
+- [x] Afficher les commandes et proposer le regroupement confirmé des attachements non facturés cochés, avec numéro et montant reçu ; aucun prix corrigé automatiquement, aucun email ni facture créé au regroupement.
+- [x] Vérifier les protections et le parcours connecté : deux attachements d’essai de 150 € réunis en un document de 300 €, deux lignes conservées, source retirée, confirmation et absence de débordement sur téléphone ; essais retirés. CA002114 / F-2026-0099 retrouvées dans Archives ; 22 tests réussis.
