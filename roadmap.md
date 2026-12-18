@@ -392,5 +392,5 @@
 - [x] CA002076, CA002078, CA002104, CA002115 (regroupée GUILLET + LE NOZAHIC TS) facturées F-2026-0090 à 0093 ; CA002118 rattachée à F-2026-0045.
 - [ ] CA002114 (GUILLEBOT, MARCOUYEUX, KERNES TS) : attend la décision sur l'écart KERNES 65 € commandés / 100 € déjà facturés (F-2026-0042).
 - [x] CA002105 (10 chantiers), CA002116 (4) et CA002117 (7) regroupées et facturées, totaux identiques aux commandes.
-- [ ] CA002110 (BEDANE, MOUSTER TS, PRUVOST) et CA002112 (BELDENT, BOISSE, ROUDRIC/BROUDIC, BURNEL, HAMDOUI, KERSBERT TS, OHMANN, RENARD, LE PODER/RIANTEC) : attendent l'accord pour annuler les anciennes factures non envoyées (F-2026-0039, 0044, 0050, 0061, 0055, 0040, 0054) et refaire une facture par commande.
+- [x] CA002110 et CA002112 regroupées et facturées avec l'accord de Lassana ; anciennes factures séparées non envoyées annulées (0039, 0040, 0044, 0050, 0054, 0055, 0061).
 - [ ] Notifications : enregistrement du téléphone Android périmé en quelques heures ; attend un nouvel essai depuis le téléphone.
