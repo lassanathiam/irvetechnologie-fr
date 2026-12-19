@@ -2,7 +2,7 @@ import * as React from "react";
 import { Body, Container, Head, Heading, Hr, Html, Link, Preview, Section, Text } from "@react-email/components";
 import type { TemplateEntry } from "./registry";
 import { COMPANY } from "@/lib/company";
-import { MESSAGE_SIGNATURE_PV } from "@/lib/lien-pv";
+import { MESSAGE_SIGNATURE_PV, equipeClientPv } from "@/lib/lien-pv";
 
 type Data = {
   modele_nom: string;
@@ -12,6 +12,7 @@ type Data = {
   rapport_url: string;
   zip_url?: string | null;
   signature_a_demander?: boolean;
+  equipe_client?: string;
 };
 
 const btn = {
@@ -27,6 +28,7 @@ const btn = {
 } as const;
 
 function RapportDonneurEmail(data: Data) {
+  const equipe = data.equipe_client !== undefined ? equipeClientPv(data.equipe_client) : null;
   const ligne = (label: string, v?: string | null) =>
     v ? <Text style={{ fontSize: 14, margin: "4px 0" }}><strong>{label} :</strong> {v}</Text> : null;
   return (
@@ -35,7 +37,7 @@ function RapportDonneurEmail(data: Data) {
       <Preview>{data.signature_a_demander ? `PV à signer — ${data.client_nom ?? ''}` : `Retour de travaux — ${data.client_nom ?? ""} — rapport signé disponible`}</Preview>
       <Body style={{ backgroundColor: "#ffffff", fontFamily: "Arial, sans-serif", color: "#0f172a" }}>
         <Container style={{ padding: "24px", maxWidth: 580 }}>
-          <Text style={{ fontSize: 13, color: "#00a86b", fontWeight: "bold", margin: 0 }}>Borne de l&apos;Ouest — {COMPANY.raisonSociale}</Text>
+          <Text style={{ fontSize: 13, color: "#00a86b", fontWeight: "bold", margin: 0 }}>{equipe ?? <>Borne de l&apos;Ouest — {COMPANY.raisonSociale}</>}</Text>
           <Heading style={{ fontSize: 20, margin: "8px 0 16px" }}>{data.signature_a_demander ? 'Votre PV de réception à signer' : 'Retour de travaux : intervention terminée'}</Heading>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>Bonjour,</Text>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>
@@ -54,10 +56,10 @@ function RapportDonneurEmail(data: Data) {
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>
             Nous restons à votre disposition pour tout complément d&apos;information.
           </Text>
-          <Text style={{ fontSize: 14, lineHeight: "22px" }}>Cordialement,<br />L&apos;équipe Borne de l&apos;Ouest</Text>
+          <Text style={{ fontSize: 14, lineHeight: "22px" }}>Cordialement,<br />L&apos;équipe {equipe ?? 'Borne de l’Ouest'}</Text>
           <Hr />
           <Text style={{ fontSize: 11, color: "#667", lineHeight: "17px" }}>
-            {COMPANY.raisonSociale} · {COMPANY.adresse}, {COMPANY.cpVille} · {COMPANY.telephone} · {COMPANY.email}<br />
+            {!equipe || equipe === 'IRVE Technologie' ? <>{COMPANY.raisonSociale} · {COMPANY.adresse}, {COMPANY.cpVille} · {COMPANY.telephone} · {COMPANY.email}<br /></> : null}
             {COMPANY.qualifications}
           </Text>
         </Container>

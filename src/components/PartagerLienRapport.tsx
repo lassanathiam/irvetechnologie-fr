@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { smsLien } from "@/lib/contact-client";
-import { MESSAGE_SIGNATURE_PV } from "@/lib/lien-pv";
+import { messageClientPv } from "@/lib/lien-pv";
 
-export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", envoyerEmail, signatureDemandee = false }: {
+export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", envoyerEmail, signatureDemandee = false, equipeClient }: {
   obtenirLien: () => Promise<string>; nom: string; telephone?: string | null;
   email?: string; envoyerEmail?: (destinataire: string) => Promise<unknown>;
   signatureDemandee?: boolean;
+  equipeClient?: string;
 }) {
   const [destinataire, setDestinataire] = useState(email);
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", e
     try {
       const url = await obtenirLien();
       setLien(url);
-      const texte = signatureDemandee ? `Bonjour ${nom},\n\n${MESSAGE_SIGNATURE_PV}\n\n${url}\n\nCordialement,\nL’équipe Borne de l’Ouest — IRVE Technologie` : `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
+      const texte = equipeClient !== undefined || signatureDemandee ? messageClientPv(nom, url, signatureDemandee, equipeClient ?? '') : `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
       if (action === "email") {
         if (envoyerEmail) await envoyerEmail(destinataire);
         else {
@@ -34,7 +35,7 @@ export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", e
         if (!sms) throw new Error("Aucun numéro mobile : copiez le lien pour le transmettre.");
         if (window.confirm(`Ouvrir un SMS vers ${telephone} avec le lien du rapport ?`)) window.location.href = sms;
       } else if (action === "partager" && navigator.share) {
-        await navigator.share({ title: "Rapport de fin de chantier", text: `Rapport — ${nom}`, url });
+        await navigator.share({ title: "Rapport de fin de chantier", text: texte, url });
       } else {
         await navigator.clipboard.writeText(url);
         toast.success("Lien copié.");

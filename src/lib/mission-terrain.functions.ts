@@ -277,8 +277,8 @@ export const retirerPhotoMission=createServerFn({method:'POST'}).inputValidator(
 });
 export const lirePvMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.extend({modele_id:z.string().uuid().optional()}).parse(raw)).handler(async({data})=>{
   const {pvMission}=await import('./mission-terrain.server');
-  const {modele,modeles,rempli,rdv}=await pvMission(data);
-  return {modele,modeles:modeles.map(m=>({id:m.id,nom:m.nom})),rempli,client:rdv.client_nom,telephone:rdv.client_telephone,email:rdv.client_email,adresse:rdv.adresse,cp_ville:rdv.cp_ville,type:rdv.type,technicien:rdv.technicien,reseau_client:rdv.reseau_client};
+  const {modele,modeles,rempli,rdv,equipe_client}=await pvMission(data);
+  return {modele,modeles:modeles.map(m=>({id:m.id,nom:m.nom})),rempli,client:rdv.client_nom,telephone:rdv.client_telephone,email:rdv.client_email,adresse:rdv.adresse,cp_ville:rdv.cp_ville,type:rdv.type,technicien:rdv.technicien,reseau_client:rdv.reseau_client,equipe_client};
 });
 export const enregistrerPvMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({modele_id:z.string().uuid().optional(),valeurs:z.record(z.string(),z.union([z.string().max(4000),z.boolean(),z.null()])),signature_client:z.string().max(1_500_000).nullable(),signature_technicien:z.string().max(1_500_000).nullable(),signataire_nom:z.string().trim().max(160)}).parse(raw)).handler(async({data})=>{
   const {pvMission,dossierMission}=await import('./mission-terrain.server');
@@ -293,11 +293,11 @@ export const enregistrerPvMission=createServerFn({method:'POST'}).inputValidator
 });
 export const envoyerPvClientMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({destinataire:z.string().trim().email().max(255)}).parse(raw)).handler(async({data})=>{
   const {pvMission}=await import('./mission-terrain.server');
-  const {rdv,modele,rempli}=await pvMission(data);
+  const {rdv,modele,rempli,equipe_client}=await pvMission(data);
   if(!modele || !rempli) throw new Error('Enregistrez le PV avant de l’envoyer.');
   const {sendTemplateEmail}=await import('./email-templates/send-email');
   const {lienClientPv}=await import('./lien-pv');
-  const resultat=await sendTemplateEmail('rapport-donneur',data.destinataire,{idempotencyKey:`pv-client-mission-${rempli.id}-${crypto.randomUUID()}`,templateData:{modele_nom:modele.nom,donneur_ordre:modele.donneur_ordre,client_nom:rdv.client_nom,adresse:[rdv.adresse,rdv.cp_ville].filter(Boolean).join(', '),rapport_url:lienClientPv('https://irvetechnologie.fr',rempli.public_token,rempli.signature_client),signature_a_demander:!rempli.signature_client,zip_url:null}});
+  const resultat=await sendTemplateEmail('rapport-donneur',data.destinataire,{idempotencyKey:`pv-client-mission-${rempli.id}-${crypto.randomUUID()}`,templateData:{modele_nom:modele.nom,donneur_ordre:modele.donneur_ordre,equipe_client,client_nom:rdv.client_nom,adresse:[rdv.adresse,rdv.cp_ville].filter(Boolean).join(', '),rapport_url:lienClientPv('https://irvetechnologie.fr',rempli.public_token,rempli.signature_client),signature_a_demander:!rempli.signature_client,zip_url:null}});
   if(!resultat.sent) throw new Error('Email non envoyé (adresse bloquée ou service indisponible).');
   return {ok:true};
 });

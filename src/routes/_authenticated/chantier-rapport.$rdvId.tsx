@@ -25,7 +25,7 @@ import { pvPourReseau, normaliserStructure, valeursConformite } from "@/lib/rapp
 import { estTotal } from "@/lib/cri-total";
 import { smsLien } from "@/lib/contact-client";
 import { PartagerLienRapport } from "@/components/PartagerLienRapport";
-import { lienClientPv } from '@/lib/lien-pv';
+import { lienClientPv, messageClientPv } from '@/lib/lien-pv';
 
 export const Route = createFileRoute("/_authenticated/chantier-rapport/$rdvId")({
   head: () => ({
@@ -268,7 +268,7 @@ function RapportChantierPageInner() {
       </div>
 
       {modele && <div className="flex flex-wrap gap-2 print:hidden">
-        <PartagerLienRapport nom={nomClient || data.rdv.client_nom} telephone={data.rdv.client_telephone} email={emailClient} signatureDemandee={!sigC}
+        <PartagerLienRapport nom={nomClient || data.rdv.client_nom} telephone={data.rdv.client_telephone} email={emailClient} equipeClient={data.equipe_client} signatureDemandee={!sigC}
           obtenirLien={async () => {
             const r = await save.mutateAsync();
             return lienClientPv('https://irvetechnologie.fr', r.public_token, sigC);
@@ -426,7 +426,7 @@ function RapportChantierPageInner() {
                 onClick={async () => {
                   const r = await save.mutateAsync();
                   const lien = `${window.location.origin}/signer-pv/${r.public_token}`;
-                  const msg = `Bonjour ${nomClient}, merci de signer le PV de réception de votre borne : ${lien}\nIRVE Technologie`;
+                  const msg = messageClientPv(nomClient, lien, true, data.equipe_client);
                   const sms = smsLien(data.rdv.client_telephone, msg);
                   if (!sms) {
                     await navigator.clipboard?.writeText(lien).catch(() => {});
@@ -462,7 +462,7 @@ function RapportChantierPageInner() {
                   onClick={async () => {
                     const token = publicToken ?? (await save.mutateAsync()).public_token;
                     const lien = lienClientPv('https://irvetechnologie.fr', token, sigC);
-                    const msg = sigC ? `Bonjour ${nomClient}, voici votre PV de réception signé : ${lien}\nIRVE Technologie` : `Bonjour ${nomClient}, merci de signer votre PV de réception : ${lien}\nIRVE Technologie`;
+                    const msg = messageClientPv(nomClient, lien, !sigC, data.equipe_client);
                     const sms = smsLien(data.rdv.client_telephone, msg);
                     if (!sms) {
                       await navigator.clipboard?.writeText(lien).catch(() => {});

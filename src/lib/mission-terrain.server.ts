@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { missionAffectee, missionModifiable, positionMissionVisible } from './mission-terrain';
 import { choisirModelePv } from './rapport-modeles';
+import { equipeClientPv } from './lien-pv';
 export const MISSION_SELECT = 'id,partenaire_id,titre,client_nom,client_email,client_telephone,adresse,cp_ville,date_debut,creneau_fin,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_m,metrage_inclus_m,metrage_reel_m,retour_observations,retour_delestage,retour_repartiteur,maintenance_type,retour_articles,materiel_statut,mission_technicien_id,archive,interne_partenaire,updated_at';
 export async function hashSecret(secret: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -48,7 +49,13 @@ export async function pvMission(data: {token:string;session:string;id:string;mod
   if(data.modele_id && rempli && (rempli.signature_client || rempli.signature_technicien) && data.modele_id!==rempli.modele_id) throw new Error('Le PV déjà signé conserve son modèle.');
   const modele=choisirModelePv(modeles??[],rdv.reseau_client,existant,data.modele_id);
   if(data.modele_id && modele?.id!==data.modele_id) throw new Error('Ce modèle ne correspond pas au PV de ce chantier.');
-  return {tech,db,rdv,modele,modeles:modeles??[],rempli};
+  let equipe_client = equipeClientPv(rdv.partenaire);
+  if (rdv.partenaire_id) {
+    const {data:partenaire,error:partenaireError}=await db.from('partenaires').select('nom').eq('id',rdv.partenaire_id).maybeSingle();
+    if(partenaireError) throw new Error('Lecture du donneur d’ordre impossible.');
+    equipe_client = equipeClientPv(partenaire?.nom || rdv.partenaire);
+  }
+  return {tech,db,rdv,modele,modeles:modeles??[],rempli,equipe_client};
 }
 export async function positionsCollegues(data:{token:string;session:string;tournee_id:string}) {
   const {tech,db}=await accesMission(data);

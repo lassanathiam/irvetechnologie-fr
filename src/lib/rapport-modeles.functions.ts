@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { normaliserStructure, choisirModelePv } from "./rapport-modeles";
 import type { Json } from "@/integrations/supabase/types";
-import { lienClientPv } from './lien-pv';
+import { lienClientPv, equipeClientPv } from './lien-pv';
 
 function siteBase() {
   return (process.env["PUBLIC_SITE_URL"]?.trim() || "https://www.irvetechnologie.fr").replace(/\/$/, "");
@@ -213,9 +213,12 @@ export const getRapportChantier = createServerFn({ method: "POST" })
     }
     const modele = choisirModelePv(modeles, rdvQ.data.reseau_client, existant);
     let email_donneur: string | null = null;
+    let equipe_client = equipeClientPv(rdvQ.data.partenaire);
     const { data: rdvP } = await context.supabase.from("rendezvous").select("partenaire_id").eq("id", data.rendezvous_id).maybeSingle();
     if (rdvP?.partenaire_id) {
-      const { data: p } = await context.supabase.from("partenaires").select("email").eq("id", rdvP.partenaire_id).maybeSingle();
+      const { data: p, error: partenaireError } = await context.supabase.from("partenaires").select("nom, email").eq("id", rdvP.partenaire_id).maybeSingle();
+      if (partenaireError) throw new Error("Lecture du donneur d’ordre impossible.");
+      equipe_client = equipeClientPv(p?.nom || rdvQ.data.partenaire);
       email_donneur = p?.email?.trim() || null;
     }
     const { data: donneursRows } = await context.supabase
@@ -224,7 +227,7 @@ export const getRapportChantier = createServerFn({ method: "POST" })
       .eq("actif", true)
       .order("nom", { ascending: true });
     const donneurs = [...new Set([...(donneursRows ?? []).map((p) => p.nom), ...modeles.map((m) => m.donneur_ordre)])].sort((a, b) => a.localeCompare(b, "fr"));
-    return { rdv: rdvQ.data, modeles, modele: modele ?? null, rempli, email_donneur, donneurs };
+    return { rdv: rdvQ.data, modeles, modele: modele ?? null, rempli, email_donneur, donneurs, equipe_client };
   });
 
 export const enregistrerRapportRempli = createServerFn({ method: "POST" })
@@ -364,16 +367,25 @@ export const envoyerPvAuClient = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!r) throw new Error("Rapport introuvable.");
-    const [{ data: modele }, { data: rdv }] = await Promise.all([
+    const [{ data: modele }, rdvResult] = await Promise.all([
       context.supabase.from("rapport_modeles").select("nom, donneur_ordre").eq("id", r.modele_id).maybeSingle(),
       r.rendezvous_id
-        ? context.supabase.from("rendezvous").select("client_nom, adresse, cp_ville").eq("id", r.rendezvous_id).maybeSingle()
-        : Promise.resolve({ data: null }),
+        ? context.supabase.from("rendezvous").select("client_nom, adresse, cp_ville, partenaire, partenaire_id").eq("id", r.rendezvous_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
     ]);
+    if (rdvResult.error || (r.rendezvous_id && !rdvResult.data)) throw new Error('Lecture du chantier impossible.');
+    const rdv = rdvResult.data;
+    let equipe_client = equipeClientPv(rdv?.partenaire);
+    if (rdv?.partenaire_id) {
+      const { data: partenaire, error: partenaireError } = await context.supabase.from('partenaires').select('nom').eq('id', rdv.partenaire_id).maybeSingle();
+      if (partenaireError) throw new Error('Lecture du donneur d’ordre impossible.');
+      equipe_client = equipeClientPv(partenaire?.nom || rdv.partenaire);
+    }
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const res = await sendTemplateEmail("rapport-donneur", data.destinataire, {
       idempotencyKey: `pv-client-${r.id}-${data.destinataire}-${crypto.randomUUID()}`,
       templateData: {
+        equipe_client,
         modele_nom: modele?.nom ?? "PV de réception",
         donneur_ordre: modele?.donneur_ordre ?? "",
         client_nom: rdv?.client_nom ?? "",
