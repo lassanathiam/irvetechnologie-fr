@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { fusionnerSignatures } from "./signatures-pv";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { normaliserStructure, modelePourPartenaire, modelePourReseau } from "./rapport-modeles";
+import { normaliserStructure, choisirModelePv } from "./rapport-modeles";
 import type { Json } from "@/integrations/supabase/types";
 
 function siteBase() {
@@ -204,15 +204,13 @@ export const getRapportChantier = createServerFn({ method: "POST" })
     if (!rdvQ.data) throw new Error("Chantier introuvable.");
     const modeles = modQ.data ?? [];
     const rempli = rempQ.data?.[0] ?? null;
-    let modele =
-      (rempli && modeles.find((m) => m.id === rempli.modele_id)) ||
-      modelePourReseau(modeles, rdvQ.data.reseau_client) ||
-      modelePourPartenaire(modeles, rdvQ.data.partenaire);
+    let existant = (rempli && modeles.find((m) => m.id === rempli.modele_id)) || null;
     // Le rapport en cours peut utiliser un PV à usage unique (hors liste) : on le recharge à part.
-    if (!modele && rempli) {
+    if (!existant && rempli) {
       const { data: m } = await context.supabase.from("rapport_modeles").select("*").eq("id", rempli.modele_id).maybeSingle();
-      modele = m ?? null;
+      existant = m ?? null;
     }
+    const modele = choisirModelePv(modeles, rdvQ.data.reseau_client, existant);
     let email_donneur: string | null = null;
     const { data: rdvP } = await context.supabase.from("rendezvous").select("partenaire_id").eq("id", data.rendezvous_id).maybeSingle();
     if (rdvP?.partenaire_id) {
@@ -247,6 +245,19 @@ export const enregistrerRapportRempli = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     // Une signature déjà posée (client via SMS ou sur place, technicien) n'est jamais effacée
     // par un enregistrement, même après la fermeture du dossier : seule une nouvelle signature la remplace.
+    const { data: chantier, error: chantierError } = await context.supabase.from('rendezvous').select('reseau_client').eq('id', data.rendezvous_id).maybeSingle();
+    if (chantierError || !chantier) throw new Error('Chantier introuvable.');
+    const { data: anciens, error: anciensError } = await context.supabase.from('rapport_remplis').select('id,modele_id,signature_client,signature_technicien').eq('rendezvous_id', data.rendezvous_id).order('created_at', { ascending: false }).limit(1);
+    if (anciensError) throw new Error('Lecture du PV impossible.');
+    const ancien = anciens?.[0];
+    if (ancien && (ancien.signature_client || ancien.signature_technicien) && (data.id !== ancien.id || data.modele_id !== ancien.modele_id)) throw new Error('Le PV déjà signé conserve son modèle.');
+    const { data: disponibles, error: modelesError } = await context.supabase.from('rapport_modeles').select('id,actif,reseaux').eq('actif', true).eq('usage_unique', false);
+    if (modelesError) throw new Error('Lecture des modèles impossible.');
+    // An imported one-off form is allowed only for an unknown network; existing saved forms stay intact.
+    const { data: demande } = await context.supabase.from('rapport_modeles').select('id,actif,reseaux,usage_unique').eq('id', data.modele_id).maybeSingle();
+    const existant = ancien?.modele_id === data.modele_id ? demande : null;
+    const autorise = choisirModelePv([...(disponibles ?? []), ...(demande ? [{...demande, actif:demande.actif || demande.usage_unique}] : [])], chantier.reseau_client, existant, data.modele_id);
+    if (autorise?.id !== data.modele_id) throw new Error('Ce modèle ne correspond pas au PV de ce chantier.');
     let nom = data.signataire_nom ?? null;
     let prev: { signature_client: string | null; signature_technicien: string | null; signataire_nom: string | null; signed_at: string | null } | null = null;
     if (data.id) {

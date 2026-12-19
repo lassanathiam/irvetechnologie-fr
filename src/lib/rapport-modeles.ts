@@ -108,6 +108,17 @@ export function modelePourReseau<T extends { reseaux?: string[] | null; actif: b
   return modeles.find((m) => m.actif && (m.reseaux ?? []).includes(pv.cle)) ?? null;
 }
 
+/** An existing PV keeps its form; unknown operators require an explicit choice, never a donor fallback. */
+export function choisirModelePv<T extends { id: string; actif: boolean; reseaux?: string[] | null }>(
+  modeles: T[], reseau: string | null | undefined, existant: T | null, choix?: string,
+): T | null {
+  if (existant && (!choix || choix === existant.id)) return existant;
+  const attendu = pvPourReseau(reseau);
+  if (attendu?.kind === 'crm') return null;
+  if (attendu?.kind === 'pv') return modelePourReseau(modeles, reseau);
+  return choix ? modeles.find(m => m.actif && m.id === choix) ?? null : null;
+}
+
 /** Réponses « travaux conformes » cochées d'office (le technicien ajoute seulement constats et commentaires). */
 export function valeursConformite(structure: ModeleStructure, dateFr: string): Record<string, string | boolean> {
   const ids = new Set(structure.sections.flatMap((s) => s.champs.map((c) => c.id)));

@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { missionAffectee, missionModifiable, positionMissionVisible } from './mission-terrain';
-import { modelePourReseau, modelePourPartenaire } from './rapport-modeles';
+import { choisirModelePv } from './rapport-modeles';
 export const MISSION_SELECT = 'id,partenaire_id,titre,client_nom,client_email,client_telephone,adresse,cp_ville,date_debut,creneau_fin,duree_min,type,nature_dossier,designation,notes,lat,lng,statut,demarre_at,termine_at,travail_repris_at,temps_travail_secondes,temps_suivi_depuis,probleme,probleme_note,tournee_id,tournee_ordre,technicien,partenaire,reseau_client,materiel_fourni,checklist_materiel,puissance_borne,phase_installation,type_pose,metrage_m,metrage_inclus_m,metrage_reel_m,retour_observations,retour_delestage,retour_repartiteur,maintenance_type,retour_articles,materiel_statut,mission_technicien_id,archive,interne_partenaire,updated_at';
 export async function hashSecret(secret: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -34,18 +34,21 @@ export async function dossierMission(data: {token:string;session:string;id:strin
   if(modification && !missionModifiable(rdv.statut,rdv.termine_at)) throw new Error('Ce chantier est déjà terminé ou annulé.');
   return {tech,db,rdv};
 }
-export async function pvMission(data: {token:string;session:string;id:string}) {
+export async function pvMission(data: {token:string;session:string;id:string;modele_id?:string}) {
   const {tech,db,rdv}=await dossierMission(data);
   const {data:rows,error}=await db.from('rapport_remplis').select('id,modele_id,valeurs,signature_client,signature_technicien,signataire_nom,technicien,signed_at').eq('rendezvous_id',rdv.id).order('created_at',{ascending:false}).limit(1);
   if(error) throw new Error('Lecture du PV impossible.');
   const rempli=rows?.[0]??null;
   const {data:modeles}=await db.from('rapport_modeles').select('id,nom,donneur_ordre,logo_data,structure,reseaux,actif').eq('actif',true).eq('usage_unique',false);
-  let modele=(rempli && modeles?.find(m=>m.id===rempli.modele_id)) || modelePourReseau(modeles??[],rdv.reseau_client) || modelePourPartenaire(modeles??[],rdv.partenaire);
-  if(rempli && !modele) {
+  let existant=(rempli && modeles?.find(m=>m.id===rempli.modele_id)) || null;
+  if(rempli && !existant) {
     const {data:m}=await db.from('rapport_modeles').select('id,nom,donneur_ordre,logo_data,structure,reseaux,actif').eq('id',rempli.modele_id).maybeSingle();
-    modele=m;
+    existant=m;
   }
-  return {tech,db,rdv,modele:modele??null,rempli};
+  if(data.modele_id && rempli && (rempli.signature_client || rempli.signature_technicien) && data.modele_id!==rempli.modele_id) throw new Error('Le PV déjà signé conserve son modèle.');
+  const modele=choisirModelePv(modeles??[],rdv.reseau_client,existant,data.modele_id);
+  if(data.modele_id && modele?.id!==data.modele_id) throw new Error('Ce modèle ne correspond pas au PV de ce chantier.');
+  return {tech,db,rdv,modele,modeles:modeles??[],rempli};
 }
 export async function positionsCollegues(data:{token:string;session:string;tournee_id:string}) {
   const {tech,db}=await accesMission(data);

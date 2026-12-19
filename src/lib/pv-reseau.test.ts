@@ -1,7 +1,22 @@
 import { describe, it, expect } from "bun:test";
-import { pvPourReseau, modelePourReseau } from "./rapport-modeles";
+import { pvPourReseau, modelePourReseau, choisirModelePv } from "./rapport-modeles";
 
 describe("PV selon le client du chantier", () => {
+  const choix = [
+    { id: '50five', actif: true, reseaux: ['50FIVE'] },
+    { id: 'ensio', actif: true, reseaux: ['ENSIO'] },
+  ];
+  it('MOBILIZE ne reçoit aucun PV par défaut', () => expect(choisirModelePv(choix, 'MOBILIZE', null)).toBeNull());
+  it('sans opérateur, aucun PV par défaut', () => expect(choisirModelePv(choix, null, null)).toBeNull());
+  it('MOBILIZE permet le choix manuel ENSIO', () => expect(choisirModelePv(choix, 'MOBILIZE', null, 'ensio')?.id).toBe('ensio'));
+  it('50FIVE impose son PV même si un autre est demandé', () => expect(choisirModelePv(choix, 'Fifty Five', null, 'ensio')?.id).toBe('50five'));
+  it('BUMP ne propose pas de PV même avec un choix manuel', () => expect(choisirModelePv(choix, 'BUMP', null, 'ensio')).toBeNull());
+  it('un modèle inactif enregistré reste celui du PV existant', () => {
+    const ancien = { id: 'ancien', actif: false, reseaux: [] };
+    expect(choisirModelePv(choix, '50FIVE', ancien)?.id).toBe('ancien');
+  });
+  it('un choix enregistré pour un opérateur inconnu est conservé', () => expect(choisirModelePv(choix, 'MOBILIZE', choix[1]??null)?.id).toBe('ensio'));
+  it('un identifiant inexistant ne sélectionne aucun PV', () => expect(choisirModelePv(choix, 'MOBILIZE', null, 'inconnu')).toBeNull());
   it("50FIVE → PV 50FIVE", () => expect(pvPourReseau("50FIVE")).toEqual({ kind: "pv", cle: "50FIVE" }));
   it("TIME2PLUG → PV Time2plug", () => expect(pvPourReseau("Time2plug")).toEqual({ kind: "pv", cle: "TIME2PLUG" }));
   it("CAP'BORNES → PV ENSIO", () => expect(pvPourReseau("CAP BORNES")).toEqual({ kind: "pv", cle: "ENSIO" }));

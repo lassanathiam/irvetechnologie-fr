@@ -89,7 +89,7 @@ function RapportChantierPageInner() {
   const analyserFn = useServerFn(analyserFeuilleRapport);
   const jetableFn = useServerFn(creerModeleJetable);
 
-  const modele = data?.modeles.find((m) => m.id === modeleId) ?? (modeleLocal && modeleLocal.id === modeleId ? modeleLocal : null);
+  const modele = data?.modeles.find((m) => m.id === modeleId) ?? (data?.modele?.id === modeleId ? data.modele : null) ?? (modeleLocal && modeleLocal.id === modeleId ? modeleLocal : null);
 
   async function importerPv(file: File) {
     if (!pvClient) {
@@ -279,7 +279,7 @@ function RapportChantierPageInner() {
         {apercu && <Button variant="outline" onClick={() => setApercu(false)}>Modifier les cases</Button>}
       </div>}
 
-      <div className="neo-dashboard-panel space-y-3 rounded-lg border border-border p-3 print:hidden">
+      {!pvPourReseau(data.rdv.reseau_client) && !data.rempli?.signature_client && !data.rempli?.signature_technicien && <div className="neo-dashboard-panel space-y-3 rounded-lg border border-border p-3 print:hidden">
         <h2 className="text-sm font-bold">Importer un PV juste pour ce chantier</h2>
         <p className="text-xs text-muted-foreground">
           Photo ou PDF de la feuille papier : elle reste telle quelle, vous la remplissez dessus. Rien n'est enregistré comme modèle réutilisable.
@@ -309,7 +309,7 @@ function RapportChantierPageInner() {
             }}
           />
         </label>
-      </div>
+      </div>}
 
       {estTotal(data.rdv.reseau_client) && (
         <div className="rounded-lg border border-primary/40 bg-primary/10 p-3 print:hidden">
@@ -320,23 +320,27 @@ function RapportChantierPageInner() {
         </div>
       )}
       {(() => { const pv = pvPourReseau(data.rdv.reseau_client); return pv?.kind === "crm" ? <p className="rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm font-semibold print:hidden">Client {data.rdv.reseau_client} : pas de PV papier, à remplir dans {pv.outil}.</p> : !modele && !estTotal(data.rdv.reseau_client) ? <p className="rounded-lg border border-border p-3 text-sm print:hidden">PV à choisir dans la liste ci-dessous.</p> : null; })()}
-      {!data.modeles.length && !modele ? (
+      {pvPourReseau(data.rdv.reseau_client)?.kind === 'crm' && !data.rempli ? null : !data.modeles.length && !modele ? (
         <p className="rounded-lg border border-border p-4 text-sm">
           Aucun modèle de rapport. <Link to="/rapports/modeles" className="text-primary underline">Créer un modèle</Link>
         </p>
       ) : (
-        <label className="block text-sm print:hidden">Modèle
+        <label className="block text-sm print:hidden">Choisir le PV pour ce chantier
           <select
             value={modeleId ?? ""}
+            disabled={Boolean(pvPourReseau(data.rdv.reseau_client) || data.rempli?.signature_client || data.rempli?.signature_technicien)}
             onChange={(e) => {
               setModeleId(e.target.value || null);
+              setValeurs({});
               setEmail(data.modeles.find((m) => m.id === e.target.value)?.email_destinataire || data.email_donneur || "");
             }}
             className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2"
           >
             <option value="">— Choisir —</option>
+            {modele && !data.modeles.some(m=>m.id===modele.id) && <option value={modele.id}>{modele.nom}</option>}
             {data.modeles.map((m) => <option key={m.id} value={m.id}>{m.donneur_ordre} — {m.nom}</option>)}
           </select>
+          <span className="mt-1 block text-xs text-muted-foreground">Opérateur : {data.rdv.reseau_client || 'non renseigné'}. {pvPourReseau(data.rdv.reseau_client) ? 'PV déterminé par l’opérateur.' : 'Choisissez le document puis enregistrez le PV.'}</span>
         </label>
       )}
 

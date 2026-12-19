@@ -275,12 +275,12 @@ export const retirerPhotoMission=createServerFn({method:'POST'}).inputValidator(
   if(!count) await db.storage.from('chantier-photos').remove([p.path]);
   return {ok:true};
 });
-export const lirePvMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
+export const lirePvMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.extend({modele_id:z.string().uuid().optional()}).parse(raw)).handler(async({data})=>{
   const {pvMission}=await import('./mission-terrain.server');
-  const {modele,rempli,rdv}=await pvMission(data);
-  return {modele,rempli,client:rdv.client_nom,adresse:rdv.adresse,cp_ville:rdv.cp_ville,type:rdv.type,technicien:rdv.technicien,reseau_client:rdv.reseau_client};
+  const {modele,modeles,rempli,rdv}=await pvMission(data);
+  return {modele,modeles:modeles.map(m=>({id:m.id,nom:m.nom})),rempli,client:rdv.client_nom,adresse:rdv.adresse,cp_ville:rdv.cp_ville,type:rdv.type,technicien:rdv.technicien,reseau_client:rdv.reseau_client};
 });
-export const enregistrerPvMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({valeurs:z.record(z.string(),z.union([z.string().max(4000),z.boolean(),z.null()])),signature_client:z.string().max(1_500_000).nullable(),signature_technicien:z.string().max(1_500_000).nullable(),signataire_nom:z.string().trim().max(160)}).parse(raw)).handler(async({data})=>{
+export const enregistrerPvMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({modele_id:z.string().uuid().optional(),valeurs:z.record(z.string(),z.union([z.string().max(4000),z.boolean(),z.null()])),signature_client:z.string().max(1_500_000).nullable(),signature_technicien:z.string().max(1_500_000).nullable(),signataire_nom:z.string().trim().max(160)}).parse(raw)).handler(async({data})=>{
   const {pvMission,dossierMission}=await import('./mission-terrain.server');
   await dossierMission(data,true);
   const {db,rdv,tech,modele,rempli}=await pvMission(data);

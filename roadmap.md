@@ -401,6 +401,7 @@
 - [x] Vérifier les protections et le parcours connecté : deux attachements d’essai de 150 € réunis en un document de 300 €, deux lignes conservées, source retirée, confirmation et absence de débordement sur téléphone ; essais retirés. CA002114 / F-2026-0099 retrouvées dans Archives ; 22 tests réussis.
 
 ## Point ENSIO du lundi 21 décembre 2026 — document pour Antoni
+- [x] PV automatique par opérateur reconnu, sélection manuelle sinon dans Planning et Mission terrain ; RICHARD/MOBILIZE vérifié sans enregistrement, dossier terrain temporaire enregistré/relu puis retiré ; 26 tests réussis, signatures et anciens modèles conservés.
 - [x] LEVESCOT Jean-Christophe : confirmé par Lassana le 18/12, seulement 150 € à retenir (la facture de 300/350 € a été annulée, reprises faites). Déjà réglé dans la commande CST CA002105 → AT-2026-0107 → F-2026-0094 validée. Rien à réclamer, le document ne le mentionne pas.
 - [x] BOCLAUD : confirmé par Lassana le 18/12, rien à réclamer, reste hors du document.
 - [x] THERET et DE SOUZA : 100 € chacun, inscrits dans le document ; total déjà chiffré 400 € HT.
