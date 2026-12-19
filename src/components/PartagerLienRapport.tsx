@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { smsLien } from "@/lib/contact-client";
+import { MESSAGE_SIGNATURE_PV } from "@/lib/lien-pv";
 
 export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", envoyerEmail, signatureDemandee = false }: {
   obtenirLien: () => Promise<string>; nom: string; telephone?: string | null;
@@ -19,12 +20,12 @@ export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", e
     try {
       const url = await obtenirLien();
       setLien(url);
-      const texte = signatureDemandee ? `Bonjour ${nom}, merci de signer votre PV de réception : ${url}\nIRVE Technologie` : `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
+      const texte = signatureDemandee ? `Bonjour ${nom},\n\n${MESSAGE_SIGNATURE_PV}\n\n${url}\n\nCordialement,\nL’équipe Borne de l’Ouest — IRVE Technologie` : `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
       if (action === "email") {
         if (envoyerEmail) await envoyerEmail(destinataire);
         else {
           if (!window.confirm("Ouvrir un email avec le lien du rapport ?")) return;
-          window.location.href = `mailto:${encodeURIComponent(destinataire)}?subject=${encodeURIComponent("Rapport de fin de chantier")}&body=${encodeURIComponent(texte)}&cc=contacts%40irvetechnologie.fr`;
+          window.location.href = `mailto:${encodeURIComponent(destinataire)}?subject=${encodeURIComponent(signatureDemandee ? "PV de réception des travaux à signer" : "Rapport de fin de chantier")}&body=${encodeURIComponent(texte)}&cc=contacts%40irvetechnologie.fr`;
           return;
         }
         toast.success("Lien du rapport envoyé par email, avec copie à votre entreprise.");

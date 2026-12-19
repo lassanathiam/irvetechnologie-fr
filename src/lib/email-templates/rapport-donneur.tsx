@@ -2,6 +2,7 @@ import * as React from "react";
 import { Body, Container, Head, Heading, Hr, Html, Link, Preview, Section, Text } from "@react-email/components";
 import type { TemplateEntry } from "./registry";
 import { COMPANY } from "@/lib/company";
+import { MESSAGE_SIGNATURE_PV } from "@/lib/lien-pv";
 
 type Data = {
   modele_nom: string;
@@ -38,7 +39,7 @@ function RapportDonneurEmail(data: Data) {
           <Heading style={{ fontSize: 20, margin: "8px 0 16px" }}>{data.signature_a_demander ? 'Votre PV de réception à signer' : 'Retour de travaux : intervention terminée'}</Heading>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>Bonjour,</Text>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>
-            {data.signature_a_demander ? `Vous pouvez consulter et signer votre PV de réception (${data.modele_nom}) directement depuis votre téléphone, sans créer de compte.` : <>Nous vous informons que l&apos;intervention ci-dessous a été réalisée. Le rapport ({data.modele_nom}) a été signé par le client et par notre technicien.</>}
+            {data.signature_a_demander ? MESSAGE_SIGNATURE_PV : <>Nous vous informons que l&apos;intervention ci-dessous a été réalisée. Le rapport ({data.modele_nom}) a été signé par le client et par notre technicien.</>}
           </Text>
           <Section style={{ backgroundColor: "#f7faf9", border: "1px solid #dfe6e3", borderRadius: 6, padding: "12px 16px" }}>
             {ligne("Client final", data.client_nom)}
