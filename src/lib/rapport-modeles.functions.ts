@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { normaliserStructure, choisirModelePv } from "./rapport-modeles";
 import type { Json } from "@/integrations/supabase/types";
+import { lienClientPv } from './lien-pv';
 
 function siteBase() {
   return (process.env["PUBLIC_SITE_URL"]?.trim() || "https://www.irvetechnologie.fr").replace(/\/$/, "");
@@ -358,7 +359,7 @@ export const envoyerPvAuClient = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: r, error } = await context.supabase
       .from("rapport_remplis")
-      .select("id, public_token, signed_at, rendezvous_id, modele_id")
+      .select("id, public_token, signed_at, rendezvous_id, modele_id, signature_client")
       .eq("id", data.id)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -377,7 +378,8 @@ export const envoyerPvAuClient = createServerFn({ method: "POST" })
         donneur_ordre: modele?.donneur_ordre ?? "",
         client_nom: rdv?.client_nom ?? "",
         adresse: [rdv?.adresse, rdv?.cp_ville].filter(Boolean).join(", "),
-        rapport_url: `${siteBase()}/rapport-donneur/${r.public_token}`,
+        rapport_url: lienClientPv(siteBase(), r.public_token, r.signature_client),
+        signature_a_demander: !r.signature_client,
         zip_url: null,
       },
     });

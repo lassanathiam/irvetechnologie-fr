@@ -25,6 +25,7 @@ import { pvPourReseau, normaliserStructure, valeursConformite } from "@/lib/rapp
 import { estTotal } from "@/lib/cri-total";
 import { smsLien } from "@/lib/contact-client";
 import { PartagerLienRapport } from "@/components/PartagerLienRapport";
+import { lienClientPv } from '@/lib/lien-pv';
 
 export const Route = createFileRoute("/_authenticated/chantier-rapport/$rdvId")({
   head: () => ({
@@ -64,7 +65,7 @@ function RapportChantierPageInner() {
   const getFn = useServerFn(getRapportChantier);
   const saveFn = useServerFn(enregistrerRapportRempli);
   const sendFn = useEnvoiConfirme(envoyerRapportRempli, "Confirmer l'envoi du rapport de travaux ?");
-  const sendClientFn = useEnvoiConfirme(envoyerPvAuClient, "Confirmer l'envoi du PV signé au client ?");
+  const sendClientFn = useEnvoiConfirme(envoyerPvAuClient, "Confirmer l'envoi du PV au client ?");
   const { data, isLoading, error } = useQuery({
     queryKey: ["rapport-chantier", rdvId],
     queryFn: () => getFn({ data: { rendezvous_id: rdvId } }),
@@ -267,10 +268,10 @@ function RapportChantierPageInner() {
       </div>
 
       {modele && <div className="flex flex-wrap gap-2 print:hidden">
-        <PartagerLienRapport nom={nomClient || data.rdv.client_nom} telephone={data.rdv.client_telephone} email={emailClient}
+        <PartagerLienRapport nom={nomClient || data.rdv.client_nom} telephone={data.rdv.client_telephone} email={emailClient} signatureDemandee={!sigC}
           obtenirLien={async () => {
             const r = await save.mutateAsync();
-            return `https://irvetechnologie.fr/rapport-donneur/${r.public_token}`;
+            return lienClientPv('https://irvetechnologie.fr', r.public_token, sigC);
           }}
           envoyerEmail={async (destinataire) => {
             const r = await save.mutateAsync();
@@ -445,9 +446,10 @@ function RapportChantierPageInner() {
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email du donneur d'ordre" />
           </label>
 
-          {signe && (
+          {(
             <div className="neo-dashboard-panel space-y-3 rounded-lg border border-border p-3">
-              <h2 className="text-sm font-bold">Envoyer le PV signé au client</h2>
+              <h2 className="text-sm font-bold">{sigC ? 'Envoyer le PV au client' : 'Faire signer le PV à distance'}</h2>
+              {!sigC && <p className="text-sm text-muted-foreground">Si le client ne peut pas signer sur place, envoyez-lui le lien par SMS ou email.</p>}
               <label className="block text-sm">Email du client
                 <Input type="email" value={emailClient} onChange={(e) => setEmailClient(e.target.value)} placeholder="email du client" />
               </label>
@@ -459,15 +461,15 @@ function RapportChantierPageInner() {
                   variant="outline"
                   onClick={async () => {
                     const token = publicToken ?? (await save.mutateAsync()).public_token;
-                    const lien = `${window.location.origin}/rapport-donneur/${token}`;
-                    const msg = `Bonjour ${nomClient}, voici votre PV de réception signé : ${lien}\nIRVE Technologie`;
+                    const lien = lienClientPv('https://irvetechnologie.fr', token, sigC);
+                    const msg = sigC ? `Bonjour ${nomClient}, voici votre PV de réception signé : ${lien}\nIRVE Technologie` : `Bonjour ${nomClient}, merci de signer votre PV de réception : ${lien}\nIRVE Technologie`;
                     const sms = smsLien(data.rdv.client_telephone, msg);
                     if (!sms) {
                       await navigator.clipboard?.writeText(lien).catch(() => {});
                       toast.info("Pas de numéro mobile : lien copié, collez-le dans un SMS.");
                       return;
                     }
-                    if (!window.confirm(`Ouvrir un SMS vers ${data.rdv.client_telephone} avec le lien du PV signé ?`)) return;
+                    if (!window.confirm(`Ouvrir un SMS vers ${data.rdv.client_telephone} avec le lien du PV ?`)) return;
                     window.location.href = sms;
                   }}
                 >

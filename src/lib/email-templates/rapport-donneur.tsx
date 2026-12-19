@@ -10,6 +10,7 @@ type Data = {
   adresse?: string;
   rapport_url: string;
   zip_url?: string | null;
+  signature_a_demander?: boolean;
 };
 
 const btn = {
@@ -30,14 +31,14 @@ function RapportDonneurEmail(data: Data) {
   return (
     <Html lang="fr">
       <Head />
-      <Preview>{`Retour de travaux — ${data.client_nom ?? ""} — rapport signé disponible`}</Preview>
+      <Preview>{data.signature_a_demander ? `PV à signer — ${data.client_nom ?? ''}` : `Retour de travaux — ${data.client_nom ?? ""} — rapport signé disponible`}</Preview>
       <Body style={{ backgroundColor: "#ffffff", fontFamily: "Arial, sans-serif", color: "#0f172a" }}>
         <Container style={{ padding: "24px", maxWidth: 580 }}>
           <Text style={{ fontSize: 13, color: "#00a86b", fontWeight: "bold", margin: 0 }}>Borne de l&apos;Ouest — {COMPANY.raisonSociale}</Text>
-          <Heading style={{ fontSize: 20, margin: "8px 0 16px" }}>Retour de travaux : intervention terminée</Heading>
+          <Heading style={{ fontSize: 20, margin: "8px 0 16px" }}>{data.signature_a_demander ? 'Votre PV de réception à signer' : 'Retour de travaux : intervention terminée'}</Heading>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>Bonjour,</Text>
           <Text style={{ fontSize: 14, lineHeight: "22px" }}>
-            Nous vous informons que l&apos;intervention ci-dessous a été réalisée. Le rapport ({data.modele_nom}) a été signé par le client et par notre technicien.
+            {data.signature_a_demander ? `Vous pouvez consulter et signer votre PV de réception (${data.modele_nom}) directement depuis votre téléphone, sans créer de compte.` : <>Nous vous informons que l&apos;intervention ci-dessous a été réalisée. Le rapport ({data.modele_nom}) a été signé par le client et par notre technicien.</>}
           </Text>
           <Section style={{ backgroundColor: "#f7faf9", border: "1px solid #dfe6e3", borderRadius: 6, padding: "12px 16px" }}>
             {ligne("Client final", data.client_nom)}
@@ -45,7 +46,7 @@ function RapportDonneurEmail(data: Data) {
             {ligne("Document", data.modele_nom)}
           </Section>
           <Section style={{ padding: "16px 0" }}>
-            <Link href={data.rapport_url} style={btn}>Consulter et imprimer le rapport signé</Link>
+            <Link href={data.rapport_url} style={btn}>{data.signature_a_demander ? 'Consulter et signer mon PV' : 'Consulter et imprimer le rapport signé'}</Link>
             <br />
             {data.zip_url ? <Link href={data.zip_url} style={{ ...btn, backgroundColor: "#0f1a17" }}>Télécharger toutes les photos (ZIP)</Link> : null}
           </Section>
@@ -67,7 +68,7 @@ function RapportDonneurEmail(data: Data) {
 export const template: TemplateEntry = {
   component: RapportDonneurEmail,
   displayName: "Rapport donneur d'ordre signé",
-  subject: (d) => `Retour de travaux — ${d["client_nom"] ?? ""} — ${d["adresse"] ?? ""}`,
+  subject: (d) => `${d['signature_a_demander'] ? 'PV à signer' : 'Retour de travaux'} — ${d["client_nom"] ?? ""} — ${d["adresse"] ?? ""}`,
   previewData: {
     modele_nom: "Rapport d'intervention TotalEnergies",
     donneur_ordre: "TotalEnergies",

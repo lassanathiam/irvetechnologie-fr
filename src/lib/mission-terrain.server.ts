@@ -36,7 +36,7 @@ export async function dossierMission(data: {token:string;session:string;id:strin
 }
 export async function pvMission(data: {token:string;session:string;id:string;modele_id?:string}) {
   const {tech,db,rdv}=await dossierMission(data);
-  const {data:rows,error}=await db.from('rapport_remplis').select('id,modele_id,valeurs,signature_client,signature_technicien,signataire_nom,technicien,signed_at').eq('rendezvous_id',rdv.id).order('created_at',{ascending:false}).limit(1);
+  const {data:rows,error}=await db.from('rapport_remplis').select('id,public_token,modele_id,valeurs,signature_client,signature_technicien,signataire_nom,technicien,signed_at').eq('rendezvous_id',rdv.id).order('created_at',{ascending:false}).limit(1);
   if(error) throw new Error('Lecture du PV impossible.');
   const rempli=rows?.[0]??null;
   const {data:modeles}=await db.from('rapport_modeles').select('id,nom,donneur_ordre,logo_data,structure,reseaux,actif').eq('actif',true).eq('usage_unique',false);

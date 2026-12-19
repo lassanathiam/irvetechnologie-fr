@@ -6,9 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { smsLien } from "@/lib/contact-client";
 
-export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", envoyerEmail }: {
+export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", envoyerEmail, signatureDemandee = false }: {
   obtenirLien: () => Promise<string>; nom: string; telephone?: string | null;
   email?: string; envoyerEmail?: (destinataire: string) => Promise<unknown>;
+  signatureDemandee?: boolean;
 }) {
   const [destinataire, setDestinataire] = useState(email);
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,7 @@ export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", e
     try {
       const url = await obtenirLien();
       setLien(url);
-      const texte = `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
+      const texte = signatureDemandee ? `Bonjour ${nom}, merci de signer votre PV de réception : ${url}\nIRVE Technologie` : `Bonjour ${nom}, voici votre rapport de fin de chantier : ${url}\nIRVE Technologie`;
       if (action === "email") {
         if (envoyerEmail) await envoyerEmail(destinataire);
         else {
@@ -42,8 +43,8 @@ export function PartagerLienRapport({ obtenirLien, nom, telephone, email = "", e
     } finally { setBusy(false); }
   }
   return <Dialog>
-    <DialogTrigger asChild><Button variant="outline"><Send className="h-4 w-4" /> Envoyer le lien</Button></DialogTrigger>
-    <DialogContent className="max-w-md">
+    <DialogTrigger asChild><Button variant="outline"><Send className="h-4 w-4" /> {signatureDemandee ? 'Faire signer par SMS ou email' : 'Envoyer le lien'}</Button></DialogTrigger>
+    <DialogContent className="z-[2100] max-w-md">
       <DialogHeader><DialogTitle>Envoyer le rapport — {nom}</DialogTitle></DialogHeader>
       <label className="space-y-2 text-sm">Email du destinataire<Input type="email" value={destinataire} onChange={(e) => setDestinataire(e.target.value)} /></label>
       <div className="flex flex-wrap gap-2">
