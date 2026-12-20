@@ -81,10 +81,13 @@ function TechniciensPage() {
   horsDate.forEach(r => { const cle = dateJour(r.date_debut); compteJour.set(cle, (compteJour.get(cle) ?? 0) + 1); });
   // Lundi → vendredi toujours affichés ; samedi et dimanche seulement s'ils contiennent des chantiers.
   const joursAffiches = [...joursSemaine.slice(0, 5), ...joursSemaine.slice(5).filter(cle => (compteJour.get(cle) ?? 0) > 0)];
-  const base = horsDate.filter(r => mode === 'tous' || clesSemaine.has(dateJour(r.date_debut)));
+  // Une étape choisie se lit toutes dates confondues, comme sur le téléphone du technicien.
+  const toutesDates = mode === 'tous' || Boolean(avancement);
+  const base = horsDate.filter(r => toutesDates || clesSemaine.has(dateJour(r.date_debut)));
   const zones = [...new Set(base.map(r => zoneChantier(r.cp_ville)))].sort();
   const perimetre = base.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
-  const etapes = compterOngletsMission(perimetre);
+  const perimetrePortail = horsDate.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
+  const etapes = compterOngletsMission(perimetrePortail);
   const rdvs = perimetre.filter(r => !avancement || ongletMission(r) === avancement);
   const affectables = rdvs.filter(r => missionModifiable(r.statut, r.termine_at));
   const villes = [...new Set(rdvs.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
@@ -127,12 +130,12 @@ function TechniciensPage() {
     <section aria-label="Filtres" className="grid gap-2 rounded-xl border border-border bg-card p-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
       <label className="relative"><Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" /><input aria-label="Rechercher un rendez-vous à affecter" placeholder="Client, adresse, ville ou opérateur" value={recherche} onChange={e => setRecherche(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm font-semibold pl-9 font-normal" /></label>
       <div className="flex items-center gap-1">
-        <Button size="icon" variant="ghost" aria-label="Semaine précédente" disabled={mode === 'tous'} onClick={() => setSemaine(jourSuivant(semaine, -7))}><ChevronLeft /></Button>
-        <select aria-label="Période" className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm font-semibold" value={mode === 'tous' ? 'tous' : semaine} onChange={e => { if (e.target.value === 'tous') setMode('tous'); else { setMode('semaine'); setSemaine(e.target.value); } }}>
-          {[...new Set([semaineParDefaut(), jourSuivant(semaineParDefaut(), 7), semaine])].sort().map(s => <option key={s} value={s}>{s === semaineParDefaut() ? 'Cette semaine' : s === jourSuivant(semaineParDefaut(), 7) ? 'Semaine prochaine' : `Semaine du ${libelleCourt(s)}`}{s === semaine && mode === 'semaine' ? ` · ${base.length}` : ''}</option>)}
+        <Button size="icon" variant="ghost" aria-label="Semaine précédente" disabled={toutesDates} onClick={() => setSemaine(jourSuivant(semaine, -7))}><ChevronLeft /></Button>
+        <select aria-label="Période" className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm font-semibold" value={toutesDates ? 'tous' : semaine} onChange={e => { if (e.target.value === 'tous') setMode('tous'); else { setMode('semaine'); setSemaine(e.target.value); if (avancement) void navigate({ search: prev => ({ ...prev, avancement: undefined }), replace: true }); } }}>
+          {[...new Set([semaineParDefaut(), jourSuivant(semaineParDefaut(), 7), semaine])].sort().map(s => <option key={s} value={s}>{s === semaineParDefaut() ? 'Cette semaine' : s === jourSuivant(semaineParDefaut(), 7) ? 'Semaine prochaine' : `Semaine du ${libelleCourt(s)}`}{s === semaine && !toutesDates ? ` · ${base.length}` : ''}</option>)}
           <option value="tous">Toutes les dates · {horsDate.length}</option>
         </select>
-        <Button size="icon" variant="ghost" aria-label="Semaine suivante" disabled={mode === 'tous'} onClick={() => setSemaine(jourSuivant(semaine, 7))}><ChevronRight /></Button>
+        <Button size="icon" variant="ghost" aria-label="Semaine suivante" disabled={toutesDates} onClick={() => setSemaine(jourSuivant(semaine, 7))}><ChevronRight /></Button>
       </div>
       <select aria-label="Zone" className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm font-semibold" value={zone} onChange={e => setZone(e.target.value)}>
         <option value="">Toutes les zones · {base.length}</option>
@@ -141,9 +144,9 @@ function TechniciensPage() {
     </section>
 
     <section aria-label="Avancement du portail chantier" className="space-y-3">
-      <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold">Avancement du portail chantier</h2><p className="text-sm text-muted-foreground">Les mêmes étapes que chez les techniciens · actualisation toutes les 30 secondes.</p></div><Button size="sm" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}><RotateCcw />Actualiser</Button></div>
+      <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold">Avancement du portail chantier</h2><p className="text-sm text-muted-foreground">Les mêmes étapes et les mêmes totaux que sur le téléphone du technicien, toutes dates confondues · actualisation toutes les 30 secondes.</p></div><Button size="sm" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}><RotateCcw />Actualiser</Button></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <button type="button" aria-pressed={!avancement} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: undefined }), replace: true })} className={`rounded-xl border p-3 text-left ${!avancement ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card'}`}><span className="block text-sm font-semibold">Tous</span><strong className="text-2xl">{perimetre.length}</strong></button>
+        <button type="button" aria-pressed={!avancement} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: undefined }), replace: true })} className={`rounded-xl border p-3 text-left ${!avancement ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card'}`}><span className="block text-sm font-semibold">Tous</span><strong className="text-2xl">{perimetrePortail.length}</strong></button>
         {ONGLETS_MISSION.map(o => <button key={o} type="button" aria-pressed={avancement === o} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: o }), replace: true })} className={`rounded-xl border p-3 text-left ${ETAPES_PORTAIL[o].style} ${avancement === o ? 'ring-2 ring-current' : ''}`}><span className="block text-sm font-semibold">{ETAPES_PORTAIL[o].label}</span><strong className="text-2xl">{etapes[o]}</strong></button>)}
       </div>
     </section>
@@ -155,7 +158,7 @@ function TechniciensPage() {
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{rdvs.length} rendez-vous</h2><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || !affectables.length} onClick={() => selectionner(affectables.map(r => r.id))}><Check />Sélectionner la zone</Button>{selected.length > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected([])}>Tout désélectionner</Button>}</div></div>
         {q.isPending && <p className="text-muted-foreground">Chargement des chantiers…</p>}
         {!q.isPending && !rdvs.length && <p className="py-8 text-muted-foreground">Aucun chantier pour cette sélection.</p>}
-        {mode === 'semaine' ? joursAffiches.map(cle => {
+        {!toutesDates ? joursAffiches.map(cle => {
           const duJour = rdvs.filter(r => dateJour(r.date_debut) === cle);
           const villesDuJour = [...new Set(duJour.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
           if (!duJour.length) return null;

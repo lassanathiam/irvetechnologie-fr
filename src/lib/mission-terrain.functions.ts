@@ -19,7 +19,7 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   const [ts,rs]=await Promise.all([
     context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif,base_adresse,base_lat,base_lng').is('partenaire_id',null).order('nom'),
     (async () => {
-      const page = (offset: number) => context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,termine_at,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).eq('interne_partenaire',false).neq('statut','annule').order('date_debut').order('id').range(offset, offset + 999);
+      const page = (offset: number) => context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,demarre_at,termine_at,date_a_confirmer,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).eq('interne_partenaire',false).neq('statut','annule').order('date_debut').order('id').range(offset, offset + 999);
       const premier = await page(0);
       if (premier.error) return premier;
       const lignes = [...(premier.data ?? [])];
