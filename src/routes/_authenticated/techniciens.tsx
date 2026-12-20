@@ -12,11 +12,12 @@ import { InterventionsMap, type MapMarker } from '@/components/InterventionsMap'
 import { TelechargerDossierRetour } from '@/components/TelechargerDossierRetour';
 import { gestionTechniciens, inviterTechnicien, affecterMission, revoquerTechnicien, supprimerTechnicien } from '@/lib/mission-terrain.functions';
 import { lienInvitationMission, villeChantier, zoneChantier } from '@/lib/affectation-zones';
-import { lundiMissionTerrain } from '@/lib/mission-terrain';
+import { lundiMissionTerrain, compterOngletsMission, ongletMission, missionModifiable, ONGLETS_MISSION, type OngletMission } from '@/lib/mission-terrain';
 import { couleurTechnicien } from '@/lib/couleurs-techniciens';
 import { compteursTechniciens, libelleTypeChantier, styleStatut } from '@/lib/planning-styles';
 
 export const Route = createFileRoute('/_authenticated/techniciens')({
+  validateSearch: (search: Record<string, unknown>): { avancement?: string } => ({ ...(typeof search['avancement'] === 'string' ? { avancement: search['avancement'] } : {}) }),
   head: () => ({ meta: [
     { title: 'Affectation par zone — Borne de l’Ouest' },
     { name: 'description', content: 'Affectez les chantiers par zone et par date, et invitez vos techniciens dans leur espace terrain privé.' },
@@ -59,16 +60,18 @@ function libelleCourt(cle: string) {
 }
 
 function TechniciensPage() {
+  const rechercheRoute = Route.useSearch(), navigate = Route.useNavigate();
+  const avancement = ONGLETS_MISSION.find(o => o === rechercheRoute.avancement);
   const isMobile = useIsMobile();
   const lire = useServerFn(gestionTechniciens), inviter = useServerFn(inviterTechnicien), affecter = useServerFn(affecterMission), revoquer = useServerFn(revoquerTechnicien), supprimer = useServerFn(supprimerTechnicien), qc = useQueryClient();
-  const q = useQuery({ queryKey: ['gestion-techniciens'], queryFn: () => lire() });
+  const q = useQuery({ queryKey: ['gestion-techniciens'], queryFn: () => lire(), refetchInterval: 30_000 });
   const [nom, setNom] = useState(''), [tel, setTel] = useState(''), [busy, setBusy] = useState(false);
   const [recherche, setRecherche] = useState(''), [techFiltre, setTechFiltre] = useState(''), [zone, setZone] = useState('');
   const [mode, setMode] = useState<'semaine' | 'tous'>('semaine'), [semaine, setSemaine] = useState(() => semaineParDefaut());
   const [selected, setSelected] = useState<string[]>([]), [affectation, setAffectation] = useState(''), [tour, setTour] = useState('nouvelle'), [carteGrande, setCarteGrande] = useState(false);
   const techniciens = q.data?.techniciens ?? [], tous = q.data?.rdvs ?? [];
   const actifs = techniciens.filter(t => t.actif);
-  const compteurs = compteursTechniciens(tous, actifs);
+  const compteurs = compteursTechniciens(tous.filter(r => missionModifiable(r.statut, r.termine_at)), actifs);
   const tours = [...new Set(tous.map(r => r.tournee_id).filter((t): t is string => Boolean(t)))];
   const normaliser = (texte: string) => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
   const joursSemaine = Array.from({ length: 7 }, (_, i) => jourSuivant(semaine, i));
@@ -80,11 +83,14 @@ function TechniciensPage() {
   const joursAffiches = [...joursSemaine.slice(0, 5), ...joursSemaine.slice(5).filter(cle => (compteJour.get(cle) ?? 0) > 0)];
   const base = horsDate.filter(r => mode === 'tous' || clesSemaine.has(dateJour(r.date_debut)));
   const zones = [...new Set(base.map(r => zoneChantier(r.cp_ville)))].sort();
-  const rdvs = base.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
+  const perimetre = base.filter(r => !zone || zoneChantier(r.cp_ville) === zone);
+  const etapes = compterOngletsMission(perimetre);
+  const rdvs = perimetre.filter(r => !avancement || ongletMission(r) === avancement);
+  const affectables = rdvs.filter(r => missionModifiable(r.statut, r.termine_at));
   const villes = [...new Set(rdvs.map(r => villeChantier(r.cp_ville)))].sort((a, b) => a.localeCompare(b, 'fr'));
   const markers: MapMarker[] = rdvs.flatMap(r => r.lat != null && r.lng != null ? [{ id: r.id, lat: Number(r.lat), lng: Number(r.lng), label: r.client_nom, sub: `${r.adresse} · ${r.cp_ville ?? ''}`, statut: r.statut, probleme: r.probleme, date: dateLisible(r.date_debut), technicien: r.mission_technicien_id ? (techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Technicien affecté') : null }] : []);
-  function toggle(id: string) { setSelected(ids => ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]); }
-  function selectionner(ids: string[]) { setSelected(avant => [...new Set([...avant, ...ids])]); }
+  function toggle(id: string) { const r = tous.find(r => r.id === id); if (!r || !missionModifiable(r.statut, r.termine_at)) return; setSelected(ids => ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]); }
+  function selectionner(ids: string[]) { setSelected(avant => [...new Set([...avant, ...ids.filter(id => tous.some(r => r.id === id && missionModifiable(r.statut, r.termine_at)))])]); }
   async function run(fn: () => Promise<unknown>) { setBusy(true); try { await fn(); await qc.invalidateQueries({ queryKey: ['gestion-techniciens'] }); } catch (e) { toast.error(e instanceof Error ? e.message : 'Action impossible.'); } finally { setBusy(false); } }
   async function enregistrer() {
     if (!selected.length) return;
@@ -102,7 +108,7 @@ function TechniciensPage() {
   const carte = <InterventionsMap markers={markers} height={carteGrande ? (isMobile ? 520 : 760) : (isMobile ? 420 : 620)} couleursTechniciens affectationsVisibles selectionMode selectedIds={selected} onToggleSelect={id => { if (!busy) toggle(id); }} bases={[]} techniciens={actifs} scrollWheelZoom={carteGrande} />;
 
   return <ProShell><main className="mx-auto max-w-7xl min-w-0 space-y-6">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers à réaliser · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Techniciens et missions</h1><p className="mt-1 text-sm text-muted-foreground">{tous.length} chantiers suivis · {actifs.length} techniciens actifs</p></div><Button variant="outline" asChild><a href="#acces-terrain"><UserPlus />Inviter un technicien</a></Button></header>
     {q.error && <p role="alert" className="text-destructive">{q.error.message}</p>}
     <section aria-label="Charge par technicien" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <button type="button" onClick={() => setTechFiltre(techFiltre === 'non-affectes' ? '' : 'non-affectes')} className={`rounded-xl border p-3 text-left transition ${techFiltre === 'non-affectes' ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card hover:border-primary/50'}`}>
@@ -134,11 +140,19 @@ function TechniciensPage() {
       </select>
     </section>
 
+    <section aria-label="Avancement du portail chantier" className="space-y-3">
+      <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold">Avancement du portail chantier</h2><p className="text-sm text-muted-foreground">Les mêmes étapes que chez les techniciens · actualisation toutes les 30 secondes.</p></div><Button size="sm" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}><RotateCcw />Actualiser</Button></div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+        <button type="button" aria-pressed={!avancement} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: undefined }), replace: true })} className={`rounded-xl border p-3 text-left ${!avancement ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card'}`}><span className="block text-sm font-semibold">Tous</span><strong className="text-2xl">{perimetre.length}</strong></button>
+        {ONGLETS_MISSION.map(o => <button key={o} type="button" aria-pressed={avancement === o} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: o }), replace: true })} className={`rounded-xl border p-3 text-left ${ETAPES_PORTAIL[o].style} ${avancement === o ? 'ring-2 ring-current' : ''}`}><span className="block text-sm font-semibold">{ETAPES_PORTAIL[o].label}</span><strong className="text-2xl">{etapes[o]}</strong></button>)}
+      </div>
+    </section>
+
         <section aria-label="Carte des chantiers et affectations" className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">Carte des chantiers</h2><Button variant="outline" size="sm" onClick={() => setCarteGrande(true)}><Maximize2 />Carte en grand</Button></div>{!carteGrande && carte}<div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{actifs.map(t => <span key={t.id}><span aria-hidden="true" style={{ color: couleurTechnicien(t.nom) }}>● </span>{t.nom}</span>)}<span>● Gris : À affecter</span><span>Bord rouge : problème</span><span>Bord orange : en pause</span></div>{rdvs.length > markers.length && <p className="text-xs text-muted-foreground">{rdvs.length - markers.length} adresse(s) sans position sur la carte</p>}</section>
 
     <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <section className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{rdvs.length} rendez-vous</h2><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || !rdvs.length} onClick={() => selectionner(rdvs.map(r => r.id))}><Check />Sélectionner la zone</Button>{selected.length > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected([])}>Tout désélectionner</Button>}</div></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{rdvs.length} rendez-vous</h2><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || !affectables.length} onClick={() => selectionner(affectables.map(r => r.id))}><Check />Sélectionner la zone</Button>{selected.length > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected([])}>Tout désélectionner</Button>}</div></div>
         {q.isPending && <p className="text-muted-foreground">Chargement des chantiers…</p>}
         {!q.isPending && !rdvs.length && <p className="py-8 text-muted-foreground">Aucun chantier pour cette sélection.</p>}
         {mode === 'semaine' ? joursAffiches.map(cle => {
@@ -167,13 +181,19 @@ function TechniciensPage() {
 
 type Rdv = Awaited<ReturnType<typeof gestionTechniciens>>['rdvs'][number];
 type Technicien = Awaited<ReturnType<typeof gestionTechniciens>>['techniciens'][number];
+const ETAPES_PORTAIL: Record<OngletMission, { label: string; style: string }> = {
+  a_faire: { label: 'À faire', style: 'border-blue-600/40 bg-blue-600/10 text-blue-700 dark:text-blue-300' },
+  en_cours: { label: 'En cours', style: 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  probleme: { label: 'En pause / Problème', style: 'border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300' },
+  termine: { label: 'Terminé', style: 'border-green-600/40 bg-green-600/10 text-green-700 dark:text-green-300' },
+};
 
 /** Un groupe de chantiers d'une même ville, affiché sous le jour correspondant. */
 function GroupeVille({ ville, groupe, selected, busy, techniciens, onToggle, onSelectionner }: { ville: string; groupe: Rdv[]; selected: string[]; busy: boolean; techniciens: Technicien[]; onToggle: (id: string) => void; onSelectionner: (ids: string[]) => void }) {
   return <section className="space-y-2">
     <div className="flex items-center justify-between gap-2 border-b border-border pb-2"><h3 className="flex items-center gap-2 font-bold"><MapPin className="size-4 text-muted-foreground" />{ville} <span className="text-sm font-normal text-muted-foreground">{groupe.length}</span></h3><Button size="sm" variant="ghost" disabled={busy} onClick={() => onSelectionner(groupe.map(r => r.id))}>Sélectionner la ville</Button></div>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">{groupe.map(r => { const etat = styleStatut(statutAffiche(r)); const coche = selected.includes(r.id); return <article key={r.id} className={`min-w-0 rounded-xl border border-l-4 p-4 ${etat.fond} ${etat.bordureGauche} ${coche ? 'ring-2 ring-primary' : ''}`}>
-      <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" aria-label={`Sélectionner ${r.client_nom}`} checked={coche} disabled={busy} onChange={() => onToggle(r.id)} className="mt-1 size-5 shrink-0 accent-primary" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-lg text-primary">{r.client_nom}</strong><span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${etat.badge}`}><span className={`size-1.5 rounded-full ${etat.point}`} />{etat.label}</span></span><span className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays className="size-4 shrink-0" />{dateLisible(r.date_debut)}</span><span className="mt-2 block break-words text-sm">{r.adresse}</span><span className="block text-sm text-muted-foreground">{r.cp_ville}</span><span className="mt-2 block text-xs text-muted-foreground">{[libelleTypeChantier(r.type, r.nature_dossier), r.reseau_client, r.partenaire].filter(Boolean).join(' · ')}</span></span></label>
+      <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" aria-label={`Sélectionner ${r.client_nom}`} checked={coche} disabled={busy || !missionModifiable(r.statut, r.termine_at)} onChange={() => onToggle(r.id)} className="mt-1 size-5 shrink-0 accent-primary" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-lg text-primary">{r.client_nom}</strong><span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${etat.badge}`}><span className={`size-1.5 rounded-full ${etat.point}`} />{etat.label}</span></span><span className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays className="size-4 shrink-0" />{dateLisible(r.date_debut)}</span><span className="mt-2 block break-words text-sm">{r.adresse}</span><span className="block text-sm text-muted-foreground">{r.cp_ville}</span><span className="mt-2 block text-xs text-muted-foreground">{[libelleTypeChantier(r.type, r.nature_dossier), r.reseau_client, r.partenaire].filter(Boolean).join(' · ')}</span></span></label>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-sm"><span className="flex items-center gap-2"><Users className="size-4 text-muted-foreground" />{techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? 'Non affecté au portail'}</span><div className="flex items-center gap-2">{coche && <span className="font-bold text-primary">Étape {selected.indexOf(r.id) + 1}</span>}<TelechargerDossierRetour chantiers={[{ id: r.id, client_nom: r.client_nom, adresse: r.adresse, cp_ville: r.cp_ville, date_debut: r.date_debut, statut: r.statut, partenaire: r.partenaire, reseau_client: r.reseau_client, technicien: techniciens.find(t => t.id === r.mission_technicien_id)?.nom ?? r.technicien }]} label="Dossier" variant="ghost" /></div></div>
     </article>; })}</div>
   </section>;

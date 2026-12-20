@@ -18,7 +18,20 @@ export const gestionTechniciens = createServerFn({method:'GET'}).middleware([req
   if(!staff) throw new Error('Accès réservé aux responsables.');
   const [ts,rs]=await Promise.all([
     context.supabase.from('mission_techniciens').select('id,nom,telephone,token,actif,base_adresse,base_lat,base_lng').is('partenaire_id',null).order('nom'),
-    context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).eq('interne_partenaire',false).is('termine_at',null).not('statut','in','(termine,realise,annule)').order('date_debut').limit(5000)
+    (async () => {
+      const page = (offset: number) => context.supabase.from('rendezvous').select('id,client_nom,adresse,cp_ville,date_debut,statut,termine_at,probleme,tournee_id,tournee_ordre,mission_technicien_id,technicien,lat,lng,partenaire,reseau_client,nature_dossier,type').eq('archive',false).eq('interne_partenaire',false).neq('statut','annule').order('date_debut').order('id').range(offset, offset + 999);
+      const premier = await page(0);
+      if (premier.error) return premier;
+      const lignes = [...(premier.data ?? [])];
+      let derniere = premier.data ?? [];
+      while (derniere.length > 0) {
+        const suite = await page(lignes.length);
+        if (suite.error) return suite;
+        derniere = suite.data ?? [];
+        lignes.push(...derniere);
+      }
+      return { data: lignes, error: null };
+    })()
   ]);
   if(ts.error||rs.error) throw new Error('Chargement des affectations impossible.');
   return {techniciens:ts.data??[],rdvs:rs.data??[]};

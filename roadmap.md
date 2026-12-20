@@ -407,3 +407,8 @@
 - [x] BOCLAUD : confirmé par Lassana le 18/12, rien à réclamer, reste hors du document.
 - [x] THERET et DE SOUZA : 100 € chacun, inscrits dans le document ; total déjà chiffré 400 € HT.
 - [x] BOURGUET : 200 €, inscrit dans le document ; total déjà chiffré 600 € HT. Document complet en deux pages, relu, non envoyé.
+
+## Accès techniciens — miroir du portail chantier
+- [x] Ajouter les étapes À faire, En cours, En pause / Problème et Terminé, avec compteurs par période, zone et technicien ; conserver carte et affectations.
+- [x] Rendre les terminés consultables sans permettre leur réaffectation et actualiser le suivi toutes les 30 secondes.
+- [x] Vérifier quatre onglets, totaux, rechargement et téléphone sur compte temporaire, sans modifier de chantier ; 24 tests réussis.
