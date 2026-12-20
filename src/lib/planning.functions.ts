@@ -11,6 +11,7 @@ import { z } from "zod";
 import { technicienByNom } from "@/lib/geo";
 import { photoPvObligatoire, verifierPhotoPv } from "@/lib/photo-pv";
 import { NATURES_INTERVENTION, type NatureIntervention } from "@/lib/chantier-intervention";
+import { CHARGES_PASSAGE, designationPassage, type ChargePassage } from "@/lib/passages-chantier";
 import { repriseApresNouvelleDate } from "@/lib/reprogrammation-chantier";
 import { heureDemarrageSaisie } from "@/lib/heure-demarrage";
 
@@ -122,7 +123,9 @@ const rdvSchema = z.object({
   puissance_borne: z.string().trim().max(40).optional().nullable(),
   phase_installation: z.string().trim().max(40).optional().nullable(),
   type_pose: z.string().trim().max(80).optional().nullable(),
-
+  // Nouveau passage d'un chantier existant : lien vers l'origine et prise en charge (à facturer / à notre charge).
+  passage_origine_id: z.string().uuid().optional().nullable(),
+  passage_charge: z.enum(CHARGES_PASSAGE).optional().nullable(),
 });
 
 
@@ -2574,18 +2577,20 @@ export const annulerValidationChantier = createServerFn({ method: "POST" })
  */
 export const creerNouveauPassageChantier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { id: string }) => z.object({ id: z.string().uuid() }).parse(raw))
+  .inputValidator((raw: { id: string; charge: ChargePassage }) => z.object({ id: z.string().uuid(), charge: z.enum(CHARGES_PASSAGE) }).parse(raw))
   .handler(async ({ data, context }) => {
     const { data: rdv, error: readErr } = await context.supabase
       .from("rendezvous")
-      .select("client_nom, client_telephone, client_email, adresse, cp_ville, titre, designation, type, origine, partenaire, partenaire_id, reseau_client, notes, nature_dossier, type_pose")
+      .select("client_nom, client_telephone, client_email, adresse, cp_ville, titre, designation, type, origine, partenaire, partenaire_id, reseau_client, notes, nature_dossier, type_pose, passage_origine_id")
       .eq("id", data.id)
       .single();
     if (readErr || !rdv) throw new Error("Chantier introuvable.");
     const demain = new Date(Date.now() + 24 * 60 * 60 * 1000);
     demain.setHours(8, 0, 0, 0);
-    const baseDesignation = (rdv.designation ?? rdv.titre ?? "Intervention").trim();
-    const designation = /^TS\s*\/\s*2e passage/i.test(baseDesignation) ? baseDesignation : `TS / 2e passage — ${baseDesignation}`;
+    // Le nouveau passage se rattache toujours au chantier d'origine (1er passage), jamais à un retour intermédiaire.
+    const racine = rdv.passage_origine_id ?? data.id;
+    const { count } = await context.supabase.from("rendezvous").select("id", { count: "exact", head: true }).eq("passage_origine_id", racine).neq("statut", "annule");
+    const designation = designationPassage(rdv.designation ?? rdv.titre, (count ?? 0) + 2, data.charge);
     const { data: cree, error } = await context.supabase
       .from("rendezvous")
       .insert({
@@ -2605,6 +2610,8 @@ export const creerNouveauPassageChantier = createServerFn({ method: "POST" })
         notes: rdv.notes,
         nature_dossier: rdv.nature_dossier,
         type_pose: rdv.type_pose,
+        passage_origine_id: racine,
+        passage_charge: data.charge,
         date_debut: demain.toISOString(),
         date_a_confirmer: true,
         statut: "planifie",

@@ -6,6 +6,7 @@ export type DossierImport = ChantierComparable & {
   id: string; notes?: string | null; partenaire?: string | null;
   statut?: string | null; date_debut: string; type?: string;
   termine_at?: string | null; probleme?: boolean | null; statut_facturation?: string | null; archive?: boolean | null;
+  passage_origine_id?: string | null; passage_charge?: string | null;
 };
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 export const typePlanningImport = (value?: string) => (["installation", "maintenance", "sav", "visite", "controle"] as const).find((t) => t === value);

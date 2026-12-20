@@ -2662,6 +2662,8 @@ export type Database = {
           origine: string
           partenaire: string | null
           partenaire_id: string | null
+          passage_charge: string | null
+          passage_origine_id: string | null
           paye_at: string | null
           phase_installation: string | null
           photos_zip_downloaded_at: string | null
@@ -2753,6 +2755,8 @@ export type Database = {
           origine?: string
           partenaire?: string | null
           partenaire_id?: string | null
+          passage_charge?: string | null
+          passage_origine_id?: string | null
           paye_at?: string | null
           phase_installation?: string | null
           photos_zip_downloaded_at?: string | null
@@ -2843,6 +2847,8 @@ export type Database = {
           origine?: string
           partenaire?: string | null
           partenaire_id?: string | null
+          passage_charge?: string | null
+          passage_origine_id?: string | null
           paye_at?: string | null
           phase_installation?: string | null
           photos_zip_downloaded_at?: string | null
@@ -2898,6 +2904,13 @@ export type Database = {
             columns: ["partenaire_id"]
             isOneToOne: false
             referencedRelation: "partenaires"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rendezvous_passage_origine_id_fkey"
+            columns: ["passage_origine_id"]
+            isOneToOne: false
+            referencedRelation: "rendezvous"
             referencedColumns: ["id"]
           },
           {

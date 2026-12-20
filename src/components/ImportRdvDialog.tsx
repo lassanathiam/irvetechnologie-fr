@@ -12,7 +12,8 @@ import { DONNEUR_ORDRE_DEFAUT, donneurOrdreImport } from "@/lib/donneur-defaut";
 import { texteFichierSansIA } from "@/lib/fichier-chantier-local";
 import { telephoneClient } from "@/lib/telephone-client";
 import { estDoublon } from "@/lib/doublons-import";
-import { memeRepereClient, rapprochementPlanning, referenceDossier, type DossierImport, termineAujourdhui } from "@/lib/import-planning";
+import { dossierImportProtege, memeRepereClient, rapprochementPlanning, referenceDossier, type DossierImport, termineAujourdhui } from "@/lib/import-planning";
+import { designationPassage, libellePassage, passagesDuChantier, racinePassage, type ChargePassage } from "@/lib/passages-chantier";
 import { actualiserPlanningImport } from "@/lib/import-planning.functions";
 
 const ETATS: Record<string, string> = { planifie: "planifié", confirme: "confirmé", en_cours: "en cours", en_pause: "en attente", termine: "terminé", realise: "réalisé" };
@@ -21,7 +22,8 @@ function etatChantier(d: DossierImport) {
   return ["facture", "paye"].includes(d.statut_facturation ?? "") ? `${etat} · facturé` : etat;
 }
 
-type Ligne = RdvExtrait & { garder: boolean; nouveau?: boolean; dossierChoisi?: string | null; doublon?: string | null };
+/** `charge` : qui paie le nouveau passage ; `aRepondre` : chantier déjà terminé ou facturé, la question doit être tranchée avant validation. */
+type Ligne = RdvExtrait & { garder: boolean; nouveau?: boolean; charge?: ChargePassage; aRepondre?: boolean; dossierChoisi?: string | null; doublon?: string | null };
 
 export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }: {
   partenaires: string[];
@@ -108,7 +110,9 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
       else {
         // Chantier existant : par défaut seule la date change ; type différent → intervention supplémentaire proposée.
         const match = rapprochementPlanning(ligne, existants, donneurOrdreImport(partenaire));
-        suivantes.push({ ...ligne, garder: !termineAujourdhui(match.dossier), dossierChoisi: match.dossier?.id ?? null, nouveau: match.supplementaireConseille });
+        suivantes.push({ ...ligne, garder: !termineAujourdhui(match.dossier), dossierChoisi: match.dossier?.id ?? null, nouveau: match.supplementaireConseille,
+          // Chantier déjà terminé ou facturé : on ne devine pas, l'équipe dit s'il s'agit d'un nouveau passage et qui le paie.
+          aRepondre: Boolean(match.dossier && dossierImportProtege(match.dossier) && !match.supplementaireConseille) });
       }
     }
     lignesRef.current = suivantes;
@@ -126,6 +130,8 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
     const donneur = donneurOrdreImport(partenaire);
     const incompletes = choisies.filter((l) => !rapprochementPlanning(l, existants, donneur, l.nouveau, l.dossierChoisi).dossier && l.adresse.trim().length < 3);
     if (incompletes.length) return setErreur("Chaque intervention doit avoir une adresse.");
+    const sansReponse = choisies.filter((l) => l.aRepondre && rapprochementPlanning(l, existants, donneur, false, l.dossierChoisi).dossier);
+    if (sansReponse.length) return setErreur(`Chantier déjà terminé ou facturé : répondez à « Quel passage ? » pour ${sansReponse.map((l) => l.client_nom).join(", ")}.`);
     setErreur(null);
     let ok = 0;
     let modifies = 0;
@@ -146,11 +152,13 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
         const date = l.date_debut ? new Date(l.date_debut) : new Date(Date.now() + 86_400_000);
         if (!l.date_debut) date.setHours(9, 0, 0, 0);
         const origine = l.nouveau ? rapprochementPlanning(l, existants, donneur, false, l.dossierChoisi).dossier : null;
-        const notes = [origine ? `Intervention supplémentaire à facturer · chantier d'origine du ${new Date(origine.date_debut).toLocaleDateString("fr-FR")}` : null, l.numero_dossier ? `N° dossier : ${l.numero_dossier}` : null, l.notes, l.date_debut ? null : "Date à confirmer (non indiquée sur la fiche)."]
+        const charge: ChargePassage = l.charge ?? "a_facturer";
+        const intitule = origine ? designationPassage(l.designation, passagesDuChantier(origine, existants).length + 1, charge) : l.designation;
+        const notes = [origine ? `${charge === "a_notre_charge" ? "Réintervention à notre charge (non facturée)" : "Intervention supplémentaire à facturer"} · chantier d'origine du ${new Date(origine.date_debut).toLocaleDateString("fr-FR")}` : null, l.numero_dossier ? `N° dossier : ${l.numero_dossier}` : null, l.notes, l.date_debut ? null : "Date à confirmer (non indiquée sur la fiche)."]
           .filter(Boolean).join("\n");
         await creer({
           data: {
-            titre: `${l.designation || "Intervention"} — ${l.client_nom}`.slice(0, 160),
+            titre: `${intitule || "Intervention"} — ${l.client_nom}`.slice(0, 160),
             type: l.type,
             statut: "planifie",
             client_nom: l.client_nom,
@@ -165,8 +173,9 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
             notes: notes || null,
             origine: "sous_traitance",
             partenaire: donneur,
-            designation: l.designation,
-            etiquettes: origine ? ["Importé", "Intervention supplémentaire"] : ["Importé"],
+            designation: intitule,
+            etiquettes: origine ? ["Importé", charge === "a_notre_charge" ? "Réintervention à notre charge" : "Intervention supplémentaire"] : ["Importé"],
+            ...(origine ? { passage_origine_id: racinePassage(origine), passage_charge: charge } : {}),
           },
         });
         ok++;
@@ -277,7 +286,7 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                 <label className="text-sm font-semibold flex flex-wrap items-center gap-2 min-w-0">
                   <input type="checkbox" checked={l.garder} onChange={(e) => maj(i, { garder: e.target.checked })} />
                   Intervention {i + 1}{l.numero_dossier ? ` · ${l.numero_dossier}` : ""}
-                  <span className="text-[11px] font-bold text-primary">{!existant ? "Nouveau chantier" : l.nouveau ? "Intervention supplémentaire · nouveau chantier à facturer" : "Chantier existant · nouvelle date"}</span>
+                  <span className="text-[11px] font-bold text-primary">{!existant ? "Nouveau chantier" : l.aRepondre ? "Chantier existant · à préciser" : !l.nouveau ? "Chantier existant · nouvelle date" : l.charge === "a_notre_charge" ? "Réintervention à notre charge · non facturée" : "Nouveau passage · à facturer"}</span>
                 </label>
                 <Button type="button" onClick={() => setLignes((x) => x.filter((_, j) => j !== i))} aria-label="Retirer" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
               </div>
@@ -290,12 +299,15 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                   </select>
                 </label>}
                 {termineAujourdhui(existant) && <p className="mt-2 font-semibold text-amber-600 dark:text-amber-400">Terminé aujourd'hui : cette ligne n'est pas reprise, le chantier reste terminé. Cochez-la seulement s'il faut y retourner.</p>}
-                <p className="mt-2 font-semibold">Intervention supplémentaire ?</p>
-                <div className="mt-1 grid gap-2 sm:grid-cols-2" role="group" aria-label={`Intervention supplémentaire pour ${l.client_nom}`}>
-                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.nouveau ? "default" : "outline"} aria-pressed={!l.nouveau} onClick={() => maj(i, { nouveau: false, garder: true })}>Non · mettre à jour la date de ce chantier</Button>
-                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={l.nouveau ? "default" : "outline"} aria-pressed={!!l.nouveau} onClick={() => maj(i, { nouveau: true, garder: true })}>Oui · nouveau chantier à refacturer</Button>
+                {(() => { const n = passagesDuChantier(existant, existants).length; return (<>
+                <p className={`mt-2 font-semibold ${l.aRepondre ? "text-amber-600 dark:text-amber-400" : ""}`}>Quel passage ? <span className="font-normal text-muted-foreground">· ce chantier compte déjà {n} passage{n > 1 ? "s" : ""}{l.aRepondre ? " et il est terminé ou facturé : choisissez" : ""}</span></p>
+                <div className="mt-1 grid gap-2 sm:grid-cols-3" role="group" aria-label={`Passage pour ${l.client_nom}`}>
+                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.aRepondre && !l.nouveau ? "default" : "outline"} aria-pressed={!l.aRepondre && !l.nouveau} onClick={() => maj(i, { nouveau: false, aRepondre: false, garder: true })}>Même passage · seule la date change</Button>
+                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.aRepondre && l.nouveau && l.charge !== "a_notre_charge" ? "default" : "outline"} aria-pressed={!l.aRepondre && !!l.nouveau && l.charge !== "a_notre_charge"} onClick={() => maj(i, { nouveau: true, charge: "a_facturer", aRepondre: false, garder: true })}>{libellePassage(n + 1)} à facturer · le problème ne vient pas de nous</Button>
+                  <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" variant={!l.aRepondre && l.nouveau && l.charge === "a_notre_charge" ? "default" : "outline"} aria-pressed={!l.aRepondre && !!l.nouveau && l.charge === "a_notre_charge"} onClick={() => maj(i, { nouveau: true, charge: "a_notre_charge", aRepondre: false, garder: true })}>Réintervention à notre charge · non facturée</Button>
                 </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">{l.nouveau ? "L'ancien chantier reste intact ; un nouveau chantier est créé." : "Seule la date change ; un chantier terminé est rouvert à cette date. Photos, PV et facturation restent intacts."}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{l.aRepondre ? "Rien n'est enregistré pour ce chantier tant que vous n'avez pas choisi." : !l.nouveau ? "Seule la date change ; un chantier terminé est rouvert à cette date. Photos, PV et facturation restent intacts." : l.charge === "a_notre_charge" ? "L'ancien chantier reste intact ; la reprise est suivie à part et ne sera jamais proposée à la facturation." : "L'ancien chantier reste intact ; un nouveau passage relié est créé et proposé à la facturation."}</p>
+                </>); })()}
               </div>}
               <div className="grid sm:grid-cols-3 gap-2">
                 <label className="sm:col-span-3 text-xs">N° dossier / ticket<input aria-label="N° dossier / ticket" className={`${champ} mt-1`} value={l.numero_dossier ?? ""} onChange={(e) => maj(i, { numero_dossier: e.target.value || null })} /></label>

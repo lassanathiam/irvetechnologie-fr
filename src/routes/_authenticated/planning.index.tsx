@@ -129,6 +129,8 @@ import { economieCarburant, groupesProximite, optimiserTournee, planifierCampagn
 import { useIsMobile } from "@/hooks/use-mobile";
 import RetourTravauxSheet, { type RetourTravauxRdv } from "@/components/RetourTravauxSheet";
 import { ImportRdvDialog } from "@/components/ImportRdvDialog";
+import { PassageBadge, SuiviPassages } from "@/components/PassagesChantier";
+import type { ChargePassage } from "@/lib/passages-chantier";
 import { DateAvecJour } from "@/components/DateAvecJour";
 import { FichesTechniquesDialog } from "@/components/FichesTechniquesDialog";
 import { FichesChantier } from "@/components/FichesChantier";
@@ -679,9 +681,9 @@ function PlanningPage() {
   });
   const nouveauPassageFn = useServerFn(creerNouveauPassageChantier);
   const nouveauPassage = useMutation({
-    mutationFn: (id: string) => nouveauPassageFn({ data: { id } }),
-    onSuccess: () => {
-      toast.success("Nouveau passage / TS créé dans « À venir ».");
+    mutationFn: (p: { id: string; charge: ChargePassage }) => nouveauPassageFn({ data: p }),
+    onSuccess: (_r, p) => {
+      toast.success(p.charge === "a_notre_charge" ? "Réintervention à notre charge créée dans « Date à fixer » : elle ne sera pas facturée." : "Nouveau passage à facturer créé dans « Date à fixer ».");
       setOngletMission("jour");
       refresh();
     },
@@ -1462,6 +1464,7 @@ function PlanningPage() {
               <EnteteMission rdv={missionTerrain} />
 
               <div className="space-y-0 p-5 sm:p-6">
+                <SuiviPassages rdv={missionTerrain} tous={toutes} enCours={nouveauPassage.isPending} onOuvrir={(id) => setActive(id)} onNouveau={(charge) => nouveauPassage.mutate({ id: missionTerrain.id, charge })} />
                 <DetailsMissionButton ouvert={plusPour === missionTerrain.id} voisins onToggle={() => setPlusPour((v) => v === missionTerrain.id ? null : missionTerrain.id)} />
                 {plusPour === missionTerrain.id && <div>
                 <div className="mb-5 border-b border-border pb-4">
@@ -1645,9 +1648,6 @@ function PlanningPage() {
                       <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal border-destructive/40 text-sm font-bold text-destructive" disabled={annulerValidation.isPending} onClick={() => { if (window.confirm(`Annuler la validation du chantier de ${missionTerrain.client_nom} ?\n\nLe chantier repassera en cours pour corriger les photos puis revalider.`)) annulerValidation.mutate(missionTerrain.id); }}>
                         Annuler la validation (repasser en cours)
                       </Button>
-                      <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal border-primary/50 text-sm font-bold text-primary" disabled={nouveauPassage.isPending} onClick={() => { if (window.confirm(`Créer un nouveau passage / TS pour ${missionTerrain.client_nom} ?\n\nLes anciennes photos restent sur le chantier terminé et seul ce nouveau retour de travaux sera envoyé.`)) nouveauPassage.mutate(missionTerrain.id); }}>
-                        Nouveau passage / TS (sans renvoyer l'ancien retour)
-                      </Button>
                     </div>
                   )}
                   <button type="button" className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-border py-2 text-sm font-semibold text-muted-foreground" aria-expanded={autresPour === missionTerrain.id} onClick={() => setAutresPour((v) => v === missionTerrain.id ? null : missionTerrain.id)}>
@@ -1808,7 +1808,7 @@ function PlanningPage() {
                         <span className="flex min-w-0 items-center gap-1.5">{departement(r.cp_ville) && <span className="shrink-0 rounded bg-amber-400 px-1.5 py-0.5 text-sm font-extrabold text-slate-900">{departement(r.cp_ville)}</span>}<span className="truncate text-sm font-bold">{r.client_nom}</span></span>
                         <span className="block truncate text-xs font-semibold text-primary">{r.technicien ? `Affecté à ${r.technicien.split(" ")[0]}` : "Non affecté"}</span>
                         <ReseauClientBadge nom={r.reseau_client} />
-                        <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
+                        <InterventionBadge rdv={r} /><PassageBadge rdv={r} tous={toutes} /><TriphaseBadge phase={r.phase_installation} />
                         <span className="block truncate text-xs text-muted-foreground">{r.adresse}{r.cp_ville ? `, ${r.cp_ville}` : ""}</span>
                       </span>
                       <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(statutAffiche(r)).label}</span>
@@ -1869,7 +1869,7 @@ function PlanningPage() {
                                 <span className="min-w-0 flex-1">
                                   <span className="block truncate text-sm font-bold">{r.client_nom}</span>
                                   {r.technicien && <span className="block truncate text-xs font-semibold text-primary">Affecté à {technicienByNom(r.technicien)?.nom.split(" ")[0] ?? r.technicien}</span>}
-                                  <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
+                                  <InterventionBadge rdv={r} /><PassageBadge rdv={r} tous={toutes} /><TriphaseBadge phase={r.phase_installation} />
                                 </span>
                                 <span className="shrink-0 text-xs font-semibold text-muted-foreground">{styleStatut(statutAffiche(r)).label}</span>
                               </button>
@@ -1899,7 +1899,7 @@ function PlanningPage() {
                     </div>
                     <p className="mt-1 text-sm font-semibold capitalize">{d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} · {creneauTexte(r.date_debut, r.creneau_fin)}</p>
                     <ReseauClientBadge nom={r.reseau_client} />
-                    <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
+                    <InterventionBadge rdv={r} /><PassageBadge rdv={r} tous={toutes} /><TriphaseBadge phase={r.phase_installation} />
                     <p className="truncate text-xs text-muted-foreground">{r.adresse}{r.cp_ville ? `, ${r.cp_ville}` : ""}</p>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       {TECHNICIENS.map((t) => (
@@ -2798,7 +2798,7 @@ function PlanningPage() {
                               >
                                 {CATEGORIES_PLANNING.find((c) => c.id === categoriePlanning(r))?.label ?? st.label}
                               </span>
-                              <InterventionBadge rdv={r} /><TriphaseBadge phase={r.phase_installation} />
+                              <InterventionBadge rdv={r} /><PassageBadge rdv={r} tous={toutes} /><TriphaseBadge phase={r.phase_installation} />
                               {Boolean((r as { probleme?: boolean | null }).probleme) && categoriePlanning(r) !== 'problemes' && (
                                 <span className="text-mono text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border border-red-600/60 bg-red-600/15 text-red-700 dark:text-red-300">
                                   Problématique
