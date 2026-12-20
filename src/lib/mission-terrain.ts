@@ -1,3 +1,5 @@
+import { rendezVousPasseNonFait } from './echec-chantier';
+
 export const POSITION_RECENTE_MS = 120_000;
 export const POSITION_EXPIRATION_MS = 600_000;
 export function positionMissionVisible(memeTournee: boolean, actif: boolean, updatedAt: string, maintenant = Date.now()) {
@@ -87,26 +89,36 @@ export function classerMissionsTerrain<T extends { date_debut: string; statut: s
   return groupes;
 }
 
-/** Onglets du portail technicien : un chantier n'apparaît que dans un seul onglet (terminé > en pause ou problématique > en cours > à faire). */
-export const ONGLETS_MISSION = ['a_faire', 'en_cours', 'probleme', 'termine'] as const;
+/** Onglets du portail : un chantier n'apparaît que dans un seul onglet, avec la même règle de date que le Planning. */
+export const ONGLETS_MISSION = ['a_faire', 'en_cours', 'probleme', 'a_replanifier', 'termine'] as const;
 export type OngletMission = typeof ONGLETS_MISSION[number];
-export function ongletMission(m: { statut: string; termine_at: string | null; probleme?: boolean | null }): OngletMission | null {
+type MissionOnglet = {
+  date_debut?: string | null;
+  statut: string;
+  demarre_at?: string | null;
+  termine_at: string | null;
+  probleme?: boolean | null;
+  date_a_confirmer?: boolean | null;
+  archive?: boolean | null;
+};
+export function ongletMission(m: MissionOnglet, maintenant: number = Date.now()): OngletMission | null {
   if (m.statut === 'annule') return null;
   if (m.termine_at || ['termine', 'realise'].includes(m.statut)) return 'termine';
-  if (m.probleme || ['en_pause', 'non_realise'].includes(m.statut)) return 'probleme';
+  if (m.statut === 'non_realise' || rendezVousPasseNonFait(m, maintenant)) return 'a_replanifier';
+  if (m.probleme || m.statut === 'en_pause') return 'probleme';
   if (m.statut === 'en_cours') return 'en_cours';
   return 'a_faire';
 }
-export function compterOngletsMission(missions: { statut: string; termine_at: string | null; probleme?: boolean | null }[]) {
-  const total: Record<OngletMission, number> = { a_faire: 0, en_cours: 0, termine: 0, probleme: 0 };
-  for (const m of missions) { const o = ongletMission(m); if (o) total[o] += 1; }
+export function compterOngletsMission(missions: MissionOnglet[], maintenant: number = Date.now()) {
+  const total: Record<OngletMission, number> = { a_faire: 0, en_cours: 0, termine: 0, probleme: 0, a_replanifier: 0 };
+  for (const m of missions) { const o = ongletMission(m, maintenant); if (o) total[o] += 1; }
   return total;
 }
 
 /** Prochaine intervention réellement à faire, toutes semaines confondues. */
-export function prochaineMission<T extends { date_debut: string; statut: string; termine_at: string | null; probleme?: boolean | null }>(missions: T[]) {
+export function prochaineMission<T extends MissionOnglet & { date_debut: string }>(missions: T[], maintenant: number = Date.now()) {
   return missions
-    .filter(m => ongletMission(m) === 'a_faire')
+    .filter(m => ongletMission(m, maintenant) === 'a_faire')
     .sort((a, b) => a.date_debut.localeCompare(b.date_debut))[0] ?? null;
 }
 
@@ -114,8 +126,8 @@ export function prochaineMission<T extends { date_debut: string; statut: string;
 export function missionDuJour<T extends { date_debut: string; statut: string; termine_at: string | null; probleme?: boolean | null }>(missions: T[], maintenant: number = Date.now()) {
   const parDate = [...missions].sort((a, b) => a.date_debut.localeCompare(b.date_debut));
   const aujourdHui = jourMissionTerrain(maintenant);
-  return parDate.find(m => ongletMission(m) === 'en_cours')
-    ?? parDate.find(m => ongletMission(m) === 'a_faire' && jourMissionTerrain(m.date_debut) === aujourdHui)
-    ?? prochaineMission(parDate.filter(m => jourMissionTerrain(m.date_debut) >= aujourdHui))
-    ?? prochaineMission(parDate);
+  return parDate.find(m => ongletMission(m, maintenant) === 'en_cours')
+    ?? parDate.find(m => ongletMission(m, maintenant) === 'a_faire' && jourMissionTerrain(m.date_debut) === aujourdHui)
+    ?? prochaineMission(parDate.filter(m => jourMissionTerrain(m.date_debut) >= aujourdHui), maintenant)
+    ?? prochaineMission(parDate, maintenant);
 }

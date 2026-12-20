@@ -142,7 +142,7 @@ function TechniciensPage() {
 
     <section aria-label="Avancement du portail chantier" className="space-y-3">
       <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold">Avancement du portail chantier</h2><p className="text-sm text-muted-foreground">Les mêmes étapes que chez les techniciens · actualisation toutes les 30 secondes.</p></div><Button size="sm" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}><RotateCcw />Actualiser</Button></div>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <button type="button" aria-pressed={!avancement} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: undefined }), replace: true })} className={`rounded-xl border p-3 text-left ${!avancement ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'border-border bg-card'}`}><span className="block text-sm font-semibold">Tous</span><strong className="text-2xl">{perimetre.length}</strong></button>
         {ONGLETS_MISSION.map(o => <button key={o} type="button" aria-pressed={avancement === o} onClick={() => void navigate({ search: prev => ({ ...prev, avancement: o }), replace: true })} className={`rounded-xl border p-3 text-left ${ETAPES_PORTAIL[o].style} ${avancement === o ? 'ring-2 ring-current' : ''}`}><span className="block text-sm font-semibold">{ETAPES_PORTAIL[o].label}</span><strong className="text-2xl">{etapes[o]}</strong></button>)}
       </div>
@@ -184,6 +184,7 @@ type Technicien = Awaited<ReturnType<typeof gestionTechniciens>>['techniciens'][
 const ETAPES_PORTAIL: Record<OngletMission, { label: string; style: string }> = {
   a_faire: { label: 'À faire', style: 'border-blue-600/40 bg-blue-600/10 text-blue-700 dark:text-blue-300' },
   en_cours: { label: 'En cours', style: 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  a_replanifier: { label: 'À replanifier', style: 'border-orange-500/50 bg-orange-500/10 text-orange-700 dark:text-orange-300' },
   probleme: { label: 'En pause / Problème', style: 'border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300' },
   termine: { label: 'Terminé', style: 'border-green-600/40 bg-green-600/10 text-green-700 dark:text-green-300' },
 };

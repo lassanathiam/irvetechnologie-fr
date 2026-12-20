@@ -93,13 +93,22 @@ describe('Onglets du portail technicien', () => {
     expect(ongletMission(m('en_cours', { termine_at: '2026-12-07T10:00:00Z' }))).toBe('termine');
     expect(ongletMission(m('annule'))).toBeNull();
   });
+  it('range les rendez-vous dépassés non faits et les non réalisés dans À replanifier', () => {
+    const maintenant = Date.parse('2026-12-20T10:00:00Z');
+    const passe = { ...m('confirme'), date_debut: '2026-12-19T09:00:00Z', demarre_at: null };
+    expect(ongletMission(passe, maintenant)).toBe('a_replanifier');
+    expect(ongletMission({ ...passe, probleme: true }, maintenant)).toBe('a_replanifier');
+    expect(ongletMission({ ...passe, demarre_at: '2026-12-19T09:05:00Z', statut: 'en_pause' }, maintenant)).toBe('probleme');
+    expect(ongletMission({ ...passe, date_debut: '2026-12-21T09:00:00Z' }, maintenant)).toBe('a_faire');
+    expect(ongletMission({ ...passe, statut: 'non_realise' }, maintenant)).toBe('a_replanifier');
+  });
   it('place un chantier signalé dans Problématique tant qu\'il n\'est pas terminé', () => {
     expect(ongletMission(m('planifie', { probleme: true }))).toBe('probleme');
     expect(ongletMission(m('en_pause', { probleme: true }))).toBe('probleme');
     expect(ongletMission(m('termine', { probleme: true }))).toBe('termine');
   });
   it('compte les chantiers par onglet sans les annulés', () => {
-    expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_cours'), m('en_pause'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 2 });
+    expect(compterOngletsMission([m('planifie'), m('confirme'), m('en_cours'), m('en_pause'), m('non_realise'), m('termine'), m('annule'), m('en_cours', { probleme: true })])).toEqual({ a_faire: 2, en_cours: 1, termine: 1, probleme: 2, a_replanifier: 1 });
   });
   it('propose le premier chantier à faire par date, même hors de la semaine affichée', () => {
     const missions = [
@@ -107,7 +116,7 @@ describe('Onglets du portail technicien', () => {
       { ...m('planifie'), id: 'prochain', date_debut: '2026-12-08T09:00:00Z' },
       { ...m('en_cours'), id: 'encours', date_debut: '2026-12-07T09:00:00Z' },
     ];
-    expect(prochaineMission(missions)?.id).toBe('prochain');
+    expect(prochaineMission(missions, maintenant)?.id).toBe('prochain');
   });
   it('ne propose jamais un chantier terminé, annulé, en cours, en pause ou problématique comme prochain à faire', () => {
     const missions = [
