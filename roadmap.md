@@ -412,3 +412,5 @@
 - [x] Ajouter les étapes À faire, En cours, En pause / Problème et Terminé, avec compteurs par période, zone et technicien ; conserver carte et affectations.
 - [x] Rendre les terminés consultables sans permettre leur réaffectation et actualiser le suivi toutes les 30 secondes.
 - [x] Vérifier quatre onglets, totaux, rechargement et téléphone sur compte temporaire, sans modifier de chantier ; 24 tests réussis.
+
+- [x] Doublon ibis (20/12) : renommer QOVOLTIS en « ibis Styles Nantes St Herblain - 1 Qobox E - version 1 », supprimer le dossier créé le 20/12 au soir (réponse de Lassana reçue).

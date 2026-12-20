@@ -7,6 +7,16 @@ const dossier = { id: "existant", client_nom: "Marie Dupont", adresse: "12 rue d
 const AVANT_DATE = Date.parse("2026-12-04T12:00:00Z");
 
 describe("Import : chantiers existants", () => {
+  it("signale un chantier du même donneur d'ordre à la même adresse sans le rapprocher d'office", () => {
+    const hotel = { ...ligne, client_nom: "ibis Styles Nantes St Herblain", adresse: "29 Bis Rue Bobby Sands", cp_ville: "44800 Saint-Herblain", client_telephone: null, numero_dossier: null };
+    const qovoltis = { ...dossier, id: "qovoltis", client_nom: "QOVOLTIS", adresse: "29 Rue Bobby Sands", cp_ville: "44800 SAINT-HERBLAIN", partenaire: "ICR ENERGY SYSTEM", notes: null };
+    const res = rapprochementPlanning(hotel, [qovoltis], "ICR ENERGY SYSTEM");
+    expect(res.dossier).toBeNull();
+    expect(res.adresseIdentique.map((d) => d.id)).toEqual(["qovoltis"]);
+    expect(rapprochementPlanning(hotel, [qovoltis], "ICR ENERGY SYSTEM", false, "qovoltis").dossier?.id).toBe("qovoltis");
+    expect(rapprochementPlanning(hotel, [{ ...qovoltis, cp_ville: "35000 Rennes" }], "ICR ENERGY SYSTEM").adresseIdentique).toEqual([]);
+    expect(rapprochementPlanning(hotel, [{ ...qovoltis, adresse: "31 Rue Bobby Sands" }], "ICR ENERGY SYSTEM").adresseIdentique).toEqual([]);
+  });
   it("retrouve le chantier existant et ne change que sa date", () => {
     const patch = patchImportPlanning({ ...dossier, client_telephone: "0699999999" }, { ...ligne, client_nom: "Autre nom", adresse: "Autre adresse" }, AVANT_DATE);
     expect(rapprochementPlanning(ligne, [dossier], "ENSIO").dossier?.id).toBe("existant");

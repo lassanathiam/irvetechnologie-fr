@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { documentsDuPartenaire } from './partenaire-documents.server';
 import { dossierPartenaireTelechargeable } from './dossier-partenaire';
+import { isDossierTermine } from './partenaireDossierBuckets';
 import { normaliserStructure } from './rapport-modeles';
 
 type Db = SupabaseClient<Database>;
@@ -76,16 +77,49 @@ export async function dossierCompletPartenaire(db:Db,p:Partenaire,id:string,mode
  const photosCri=(photos.data??[]).map(p=>({categorie:p.categorie,url:urlsPhotos.get(p.path)??''})).filter(p=>p.url);
  return {rdv,attachements,factures,fichiers,pvs,cri:criQ.data??null,rapports,photosCri,commentairesPhotos};
 }
-/** Photos de chantier consultables à l'écran : mêmes droits que le dossier téléchargeable, liens d'affichage temporaires. */
+/**
+ * Photos de chantier consultables à l'écran, liens d'affichage temporaires.
+ * Chantier démarré ou terminé : toutes les photos. Avant le démarrage : seulement celles que le partenaire a déposées (étude, cheminement).
+ */
 export async function photosConsultablesPartenaire(db:Db,p:Partenaire,id:string) {
  const q=await db.from('rendezvous').select('id,date_debut,demarre_at,termine_at,statut,probleme').eq('id',id).eq('partenaire_id',p.id).maybeSingle();
- if(q.error || !q.data || !dossierPartenaireTelechargeable(q.data)) throw new Error('Chantier introuvable, non démarré ou accès refusé.');
- const photos=await db.from('rendezvous_photos').select('id,path,categorie,legende,created_at').eq('rendezvous_id',id).order('created_at').limit(400);
+ if(q.error || !q.data || q.data.statut==='annule') throw new Error('Chantier introuvable ou accès refusé.');
+ let req=db.from('rendezvous_photos').select('id,path,categorie,legende,source,created_at').eq('rendezvous_id',id);
+ if(!dossierPartenaireTelechargeable(q.data)) req=req.eq('source','partenaire');
+ const photos=await req.order('created_at').limit(400);
  if(photos.error) throw new Error('Lecture des photos impossible.');
  const lignes=photos.data??[];
  if(!lignes.length) return [];
  const liens=await db.storage.from('chantier-photos').createSignedUrls(lignes.map(l=>l.path),3600);
  if(liens.error) throw new Error('Affichage des photos impossible. Réessayez.');
  const urls=new Map((liens.data??[]).filter(l=>l.signedUrl && l.path).map(l=>[l.path as string,l.signedUrl]));
- return lignes.flatMap(l=>{const url=urls.get(l.path);return url?[{id:l.id,categorie:l.categorie,legende:l.legende,url}]:[];});
+ const ouvert=!isDossierTermine(q.data);
+ return lignes.flatMap(l=>{const url=urls.get(l.path);return url?[{id:l.id,categorie:l.categorie,legende:l.legende,url,supprimable:ouvert && l.source==='partenaire'}]:[];});
+}
+
+/** Le partenaire retire une pièce qu'il a lui-même déposée (photo d'étude ou fiche), tant que le chantier n'est pas terminé. */
+export async function retirerPieceDeposee(db:Db,p:Partenaire,nature:'photo'|'fiche',id:string) {
+ const piece=nature==='photo'
+  ? await db.from('rendezvous_photos').select('id,path,rendezvous_id,source').eq('id',id).maybeSingle()
+  : await db.from('rendezvous_fiches').select('id,path,rendezvous_id,nom').eq('id',id).maybeSingle();
+ if(piece.error || !piece.data) throw new Error('Pièce introuvable.');
+ const rdv=await db.from('rendezvous').select('id,client_nom,statut,termine_at,interne_partenaire').eq('id',piece.data.rendezvous_id).eq('partenaire_id',p.id).maybeSingle();
+ if(rdv.error || !rdv.data) throw new Error('Pièce introuvable.');
+ if(isDossierTermine(rdv.data)) throw new Error('Chantier terminé : cette pièce ne peut plus être retirée. Contactez IRVE Technologie.');
+ const refus='Seules les pièces que vous avez déposées peuvent être retirées.';
+ if(nature==='photo') {
+  if(!('source' in piece.data) || piece.data.source!=='partenaire') throw new Error(refus);
+  const del=await db.from('rendezvous_photos').delete().eq('id',id);
+  if(del.error) throw new Error('Suppression impossible. Réessayez.');
+  const reste=await db.from('rendezvous_photos').select('id',{count:'exact',head:true}).eq('path',piece.data.path);
+  if(!reste.error && !reste.count) await db.storage.from('chantier-photos').remove([piece.data.path]);
+ } else {
+  const depot=await db.from('partenaire_transmissions').select('id').eq('id',id).eq('partenaire_id',p.id).maybeSingle();
+  if(depot.error || !depot.data) throw new Error(refus);
+  const del=await db.from('rendezvous_fiches').delete().eq('id',id);
+  if(del.error) throw new Error('Suppression impossible. Réessayez.');
+  await db.from('partenaire_transmissions').delete().eq('id',id).eq('partenaire_id',p.id);
+  await db.storage.from('documents').remove([piece.data.path]);
+ }
+ return {client:rdv.data.client_nom,interne:rdv.data.interne_partenaire,rendezvous_id:rdv.data.id,nom:'nom' in piece.data?piece.data.nom:'photo'};
 }

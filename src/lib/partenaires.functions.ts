@@ -648,6 +648,17 @@ export const creerDossierPartenaire = createServerFn({ method: "POST" })
       duree_trajet_min: trajet?.duree_trajet_min ?? null,
     }).select("id").single();
     if (error) throw new Error(error.message);
+    // Le bureau est prévenu (et sonne) dès qu'un partenaire crée un dossier qui lui est confié.
+    if (!data.interne) {
+      const { creerNotification } = await import("./notifications.server");
+      await creerNotification(supabaseAdmin, {
+        type: "partenaire_dossier",
+        titre: `${partenaire.nom} a créé le dossier ${data.client_nom}`,
+        message: [data.adresse, data.cp_ville, dateValide ? `Rendez-vous : ${dateValide.toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" })}` : "Date à confirmer"].filter(Boolean).join("\n"),
+        lien: "/planning",
+        meta: { rendezvous_id: dossier.id },
+      });
+    }
     return { ok: true, id: dossier.id, geocode: Boolean(geo) };
   });
 
@@ -951,7 +962,10 @@ export const documentsPartenaire = createServerFn({ method: 'GET' })
   const ids = (dossiers.data ?? []).map(d => d.id);
   const fiches = ids.length ? await supabaseAdmin.from('rendezvous_fiches').select('id,rendezvous_id,nom,created_at').in('rendezvous_id',ids).order('created_at',{ascending:false}).limit(500) : {data:[],error:null};
   if (fiches.error) throw new Error('Lecture des fiches impossible.');
-  return { documents, transmissions: transmissions.data ?? [], fiches: fiches.data ?? [], candidats: (dossiers.data ?? []).filter(d => !d.archive) };
+  // Une fiche déposée par le partenaire porte le même identifiant que sa transmission : lui seul peut la retirer.
+  const depots = await supabaseAdmin.from('partenaire_transmissions').select('id').eq('partenaire_id',partenaire.id).eq('nature','fiche').limit(2000);
+  const deposees = new Set((depots.data ?? []).map(t => t.id));
+  return { documents, transmissions: transmissions.data ?? [], fiches: (fiches.data ?? []).map(f => ({ ...f, supprimable: deposees.has(f.id) })), candidats: (dossiers.data ?? []).filter(d => !d.archive) };
  });
 
 export const transmettreDocumentPartenaire = createServerFn({ method: 'POST' })
@@ -1009,7 +1023,7 @@ export const lireDepotPartenaire = createServerFn({ method: 'POST' })
  });
 
 export const lienDocumentPartenaire = createServerFn({ method:'GET' })
- .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),nature:z.enum(['transmission','fiche'])}).parse(raw))
+ .inputValidator((raw: unknown) => tokenSchema.extend({id:z.string().uuid(),nature:z.enum(['transmission','fiche']),afficher:z.boolean().optional()}).parse(raw))
  .handler(async ({data}) => {
   const {partenaire,supabaseAdmin:db} = await loadPartenaire(data);
   if (!partenaire.acces_ouvert || !data.session) throw new Error('Code d’accès requis.');
@@ -1022,7 +1036,8 @@ export const lienDocumentPartenaire = createServerFn({ method:'GET' })
    if (q.data) {const r=await db.from('rendezvous').select('id').eq('id',q.data.rendezvous_id).eq('partenaire_id',partenaire.id).maybeSingle(); if(r.data) fichier=q.data;}
   }
   if(!fichier) throw new Error('Document non accessible.');
-  const q=await db.storage.from('documents').createSignedUrl(fichier.path,60,{download:fichier.nom});
+  // « afficher » : ouverture à l'écran dans un nouvel onglet, comme pour les techniciens ; sinon téléchargement.
+  const q=data.afficher?await db.storage.from('documents').createSignedUrl(fichier.path,300):await db.storage.from('documents').createSignedUrl(fichier.path,60,{download:fichier.nom});
   if(q.error) throw new Error('Téléchargement impossible.'); return q.data.signedUrl;
  });
 
@@ -1093,6 +1108,21 @@ export const photosDossierPartenaire = createServerFn({method:'POST'})
   if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
   const {photosConsultablesPartenaire}=await import('./dossier-partenaire.server');
   return photosConsultablesPartenaire(supabaseAdmin,partenaire,data.rendezvous_id);
+ });
+
+/** Retrait d'une pièce déposée par le partenaire lui-même ; confirmation explicite obligatoire. */
+export const supprimerPiecePartenaire = createServerFn({method:'POST'})
+ .inputValidator((raw:unknown)=>tokenSchema.extend({nature:z.enum(['photo','fiche']),id:z.string().uuid(),confirmer:z.literal(true)}).parse(raw))
+ .handler(async({data})=>{
+  const {partenaire,supabaseAdmin}=await loadPartenaire(data);
+  if(!partenaire.acces_ouvert || !data.session || partenaire.type==='sous_traitant') throw new Error('Accès partenaire requis.');
+  const {retirerPieceDeposee}=await import('./dossier-partenaire.server');
+  const r=await retirerPieceDeposee(supabaseAdmin,partenaire,data.nature,data.id);
+  if(!r.interne) {
+   const {creerNotification}=await import('./notifications.server');
+   await creerNotification(supabaseAdmin,{type:'partenaire_dossier',titre:`${partenaire.nom} a retiré ${data.nature==='photo'?'une photo':'une fiche'} du dossier ${r.client}`,message:data.nature==='fiche'?r.nom:null,lien:'/planning',meta:{rendezvous_id:r.rendezvous_id}});
+  }
+  return {ok:true as const};
  });
 
 export const notificationsPartenaire = createServerFn({method:'POST'})

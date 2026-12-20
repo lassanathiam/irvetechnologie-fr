@@ -290,6 +290,14 @@ export function ImportRdvDialog({ partenaires, existants = [], onClose, onDone }
                 </label>
                 <Button type="button" onClick={() => setLignes((x) => x.filter((_, j) => j !== i))} aria-label="Retirer" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
               </div>
+              {!existant && match.adresseIdentique.length > 0 && <div role="alert" className="mb-3 rounded-md border border-amber-500/60 bg-amber-500/10 p-2 text-sm">
+                <p className="font-semibold text-amber-700 dark:text-amber-400">Attention : un dossier existe déjà à cette adresse. Vérifiez avant de créer un doublon.</p>
+                <ul className="mt-2 space-y-2">{match.adresseIdentique.map((d) => <li key={d.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-words"><strong>{d.client_nom}</strong> · {d.adresse} · {new Date(d.date_debut).toLocaleDateString("fr-FR")} · {etatChantier(d)}</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => maj(i, { dossierChoisi: d.id, nouveau: false, aRepondre: dossierImportProtege(d), garder: true })}>C'est ce dossier</Button>
+                </li>)}</ul>
+                <p className="mt-2 text-[11px] text-muted-foreground">Sans choix de votre part, un nouveau chantier séparé est créé.</p>
+              </div>}
               {existant && <div className="mb-3 rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">
                 <p>Chantier existant : <strong>{existant.client_nom}</strong> · {new Date(existant.date_debut).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} · {etatChantier(existant)}</p>
                 {match.correspondances.length > 1 && <label className="mt-2 block text-xs">

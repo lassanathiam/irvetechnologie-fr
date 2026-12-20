@@ -6,7 +6,7 @@ export type DossierImport = ChantierComparable & {
   id: string; notes?: string | null; partenaire?: string | null;
   statut?: string | null; date_debut: string; type?: string;
   termine_at?: string | null; probleme?: boolean | null; statut_facturation?: string | null; archive?: boolean | null;
-  passage_origine_id?: string | null; passage_charge?: string | null;
+  passage_origine_id?: string | null; passage_charge?: string | null; cp_ville?: string | null;
 };
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 export const typePlanningImport = (value?: string) => (["installation", "maintenance", "sav", "visite", "controle"] as const).find((t) => t === value);
@@ -25,6 +25,14 @@ export function memeRepereClient(a: ChantierComparable, b: ChantierComparable): 
   const ta = telNorm(a.client_telephone), tb = telNorm(b.client_telephone);
   return Boolean(ta && ta === tb);
 }
+const codePostal = (d: { adresse?: string | null; cp_ville?: string | null }) => `${d.cp_ville ?? ""} ${d.adresse ?? ""}`.match(/\b\d{5}\b/)?.[0] ?? "";
+const voieSansComplement = (a: string | null | undefined) => adresseNorm(a).split(" ").filter((w) => !/^\d{5}$/.test(w) && !["bis", "ter", "quater"].includes(w)).join(" ");
+/** Même numéro, même voie et même code postal (« 29 » et « 29 Bis » compris) : simple alerte, jamais un rapprochement automatique. */
+export function memeAdressePostale(a: { adresse?: string | null; cp_ville?: string | null }, b: { adresse?: string | null; cp_ville?: string | null }): boolean {
+  const va = voieSansComplement(a.adresse), vb = voieSansComplement(b.adresse);
+  const ca = codePostal(a), cb = codePostal(b);
+  return /^\d/.test(va) && va.length >= 5 && (va === vb || va.startsWith(`${vb} `) || vb.startsWith(`${va} `)) && Boolean(ca) && ca === cb;
+}
 export function dossierImportProtege(d: DossierImport) {
   return Boolean(d.termine_at || d.archive) || ["termine", "realise", "annule"].includes(d.statut ?? "") || ["facture", "paye"].includes(d.statut_facturation ?? "");
 }
@@ -41,7 +49,7 @@ export function termineAujourdhui(d: DossierImport | null | undefined, maintenan
  * `supplementaireConseille` : type différent → proposer une intervention supplémentaire à facturer.
  */
 export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImport[], partenaire: string, nouveau = false, dossierChoisi?: string | null) {
-  if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[], supplementaireConseille: false };
+  if (nouveau) return { dossier: null, ambigu: false, correspondances: [] as DossierImport[], supplementaireConseille: false, adresseIdentique: [] as DossierImport[] };
   const ref = referenceDossier(ligne);
   const candidats = existants.filter((d) => norm(d.partenaire) === norm(partenaire) && d.statut !== "annule");
   const parRef = ref ? candidats.filter((d) => referenceDossier(d) === ref && memeRepereClient(ligne, d)) : [];
@@ -52,8 +60,11 @@ export function rapprochementPlanning(ligne: RdvExtrait, existants: DossierImpor
     || Number(termine(a)) - Number(termine(b))
     || new Date(b.date_debut).getTime() - new Date(a.date_debut).getTime()
     || a.id.localeCompare(b.id));
-  const dossier = (dossierChoisi ? matches.find((d) => d.id === dossierChoisi) : null) ?? matches[0] ?? null;
-  return { dossier, ambigu: false, correspondances: matches, supplementaireConseille: Boolean(dossier?.type && dossier.type !== ligne.type) };
+  // Aucun rapprochement sûr : les chantiers du même donneur d'ordre à la même adresse sont seulement signalés, l'équipe choisit.
+  const adresseIdentique = matches.length ? [] : candidats.filter((d) => memeAdressePostale(ligne, d));
+  const parAdresse = dossierChoisi ? adresseIdentique.find((d) => d.id === dossierChoisi) ?? null : null;
+  const dossier = parAdresse ?? (dossierChoisi ? matches.find((d) => d.id === dossierChoisi) : null) ?? matches[0] ?? null;
+  return { dossier, ambigu: false, correspondances: parAdresse ? adresseIdentique : matches, adresseIdentique: parAdresse ? [] : adresseIdentique, supplementaireConseille: Boolean(dossier?.type && dossier.type !== ligne.type) };
 }
 
 /**

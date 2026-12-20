@@ -491,6 +491,7 @@ function EspacePartenaire({
         } à IRVE Technologie.`,
       );
       void photos.refetch();
+      void qcEquipe.invalidateQueries({ queryKey: ["photos-dossier-partenaire", token, rendezvousId] });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Envoi des photos impossible. Réessayez.");
     } finally {
@@ -838,6 +839,9 @@ function EspacePartenaire({
                 );
               })}
             </div>
+            {!dossierPartenaireTelechargeable(d) && (photos.data?.[d.id]?.total ?? 0) > 0 && (
+              <div className="mt-3"><PhotosDossierPartenaire id={d.id} client={d.client_nom} token={token} session={session} nombre={photos.data?.[d.id]?.total ?? 0} /></div>
+            )}
             {(photos.data?.[d.id]?.total ?? 0) > 0 && (
               <p className="text-mono text-[11px] text-muted-foreground mt-2">
                 {photos.data![d.id]!.total} photo
