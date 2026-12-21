@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { emailActionChantier } from './demarrage-chantier';
+import { emailActionChantier, emailDemarrageChantier } from './demarrage-chantier';
 
 type Db = SupabaseClient<Database>;
 export async function lireNotificationsPartenaire(db: Db, partenaireId: string) {
@@ -22,10 +22,12 @@ export async function envoyerAlertePartenaire(db: Db, id: string, verification: 
   const q = await db.from('partenaire_notifications').select('id,partenaire_id,rendezvous_id,type,titre,message,rubrique,created_at').eq('id', id).eq('verification', verification).maybeSingle();
   if (q.error || !q.data) return false;
   const n = q.data;
-  if (!emailActionChantier(n.type, n.message)) return true;
-  const p = await db.from('partenaires').select('id,nom,token,email,email_copie,actif,owner_user_id').eq('id', n.partenaire_id).eq('actif', true).eq('type', 'donneur_ordre').maybeSingle();
+  const demarrage = n.type === 'chantier_demarre';
+  if (!demarrage && !emailActionChantier(n.type, n.message)) return true;
+  const p = await db.from('partenaires').select('id,nom,token,email,email_copie,email_demarrage,actif,owner_user_id').eq('id', n.partenaire_id).eq('actif', true).eq('type', 'donneur_ordre').maybeSingle();
   if (p.error) throw new Error('Contact partenaire indisponible.');
   if (!p.data) return true;
+  if (demarrage && !emailDemarrageChantier(n.type, p.data.email_demarrage)) return true;
   if (!n.rendezvous_id) return true;
   let equipe = p.data.owner_user_id;
   if (!equipe) {

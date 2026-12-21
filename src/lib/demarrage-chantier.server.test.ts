@@ -28,7 +28,7 @@ function base() {
 }
 it('annule sans toucher aux mesures, observations ni facturation', async () => {
   const b = base(); await annulerDemarrage(b.db, 'r', 'tech');
-  expect(b.patch()).toEqual({ demarre_at: null, statut: 'confirme' });
+  expect(b.patch()).toEqual({ demarre_at: null, statut: 'confirme', demarrage_tardif_motif: null });
   expect(b.r['metrage_reel_m']).toBe(22);
   expect(b.r['retour_observations']).toBe('Conserver');
   expect(b.r['facture_id']).toBe('f');

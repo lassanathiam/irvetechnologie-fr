@@ -12,6 +12,11 @@ export function peutAnnulerDemarrage(r: DemarrageChantier): boolean {
     && !r.probleme && (r.temps_travail_secondes ?? 0) === 0;
 }
 
+/** L'email « chantier démarré » ne part que pour les donneurs d'ordre qui l'ont demandé. */
+export function emailDemarrageChantier(type: string, partenaireAbonne: boolean | null | undefined): boolean {
+  return type === 'chantier_demarre' && partenaireAbonne === true;
+}
+
 export function emailActionChantier(type: string, message: string): boolean {
   // La clôture n'envoie que le retour de travaux détaillé, jamais une seconde alerte générale.
   if (['chantier_pause', 'chantier_non_realise', 'probleme'].includes(type)) return true;

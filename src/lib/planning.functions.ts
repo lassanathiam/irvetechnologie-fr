@@ -1188,8 +1188,8 @@ export const envoyerPropositionRdv = createServerFn({ method: "POST" })
 /** Démarrage des travaux : heure actuelle, ou heure réelle d'arrivée saisie après un oubli. */
 export const demarrerChantier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { id: string; demarre: boolean; demarre_at?: string }) =>
-    z.object({ id: z.string().uuid(), demarre: z.boolean(), demarre_at: z.string().max(60).optional() }).parse(raw),
+  .inputValidator((raw: { id: string; demarre: boolean; demarre_at?: string; motif_retard?: string }) =>
+    z.object({ id: z.string().uuid(), demarre: z.boolean(), demarre_at: z.string().max(60).optional(), motif_retard: z.string().trim().max(300).optional() }).parse(raw),
   )
   .handler(async ({ data, context }) => {
     if (!data.demarre) {
@@ -1210,7 +1210,7 @@ export const demarrerChantier = createServerFn({ method: "POST" })
     }
     const { error } = await context.supabase
       .from("rendezvous")
-      .update({ demarre_at: debut, termine_at: null, statut: "en_cours" })
+      .update({ demarre_at: debut, termine_at: null, statut: "en_cours", ...(data.motif_retard ? { demarrage_tardif_motif: data.motif_retard } : {}) })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

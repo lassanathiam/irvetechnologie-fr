@@ -2090,6 +2090,7 @@ export type Database = {
           dernier_acces_at: string | null
           email: string | null
           email_copie: string | null
+          email_demarrage: boolean
           iban: string | null
           id: string
           intervenants: string[]
@@ -2126,6 +2127,7 @@ export type Database = {
           dernier_acces_at?: string | null
           email?: string | null
           email_copie?: string | null
+          email_demarrage?: boolean
           iban?: string | null
           id?: string
           intervenants?: string[]
@@ -2161,6 +2163,7 @@ export type Database = {
           dernier_acces_at?: string | null
           email?: string | null
           email_copie?: string | null
+          email_demarrage?: boolean
           iban?: string | null
           id?: string
           intervenants?: string[]
@@ -2626,6 +2629,7 @@ export type Database = {
           date_debut: string
           delai_paiement_jours: number | null
           demande_id: string | null
+          demarrage_tardif_motif: string | null
           demarre_at: string | null
           designation: string | null
           distance_km: number | null
@@ -2719,6 +2723,7 @@ export type Database = {
           date_debut: string
           delai_paiement_jours?: number | null
           demande_id?: string | null
+          demarrage_tardif_motif?: string | null
           demarre_at?: string | null
           designation?: string | null
           distance_km?: number | null
@@ -2811,6 +2816,7 @@ export type Database = {
           date_debut?: string
           delai_paiement_jours?: number | null
           demande_id?: string | null
+          demarrage_tardif_motif?: string | null
           demarre_at?: string | null
           designation?: string | null
           distance_km?: number | null

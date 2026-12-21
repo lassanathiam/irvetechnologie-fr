@@ -19,6 +19,7 @@ import { MissionDossier } from '@/components/MissionDossier';
 import { MissionRdvCard } from '@/components/MissionRdvCard';
 import { EnteteMission } from '@/components/EnteteMission';
 import { EtapeMission } from '@/components/EtapeMission';
+import MotifRetardDemarrage from '@/components/MotifRetardDemarrage';
 import DemarrageManuel from '@/components/DemarrageManuel';
 import { DetailsMissionButton } from '@/components/DetailsMissionButton';
 import { InstallerMission } from '@/components/InstallerMission';
@@ -55,7 +56,7 @@ function MissionPage(){
  const arretPartageRef=useRef<Promise<unknown>>(Promise.resolve());
  const [dossierModifie,setDossierModifie]=useState(false);
  const [details,setDetails]=useState(false),[autres,setAutres]=useState(false);
- const [replanification,setReplanification]=useState(false),[motifReplanification,setMotifReplanification]=useState('');
+ const [replanification,setReplanification]=useState(false),[motifReplanification,setMotifReplanification]=useState(''),[motifRetard,setMotifRetard]=useState('');
  useEffect(()=>{setSession(localStorage.getItem(`mission-session-${token}`));setHydrate(true);},[token]);
  // Le manifeste du site ouvre l'espace pro : ici on pointe l'application installée sur la page terrain.
  const e=useQuery({queryKey:['mission-acces',token],queryFn:()=>etat({data:{token}}),retry:false});
@@ -108,7 +109,7 @@ function MissionPage(){
   if(a==='annuler_validation'&&!window.confirm('Annuler cette validation faite par erreur ? Le chantier repasse en cours. Photos, signatures et facturation sont conservées. Aucun email ne sera envoyé ; un email déjà envoyé ne peut pas être rappelé.'))return;
   if(a==='annuler_demarrage'&&!window.confirm('Annuler ce démarrage fait par erreur ? Le chantier repasse en confirmé, sans email. Les photos et documents sont conservés.'))return;
   setBusy(true);setErreur(null);
-  try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a,...(a==='replanifier'?{motif:motifReplanification}:{}),...(demarreAt?{demarre_at:demarreAt}:{})}});
+  try{const fini=mission;await agir({data:{token,session,id:fini.id,action:a,...(a==='replanifier'?{motif:motifReplanification}:{}),...(demarreAt?{demarre_at:demarreAt}:{}),...(a==='commencer'&&motifRetard.trim()?{motif_retard:motifRetard.trim()}:{})}});if(a==='commencer')setMotifRetard('');
    if(a==='cloturer'||a==='replanifier'){
     setReplanification(false);setMotifReplanification('');
     const disponibles=ouvertes.filter(m=>m.id!==fini.id&&['a_faire','en_cours'].includes(ongletMission(m)??''));
@@ -155,7 +156,7 @@ function MissionPage(){
  <DetailsMissionButton ouvert={details} onToggle={()=>setDetails(v=>!v)}/>
  <div hidden={!details}><MissionDossier key={mission.id} token={token} session={session} rdv={mission} termine={missionTerminee} onDirtyChange={setDossierModifie}/></div>
  <EtapeMission titre="Arrivée sur site" detail={mission.demarre_at?`Validée à ${new Date(mission.demarre_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`:`${creneauTexte(mission.date_debut,mission.creneau_fin)} prévu`} etat={mission.demarre_at?'termine':'active'} icone={<MapPin/>}>
- {!mission.demarre_at&&!missionTerminee&&<><Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button><DemarrageManuel occupe={busy} desactive={dossierModifie} onDemarrer={iso=>void action('commencer',iso)}/></>}
+ {!mission.demarre_at&&!missionTerminee&&<><MotifRetardDemarrage valeur={motifRetard} onChange={setMotifRetard}/><Button className="mt-3 min-h-12 h-auto w-full whitespace-normal px-2 py-3 font-bold" disabled={busy||dossierModifie} onClick={()=>void action('commencer')}><Play/>Je suis arrivé — démarrer</Button><DemarrageManuel occupe={busy} desactive={dossierModifie} onDemarrer={iso=>void action('commencer',iso)}/></>}
  </EtapeMission>
  <EtapeMission titre={mission.type==='maintenance'?'Maintenance, photos et contrôle':'Matériel, photos et métrage'} etat={mission.demarre_at?'active':'attente'} icone={<Camera/>}>
  {(mission.demarre_at||missionTerminee)&&<><Button variant="outline" className="mt-3 h-12 w-full text-base font-bold" onClick={()=>setPhotos(true)}><Camera/>Photos</Button>{mission.type!=='maintenance'&&mission.suivi_bornes&&session&&<MissionBornes token={token} session={session} id={mission.id}/>}<Button variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>setDetails(true)}>Matériel, articles et retour de travaux</Button></>}

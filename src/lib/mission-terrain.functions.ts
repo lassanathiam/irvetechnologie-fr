@@ -179,7 +179,7 @@ export const quitterMission=createServerFn({method:'POST'}).inputValidator((raw:
   await db.from('mission_positions').delete().eq('technicien_id',tech.id);
   return {ok:true};
 });
-export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier','annuler_validation']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional(),demarre_at:z.string().max(60).optional()}).parse(raw)).handler(async({data})=>{
+export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:unknown)=>dossier.extend({action:z.enum(['commencer','suspendre','cloturer','annuler_demarrage','replanifier','annuler_validation']),motif:motifReplanificationMission.optional(),observations:z.string().trim().max(4000).optional(),metrage:z.number().min(0).max(10000).nullable().optional(),demarre_at:z.string().max(60).optional(),motif_retard:z.string().trim().max(300).optional()}).parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
   const {tech,db,rdv}=await dossierMission(data,data.action!=='annuler_validation');
   if(data.action==='annuler_validation') {
@@ -211,7 +211,7 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
     verifierPhotoPv(rdv.partenaire,rdv.reseau_client,photos??[],false);
   }
   const observations=data.observations??rdv.retour_observations;
-  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??debutManuel??now,probleme:false}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
+  const patch=data.action==='commencer'?{statut:'en_cours',demarre_at:rdv.demarre_at??debutManuel??now,probleme:false,...(data.motif_retard&&!rdv.demarre_at?{demarrage_tardif_motif:data.motif_retard}:{})}:data.action==='suspendre'?{statut:'en_pause',probleme_note:observations||'Travaux partiellement réalisés',retour_observations:observations}:{statut:'termine',termine_at:now,retour_complete_at:now,chantier_valide:true,chantier_valide_at:now,chantier_valide_par:tech.nom,retour_observations:observations,metrage_reel_m:data.metrage===undefined?rdv.metrage_reel_m:data.metrage};
   // Ne jamais modifier facturation, prix, signatures ou historique depuis le portail.
   const {data:saved,error}=await db.from('rendezvous').update(patch).eq('id',rdv.id).eq('mission_technicien_id',tech.id).is('termine_at',null).select('id').maybeSingle();
   if(error||!saved) throw new Error('Le chantier a changé ou n’est plus affecté à votre accès.');

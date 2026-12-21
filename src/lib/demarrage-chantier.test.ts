@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test';
-import { emailActionChantier, peutAnnulerDemarrage } from './demarrage-chantier';
+import { emailActionChantier, emailDemarrageChantier, peutAnnulerDemarrage } from './demarrage-chantier';
 const r = { statut: 'en_cours', demarre_at: '2026-12-05T09:00:00Z', termine_at: null, temps_travail_secondes: 0, probleme: false };
 it('autorise l’annulation du premier démarrage accidentel', () => expect(peutAnnulerDemarrage(r)).toBe(true));
 it('protège les heures accumulées avant une reprise', () => expect(peutAnnulerDemarrage({ ...r, temps_travail_secondes: 3600 })).toBe(false));
@@ -17,4 +17,11 @@ for (const type of ['chantier_pause', 'probleme', 'chantier_non_realise']) {
 it('n’envoie aucun email général en doublon du retour de travaux', () => {
   expect(emailActionChantier('chantier_termine', '')).toBe(false);
   expect(emailActionChantier('avancement', 'Client — Travaux terminés.')).toBe(false);
+});
+it('envoie l’email de démarrage seulement au donneur d’ordre qui l’a demandé', () => {
+  expect(emailDemarrageChantier('chantier_demarre', true)).toBe(true);
+  expect(emailDemarrageChantier('chantier_demarre', false)).toBe(false);
+  expect(emailDemarrageChantier('chantier_demarre', null)).toBe(false);
+  expect(emailDemarrageChantier('avancement', true)).toBe(false);
+  expect(emailActionChantier('chantier_demarre', '')).toBe(false);
 });
