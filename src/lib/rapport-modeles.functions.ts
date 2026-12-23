@@ -329,6 +329,8 @@ export const envoyerRapportRempli = createServerFn({ method: "POST" })
       rapport_url: `${siteBase()}/rapport-donneur/${r.public_token}`,
       zip_url: rdv && (count ?? 0) > 0 ? `${siteBase()}/api/public/retour/${rdv.public_token}.zip` : null,
     };
+    // Le PV repart avec le lien du dossier photos : ce lien est relancé pour 30 jours, comme un renvoi.
+    if (templateData.zip_url && r.rendezvous_id) await context.supabase.from("rendezvous").update({ lien_dossier_renvoye_at: new Date().toISOString() }).eq("id", r.rendezvous_id);
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const { resoudreCopieEnsio } = await import("@/lib/copie-ensio.server");
     const copieEnsio = await resoudreCopieEnsio(context.supabase, data.destinataire, templateData.donneur_ordre);
@@ -413,7 +415,7 @@ export const getRapportDonneurPublic = createServerFn({ method: "GET" })
     const [{ data: modele }, { data: rdv }] = await Promise.all([
       supabaseAdmin.from("rapport_modeles").select("nom, donneur_ordre, logo_data, structure").eq("id", r.modele_id).maybeSingle(),
       r.rendezvous_id
-        ? supabaseAdmin.from("rendezvous").select("id, client_nom, adresse, cp_ville, public_token, termine_at, archive_at").eq("id", r.rendezvous_id).maybeSingle()
+        ? supabaseAdmin.from("rendezvous").select("id, client_nom, adresse, cp_ville, public_token, statut, date_debut, termine_at, archive_at, echec_at, lien_dossier_renvoye_at").eq("id", r.rendezvous_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
     if (!modele) throw new Error("Rapport introuvable.");
@@ -421,13 +423,12 @@ export const getRapportDonneurPublic = createServerFn({ method: "GET" })
     // Photos du chantier, servies par la route publique du retour de travaux,
     // dans la même fenêtre de 30 jours que le ZIP.
     const photos: { id: string; url: string; libelle: string }[] = [];
-    const reference = rdv?.termine_at ?? rdv?.archive_at;
-    if (rdv?.public_token && reference) {
-      const dernierEnvoi = Math.max(
-        new Date(rdv.termine_at ?? reference).getTime(),
-        new Date(rdv.archive_at ?? reference).getTime(),
-      );
-      if (Date.now() <= dernierEnvoi + 30 * 24 * 60 * 60 * 1000) {
+    // Même règle que le ZIP : 30 jours après le dernier envoi, renvoi compris.
+    const { limiteLienDossier } = await import("@/lib/lien-dossier");
+    const limite = rdv ? limiteLienDossier(rdv) : null;
+    const lienValable = limite != null && Date.now() <= limite;
+    if (rdv?.public_token) {
+      if (lienValable) {
         const [{ data: liste }, { RETOUR_CATEGORIES_LABELS }] = await Promise.all([
           supabaseAdmin
             .from("rendezvous_photos")
@@ -452,7 +453,7 @@ export const getRapportDonneurPublic = createServerFn({ method: "GET" })
       modele,
       client_nom: rdv?.client_nom ?? "",
       adresse: [rdv?.adresse, rdv?.cp_ville].filter(Boolean).join(", "),
-      zip_url: rdv ? `/api/public/retour/${rdv.public_token}.zip` : null,
+      zip_url: rdv && lienValable ? `/api/public/retour/${rdv.public_token}.zip` : null,
       photos,
     };
   });

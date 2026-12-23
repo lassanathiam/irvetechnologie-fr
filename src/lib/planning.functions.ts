@@ -1389,7 +1389,8 @@ export const envoyerEchecChantier = createServerFn({ method: "POST" })
           message: data.message,
           date: maintenant,
           nb_photos: count ?? 0,
-          zip_url: count ? (await import("@/lib/fin-chantier-email.server")).lienDossierPhotos(rdv.public_token) : null,
+          // La copie de l'entreprise porte « interne » : l'ouvrir ne vaut pas accusé de téléchargement.
+          zip_url: count ? `${(await import("@/lib/fin-chantier-email.server")).lienDossierPhotos(rdv.public_token)}${destinataire.toLowerCase() === COMPANY.email.toLowerCase() ? "?interne=1" : ""}` : null,
         },
         idempotencyKey: `chantier-echec-${data.id}-${destinataire.toLowerCase()}-${Date.now()}`,
       });
