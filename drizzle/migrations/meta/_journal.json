@@ -470,6 +470,13 @@
       "when": 1798060772518,
       "tag": "0066_lien_dossier_renvoye",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798061761852,
+      "tag": "0067_declencher_email_demarrage_partenaire",
+      "breakpoints": true
     }
   ]
 }

@@ -416,3 +416,4 @@
 - [x] Doublon ibis (20/12) : renommer QOVOLTIS en « ibis Styles Nantes St Herblain - 1 Qobox E - version 1 », supprimer le dossier créé le 20/12 au soir (réponse de Lassana reçue).
 - [x] Dossiers BELDENT, LE PODER, CHADAL renvoyés à Antoni le 23/12. Restent : CHAHID (pas « Terminé », attend Lassana) et BROUDIC (introuvable dans le Planning).
 - [ ] BOISVILLIERS : passage du 21/12 enregistré sur le dossier d'octobre déjà facturé (AT-2026-0062) ; attend le choix de Lassana sur ce qui est à facturer avant de le déplacer sur le « 2e passage ».
+- [x] Corriger le déclenchement manquant de l’email de démarrage : filtre actif corrigé et dix événements fictifs vérifiés sans envoi réel ; ICR seul reste abonné, anciens chantiers inchangés.

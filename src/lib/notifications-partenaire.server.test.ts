@@ -62,3 +62,32 @@ it('la clôture ne produit pas un second email général en plus du retour de tr
   expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; })).toBe(true);
   expect(envois).toBe(0);
 });
+it('le démarrage ICR transmet heure et motif à Lucas, Anaïs et au bureau', async () => {
+  const { db, tables } = base();
+  const partenaire = tables['partenaires']?.[0];
+  const notification = tables['partenaire_notifications']?.[0];
+  if (!partenaire || !notification) throw new Error('Données de test absentes');
+  Object.assign(partenaire, { nom: 'ICR ENERGY SYSTEM', email_demarrage: true, email: 'lucas@icrenergysystem.fr', email_copie: 'anais@icrenergysystem.fr' });
+  const message = 'Client — Travaux démarrés à 10:00. Démarrage tardif : Rendez-vous décalé à 10 h';
+  Object.assign(notification, { type: 'chantier_demarre', titre: 'Chantier démarré', message });
+  const envois: { to: string; message: string | undefined; key: string }[] = [];
+  expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async (to, data, key) => { envois.push({ to, message: data['message'], key }); })).toBe(true);
+  expect(envois.map(e => e.to)).toEqual(['lucas@icrenergysystem.fr', 'anais@icrenergysystem.fr', 'contacts@irvetechnologie.fr']);
+  for (const envoi of envois) {
+    expect(envoi.message).toBe(message);
+    expect(envoi.key).toBe(`alerte-partenaire-n-${envoi.to}`);
+  }
+});
+it('ENSIO et les partenaires non abonnés ne reçoivent pas l’email de démarrage', async () => {
+  const { db, tables } = base();
+  const partenaire = tables['partenaires']?.[0];
+  const notification = tables['partenaire_notifications']?.[0];
+  if (!partenaire || !notification) throw new Error('Données de test absentes');
+  Object.assign(notification, { type: 'chantier_demarre', titre: 'Chantier démarré' });
+  let envois = 0;
+  for (const nom of ['ENSIO', 'Autre donneur d’ordre']) {
+    Object.assign(partenaire, { nom, email_demarrage: false });
+    expect(await envoyerAlertePartenaire(db, 'n', 'secret-evenement', async () => { envois++; })).toBe(true);
+  }
+  expect(envois).toBe(0);
+});
