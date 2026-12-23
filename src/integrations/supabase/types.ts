@@ -2643,6 +2643,7 @@ export type Database = {
           id: string
           interne_partenaire: boolean
           lat: number | null
+          lien_dossier_renvoye_at: string | null
           lng: number | null
           maintenance_type: string | null
           materiel_fourni: NonNullable<Json>
@@ -2737,6 +2738,7 @@ export type Database = {
           id?: string
           interne_partenaire?: boolean
           lat?: number | null
+          lien_dossier_renvoye_at?: string | null
           lng?: number | null
           maintenance_type?: string | null
           materiel_fourni?: NonNullable<Json>
@@ -2830,6 +2832,7 @@ export type Database = {
           id?: string
           interne_partenaire?: boolean
           lat?: number | null
+          lien_dossier_renvoye_at?: string | null
           lng?: number | null
           maintenance_type?: string | null
           materiel_fourni?: NonNullable<Json>

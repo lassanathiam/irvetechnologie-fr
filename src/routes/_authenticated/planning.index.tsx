@@ -1,6 +1,7 @@
 import { ETATS_CHANTIER, choixEtat, etatChantier, sansDateFixee, type EtatChantierListe } from "@/lib/etat-chantier";
 import { EtapeMission } from "@/components/EtapeMission";
 import DemarrageManuel from "@/components/DemarrageManuel";
+import EtatLienDossier from "@/components/EtatLienDossier";
 import MotifRetardDemarrage from "@/components/MotifRetardDemarrage";
 import { peutAnnulerDemarrage } from "@/lib/demarrage-chantier";
 import { DetailsMissionButton } from "@/components/DetailsMissionButton";
@@ -700,7 +701,7 @@ function PlanningPage() {
     onSuccess: (res) =>
       toast.success(
         res.envoyes.length
-          ? `Dossier renvoyé à : ${res.envoyes.join(", ")}.`
+          ? `Dossier renvoyé à : ${res.envoyes.join(", ")}. Le lien de téléchargement est de nouveau valable 30 jours.`
           : "Aucun destinataire : vérifiez les emails du partenaire et du client.",
       ),
     onError: (e: unknown) =>
@@ -3132,6 +3133,7 @@ function PlanningPage() {
                                 >
                                   <Mail className="h-4 w-4" /> {renvoyer.isPending ? "Envoi…" : "Renvoyer le dossier"}
                                 </Button>
+                                <EtatLienDossier chantier={r} />
                               </div>
                             )}
                             {(() => {

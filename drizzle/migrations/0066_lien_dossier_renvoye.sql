@@ -1,0 +1,2 @@
+ALTER TABLE public.rendezvous ADD COLUMN IF NOT EXISTS lien_dossier_renvoye_at timestamptz;
+COMMENT ON COLUMN public.rendezvous.lien_dossier_renvoye_at IS 'Dernier renvoi du dossier photos : le lien de téléchargement reste valable 30 jours après.';

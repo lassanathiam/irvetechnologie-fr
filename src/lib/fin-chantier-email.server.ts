@@ -101,12 +101,15 @@ export async function envoyerFinChantier(
     zip_url: (photosRows ?? []).length ? lienDossierPhotos(rdv.public_token) : null,
     pv_url: await lienPvSigne(supabase, id),
   };
+  // Renvoi : le lien de téléchargement repart pour 30 jours et attend un nouvel accusé.
+  if (opts.renvoi) await supabase.from("rendezvous").update({ lien_dossier_renvoye_at: new Date().toISOString() }).eq("id", id);
   // Renvoi explicite : clé unique pour que l'email reparte réellement.
   const suffixe = opts.renvoi ? `-${Date.now()}` : "";
   const envoyes: string[] = [];
   for (const destinataire of destinataires) {
     const res = await sendTemplateEmail("chantier-termine", destinataire, {
-      templateData,
+      // La copie de l'entreprise porte « interne » : l'ouvrir ne vaut pas accusé de téléchargement du client.
+      templateData: destinataire.toLowerCase() === COMPANY.email.toLowerCase() && templateData.zip_url ? { ...templateData, zip_url: `${templateData.zip_url}?interne=1` } : templateData,
       idempotencyKey: `chantier-termine${opts.renvoi ? "-renvoi" : ""}-${id}-${destinataire.toLowerCase()}${suffixe}`,
     });
     if (res.sent) envoyes.push(destinataire);
