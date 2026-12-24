@@ -1,17 +1,24 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader, getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { normaliserCodePostal } from "./code-postal";
+
+/** Saisie libre tolérée : une adresse collée dans le champ ne doit pas bloquer l'envoi. */
+const codePostalSchema = z
+  .string()
+  .transform((v) => normaliserCodePostal(v))
+  .pipe(z.string().min(2).max(20));
 
 const formuleSchema = z
   .enum(["serenite", "premium", "pro", "essentiel", "confort"])
   .nullable()
   .optional();
 
-const submitSchema = z.object({
+export const submitSchema = z.object({
   nom: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(255),
   telephone: z.string().trim().min(4).max(40),
-  code_postal: z.string().trim().min(2).max(20),
+  code_postal: codePostalSchema,
   type_bien: z.string().trim().max(120).optional().nullable(),
   puissance: z.string().trim().max(120).optional().nullable(),
   type_installation: z.string().trim().max(120).optional().nullable(),
@@ -43,7 +50,7 @@ const avisSchema = z.object({
   nom: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(255),
   telephone: z.string().trim().min(4).max(40),
-  code_postal: z.string().trim().min(2).max(20),
+  code_postal: codePostalSchema,
   partenaire: z.string().trim().max(160).optional().nullable(),
   intervention: z.string().trim().max(160).optional().nullable(),
   note: z.number().int().min(1).max(5),
