@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ProShell } from "@/components/ProShell";
 import { ClientPicker } from "@/components/ClientPicker";
+import { TauxTva } from "@/components/TauxTva";
 import { ReponseExpressButton } from "@/components/ReponseExpress";
 import { RechercheDocuments } from "@/components/RechercheDocuments";
 import {
@@ -441,16 +442,7 @@ function DevisPage() {
                           className="w-24 bg-input border border-border rounded-sm px-2 py-1.5"
                         />
                       </label>
-                      <label className="flex items-center gap-2">
-                        <span className="text-mono text-xs text-muted-foreground">TVA %</span>
-                        <input
-                          type="number"
-                          step="0.5"
-                          value={line.tva}
-                          onChange={(e) => updateLine(line.key, { tva: Number(e.target.value) || 0 })}
-                          className="w-20 bg-input border border-border rounded-sm px-2 py-1.5"
-                        />
-                      </label>
+                      <TauxTva value={line.tva} onChange={(tva) => updateLine(line.key, { tva })} />
                       <div className="text-right text-mono font-bold">{euro(line.quantite * line.prix_unitaire)}</div>
                     </div>
                   </div>

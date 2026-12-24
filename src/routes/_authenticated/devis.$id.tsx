@@ -9,6 +9,7 @@ import { deplacer } from "@/lib/reorder";
 import { ProShell } from "@/components/ProShell";
 import { downloadElementAsPdf } from "@/lib/pdf-download";
 import { DocumentPrint } from "@/components/DocumentPrint";
+import { TauxTva } from "@/components/TauxTva";
 import { EmailReceipts } from "@/components/EmailReceipts";
 import { computeTotals } from "@/lib/billing";
 import {
@@ -667,15 +668,13 @@ function DevisDetail() {
                         })
                       }
                     />
-                    <EditField
-                      label="TVA %"
-                      type="number"
-                      value={String(line.tva)}
-                      onChange={(v) =>
+                    <TauxTva
+                      value={line.tva}
+                      onChange={(tva) =>
                         setEditState({
                           ...editState,
                           lines: editState.lines.map((l) =>
-                            l.key === line.key ? { ...l, tva: Math.max(0, Number(v) || 0) } : l,
+                            l.key === line.key ? { ...l, tva } : l,
                           ),
                         })
                       }
