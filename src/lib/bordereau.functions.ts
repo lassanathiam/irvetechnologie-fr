@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { BORDEREAU_AXIANS } from "@/lib/bordereau-axians";
-import { coordonneesAttachement } from "@/lib/coordonnees-attachement";
+import { contactDuDonneur, coordonneesAttachement } from "@/lib/coordonnees-attachement";
 import { chantierAAttacher } from "@/lib/etape-chantier";
 
 /** Bordereau de prix : initialisé depuis les valeurs Axians, puis modifiable dans la plateforme. */
@@ -124,10 +124,9 @@ export const listDonneurs = createServerFn({ method: "GET" })
       data = again.data;
     }
     const { data: contacts, error: contactError } = await context.supabase.from("partenaires")
-      .select("nom, contact_nom, email, telephone").eq("actif", true).eq("type", "donneur_ordre").ilike("nom", "%ensio%");
+      .select("nom, raison_sociale, contact_nom, email, telephone").eq("actif", true).eq("type", "donneur_ordre");
     if (contactError) throw new Error(contactError.message);
-    const contact = contacts?.find((p) => p.nom.trim().toLowerCase() === "ensio");
-    return (data ?? []).map((d) => coordonneesAttachement(d, contact));
+    return (data ?? []).map((d) => coordonneesAttachement(d, contactDuDonneur(d, contacts ?? [])));
   });
 
 const donneurSchema = z.object({

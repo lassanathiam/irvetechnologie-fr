@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { coordonneesAttachement } from "./coordonnees-attachement";
+import { contactDuDonneur, coordonneesAttachement } from "./coordonnees-attachement";
 
 describe("coordonnées ENSIO des attachements", () => {
   it("conserve l'adresse de facturation et récupère les coordonnées du contact enregistré", () => {
@@ -17,5 +17,18 @@ describe("coordonnées ENSIO des attachements", () => {
     expect(result.charge_affaires_email).toEqual("antoni.gallelli@ensio.eu");
     expect(result.charge_affaires_telephone).toEqual("06 31 00 19 30");
     expect(result.cp_ville).toEqual("78140 Vélizy-Villacoublay");
+  });
+  it("reprend l'adresse de Lucas quand la fiche de facturation ICR n'a pas d'email", () => {
+    const icr = { nom: "ICR ENERGY SYSTEM", raison_sociale: "ICR ENERGY SYSTEM", charge_affaires_email: "", charge_affaires_telephone: "" };
+    const contacts = [{ nom: "ENSIO", email: "jerome.noel@ensio.eu" }, { nom: "ICR ENERGY SYSTEM", raison_sociale: "ICR energy system", contact_nom: "Lucas", email: "lucas@icrenergysystem.fr", telephone: "0768620094" }];
+    const result = coordonneesAttachement(icr, contactDuDonneur(icr, contacts));
+    expect(result.charge_affaires_email).toEqual("lucas@icrenergysystem.fr");
+    expect(result.charge_affaires_telephone).toEqual("0768620094");
+    expect(result.raison_sociale).toEqual("ICR ENERGY SYSTEM");
+  });
+  it("ne prend jamais le contact d'un autre client", () => {
+    const contacts = [{ nom: "ENSIO", email: "jerome.noel@ensio.eu" }];
+    expect(contactDuDonneur({ nom: "AXIANS Maintenance Infra Ouest Nantes", raison_sociale: "AXIANS (VINCI Energies)" }, contacts)).toBeNull();
+    expect(contactDuDonneur({ nom: "ENSIO", raison_sociale: "ENSIO SAS" }, contacts)?.email).toEqual("jerome.noel@ensio.eu");
   });
 });
