@@ -29,7 +29,8 @@ import { DoublonsAttachements } from "@/components/DoublonsAttachements";
 import { RegrouperAttachements } from "@/components/RegrouperAttachements";
 import type { DoublonTrouve } from "@/lib/attachements.functions";
 import { CHOIX_PERIODE_DEFAUT, correspondTexte, dateDansPeriode, periodeRecherche, type ChoixPeriode } from "@/lib/recherche-periode";
-import { METRES_INCLUS, REF_CABLE, cleBordereau, labelBordereau, prixDuClient, type CleBordereau } from "@/lib/bordereau-donneur";
+import { ChoixMarcheIcr } from "@/components/ChoixMarcheIcr";
+import { prixIcrParMarche, bordereauDesChantiers, type MarcheIcr, METRES_INCLUS, REF_CABLE, cleBordereau, labelBordereau, prixDuClient, type CleBordereau } from "@/lib/bordereau-donneur";
 
 export const Route = createFileRoute("/_authenticated/attachements/")({
   head: () => ({ meta: [{ title: "Attachements de pose de bornes — IRVE Technologie" }, { name: "description", content: "Créer, envoyer et facturer les attachements de pose de bornes ENSIO et les autres travaux." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Attachements de pose de bornes — IRVE Technologie" }, { property: "og:description", content: "Gestion des attachements de pose de bornes et des travaux." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -90,6 +91,7 @@ function AttachementsPage() {
   const [clientOuvert, setClientOuvert] = useState<string | null>(null);
   const [search, setSearch] = useState(""); const [choixPeriode, setChoixPeriode] = useState<ChoixPeriode>(CHOIX_PERIODE_DEFAUT); const [open, setOpen] = useState(false); const [error, setError] = useState<string | null>(null);
   const [catalogue, setCatalogue] = useState("");
+  const [marcheIcr, setMarcheIcr] = useState<MarcheIcr | null>(null);
   const [donneurId, setDonneurId] = useState("");
   const [form, setForm] = useState({ client_nom: "", client_email: "", client_telephone: "", client_adresse: "", client_cp_ville: "", numero_ticket: "", numero_affaire: "", bon_commande: "", objet: "Pose de bornes de recharge", date_emission: today(), date_echeance: plusJours(60), autoliquidation: true, validation_requise: true, proposition_autorisee: true, notes: "" });
   const [delai, setDelai] = useState(60);
@@ -103,6 +105,7 @@ function AttachementsPage() {
     const d = (donneurs.data ?? []).find((x: any) => x.id === id);
     if (!d) return;
     setDonneurId(id);
+    setMarcheIcr(null); setCatalogue("");
     const jours = Number(d.delai_paiement_jours) || 60;
     const k = cleBordereau(d.nom) ?? cleBordereau(d.raison_sociale); const fm = /fin de mois/i.test(d.notes ?? "");
     setCle(k); setFinMois(fm);
@@ -131,11 +134,19 @@ function AttachementsPage() {
   const formRef = useRef<HTMLElement | null>(null); const dejaFait = useRef<string | null>(null);
   /** Un clic : ENSIO prérempli, semaine choisie, une ligne par chantier avec l’adresse. */
   async function preparer(ids: string[]) {
-    const d = (donneurs.data as any[] | undefined)?.find((x) => /ensio/i.test(x.nom));
-    if (d) appliquerDonneur(d.id); else { setCle("ensio"); }
-    setOpen(true); setLines([]);
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-    await importerSemaine(ids, "ensio");
+    setError(null);
+    try {
+      const rows = await chantiersFn({ data: { ids } });
+      const k = bordereauDesChantiers(rows);
+      if (!k) { setError("Choisissez des chantiers d’un même donneur d’ordre connu. Aucun prix n’a été appliqué."); setOpen(true); return; }
+      const d = (donneurs.data ?? []).find(x => (cleBordereau(x.nom) ?? cleBordereau(x.raison_sociale)) === k);
+      if (!d) { setError("Créez d’abord la fiche du donneur d’ordre de ce chantier."); setOpen(true); return; }
+      appliquerDonneur(d.id);
+      setOpen(true);
+      setForm(f => ({ ...f, numero_ticket: rows.length === 1 ? String(rows[0]?.client_nom ?? "Chantier") : f.numero_ticket, objet: `Travaux ${labelBordereau(k)}` }));
+      setLines(rows.flatMap(r => lignesChantier(r, k)));
+      setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    } catch (e) { setError(e instanceof Error ? e.message : "Préparation impossible."); setOpen(true); }
   }
   useEffect(() => {
     if (!rdvSel || dejaFait.current === rdvSel || !donneurs.data || !bordereau.data) return;
@@ -148,7 +159,7 @@ function AttachementsPage() {
     return [...m.entries()].sort((x, y) => y[0].localeCompare(x[0]));
   }, [termines]);
   const catalogueEnsio = useMemo(() => (bordereau.data ?? []).filter((l: any) => l.actif && l.donneur_ordre === "ensio"), [bordereau.data]);
-  const catalogueOptions = useMemo(() => (bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === cle), [bordereau.data, cle]);
+  const catalogueOptions = useMemo(() => { const prix = prixDuClient((bordereau.data ?? []) as any[], cle ?? ""); return cle === "icr" ? prixIcrParMarche(prix, marcheIcr) : prix; }, [bordereau.data, cle, marcheIcr]);
   function choisirSemaine(date: string) {
     setSemaineDu(date);
     const { lundi, dimanche } = semaine(date);
@@ -158,7 +169,9 @@ function AttachementsPage() {
   }
   /** Lignes d’un chantier : forfait, câble au-delà de 15 m, répartiteur coché au retour. */
   function lignesChantier(r: any, k: CleBordereau): Line[] {
-    const base = (bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === k);
+    const prix = prixDuClient((bordereau.data ?? []) as any[], k);
+    // ICR : pas de forfait automatique avant le choix explicite du BPU.
+    const base = k === "icr" ? [] : prix;
     const forfait = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? "1.2" : "1.1"));
     const cable = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? REF_CABLE[k].tri : REF_CABLE[k].mono));
     const out: Line[] = [];
@@ -178,7 +191,7 @@ function AttachementsPage() {
       }
     } else {
       const f = forfait(r.puissance_borne);
-      out.push(newLine({ libelle: f ? f.libelle.split(" — ")[0] : "Installation borne", rendezvous_id: r.id, description: `${jour} · ${lieu} — ${etatChantier(r)}`, prix: String(f ? Number(f.prix_unitaire) : Number(r.montant_ht) || 0) }));
+      out.push(newLine({ libelle: f ? f.libelle.split(" — ")[0] : "Installation borne", rendezvous_id: r.id, description: `${jour} · ${lieu} — ${etatChantier(r)}`, prix: k === "icr" ? "" : String(f ? Number(f.prix_unitaire) : Number(r.montant_ht) || 0) }));
     }
     // Planning = référence : on retient le plus grand métrage (planning ou réel) au-delà du forfait du chantier.
     const c = cable(r.puissance_borne);
@@ -276,6 +289,8 @@ function AttachementsPage() {
     const ligne = catalogueOptions.find((l: any) => l.id === id);
     if (!ligne) return;
     setLines((current) => {
+      const aCompleter = cle === "icr" ? current.find(l => l.rendezvous_id && l.libelle === "Installation borne" && !l.prix.trim()) : null;
+      if (aCompleter) return current.map(l => l.key === aCompleter.key ? { ...l, libelle: ligne.libelle, prix: String(Number(ligne.prix_unitaire)) } : l);
       const next = [...current.filter((l) => l.libelle.trim() || Number(l.prix) > 0), newLine({ libelle: ligne.libelle, rendezvous_id: [...current].reverse().find((l) => l.rendezvous_id)?.rendezvous_id ?? null, description: `${ligne.section ?? ligne.categorie} — unité ${ligne.unite}`, prix: String(Number(ligne.prix_unitaire)) })];
       return next.length ? next : [newLine()];
     });
@@ -362,7 +377,7 @@ function AttachementsPage() {
     catch (e) { toast.error(e instanceof Error ? e.message : "Impossible de marquer comme envoyé."); }
   }
 
-  return <ProShell><div className="space-y-6"><header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase text-primary">Pose de bornes · ENSIO / NCO</p><h1 className="mt-2 text-3xl font-semibold">Attachements travaux</h1><p className="mt-1 text-sm text-muted-foreground">Valorisez les travaux au bordereau, envoyez-les au chargé d’affaires et transformez-les en facture.</p></div><div className="flex flex-wrap gap-2"><Button asChild className="font-bold"><Link to="/suivi" search={{ etape: 3 }}><CheckCircle2 /> Suivi chantiers (réception, factures)</Link></Button><Button variant="outline" asChild><Link to="/attachements/commandes"><FileText /> Bons de commande</Link></Button><Button variant="outline" asChild><Link to="/attachements/bordereau"><Euro /> Clients &amp; bordereau</Link></Button><Button onClick={() => { if (!open) { const ensio = donneurs.data?.find((d) => /ensio/i.test(d.nom)); if (ensio) appliquerDonneur(ensio.id); } setOpen((v) => !v); }}><Plus /> Nouvel attachement</Button></div></header>
+  return <ProShell><div className="space-y-6"><header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase text-primary">Travaux · ICR / ENSIO / Axians</p><h1 className="mt-2 text-3xl font-semibold">Attachements travaux</h1><p className="mt-1 text-sm text-muted-foreground">Valorisez les travaux au bordereau, envoyez-les au chargé d’affaires et transformez-les en facture.</p></div><div className="flex flex-wrap gap-2"><Button asChild className="font-bold"><Link to="/suivi" search={{ etape: 3 }}><CheckCircle2 /> Suivi chantiers (réception, factures)</Link></Button><Button variant="outline" asChild><Link to="/attachements/commandes"><FileText /> Bons de commande</Link></Button><Button variant="outline" asChild><Link to="/attachements/bordereau"><Euro /> Clients &amp; bordereau</Link></Button><Button onClick={() => { if (!open) { const ensio = donneurs.data?.find((d) => /ensio/i.test(d.nom)); if (ensio) appliquerDonneur(ensio.id); } setOpen((v) => !v); }}><Plus /> Nouvel attachement</Button></div></header>
   {termines.length > 0 && <section className="rounded-md border-2 border-primary/50 bg-card p-5 space-y-4">
     <button type="button" aria-expanded={!!plis.proposes} onClick={() => basculerPli("proposes")} className="flex w-full items-center gap-2 text-left"><Chevron k="proposes" /><h2 className="flex flex-1 items-center gap-2 text-lg font-semibold"><Sparkles className="h-5 w-5 text-primary" /> Attachements ENSIO proposés ({termines.filter(estFini).length} terminé{termines.filter(estFini).length > 1 ? "s" : ""} · {termines.filter((r) => !estFini(r)).length} planifié{termines.filter((r) => !estFini(r)).length > 1 ? "s" : ""})</h2><span className="text-xs text-primary">{plis.proposes ? "Replier" : "Déplier"}</span></button>{plis.proposes && <>
       <p className="text-sm text-muted-foreground">Chaque chantier ENSIO, terminé ou planifié, arrive ici, rangé par semaine. Chaque ligne précise « travaux terminés » ou « travaux planifiés ». Un clic prépare la feuille : une ligne par chantier avec l’adresse et le prix du bordereau. Vous ajoutez ensuite vos lignes en plus et les glissez où vous voulez.</p>
@@ -412,14 +427,15 @@ function AttachementsPage() {
       <p className="text-xs text-muted-foreground">Tous les chantiers ENSIO validés ou programmés jusqu’à cette semaine, pas encore attachés, sont regroupés. Chacun devient une ligne au prix du bordereau (+ câble au-delà de 15 m). Échéance : {delai} jours fin de mois.</p>
     </div>}
     <div className="flex flex-wrap gap-5"><Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} /><Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} /><Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} /></div>
+    {cle === "icr" && <ChoixMarcheIcr value={marcheIcr} onChange={v => { setMarcheIcr(v); setCatalogue(""); }} />}
     <label className="block text-xs text-muted-foreground">Ajouter une prestation du bordereau {bordereau.isLoading ? "(chargement…)" : `(${catalogueOptions.length} prix)`}
       <select className="mt-1.5 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={catalogue} onChange={(e) => ajouterDepuisCatalogue(e.target.value)}>
         <option value="">{cle ? `Rechercher dans le bordereau ${labelBordereau(cle)}…` : "Ce client n’a pas de bordereau de prix"}</option>
         {catalogueOptions.map((l: any) => <option key={l.id} value={l.id}>{`${l.libelle} — ${euro(Number(l.prix_unitaire))} / ${l.unite}`}</option>)}
       </select>
     </label>
-    <LignesAttachement lines={lines} setLines={setLines} catalogue={catalogueOptions} chantiers={chantiersLignes} />
-    <Textarea placeholder="Notes (facultatif)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /><div className="flex items-center justify-between"><strong>Total HT : {euro(total)}</strong><Button disabled={create.isPending || !form.numero_ticket.trim() || !form.client_nom.trim() || lines.some((l) => !l.libelle.trim() || Number(l.quantite) <= 0)} onClick={() => create.mutate(false)}>{create.isPending && <Loader2 className="animate-spin" />} Créer l’attachement</Button></div>{error && <p className="text-sm text-destructive">{error}</p>}</section>}
+    <LignesAttachement lines={lines} setLines={setLines} catalogue={catalogueOptions} chantiers={cle ? optionsChantiers(((aRelier.data ?? []) as any[]).filter(r => cleBordereau(r.partenaire) === cle)) : chantiersLignes} />
+    <Textarea placeholder="Notes (facultatif)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /><div className="flex items-center justify-between"><strong>Total HT : {euro(total)}</strong><Button disabled={create.isPending || (cle === "icr" && !marcheIcr) || !form.numero_ticket.trim() || !form.client_nom.trim() || lines.some((l) => !l.libelle.trim() || !l.prix.trim() || Number(l.quantite) <= 0)} onClick={() => create.mutate(false)}>{create.isPending && <Loader2 className="animate-spin" />} Créer l’attachement</Button></div>{error && <p className="text-sm text-destructive">{error}</p>}</section>}
   <section className="rounded-md border border-primary/40 bg-primary/5 p-4 text-sm space-y-2"><h2 className="font-semibold">Votre suivi par commande</h2><p>Avant la commande : créez vos attachements unitaires. À réception : cochez les documents concernés, puis « Regrouper en une commande ». Après confirmation, il reste un attachement à transformer en une seule facture.</p><p className="text-muted-foreground">Les commandes déjà facturées sont dans « Archives · Facturés / clôturés ». Les chantiers, leurs techniciens et les suppléments restent suivis séparément.</p></section>
   <DoublonsAttachements />
   <AttachementsPeriode attachements={list.data ?? []} />

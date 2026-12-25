@@ -8,7 +8,7 @@ export type LigneAtt = { key: string; libelle: string; description: string; quan
 export const nouvelleLigne = (init?: Partial<LigneAtt>): LigneAtt => ({ key: crypto.randomUUID(), libelle: "", description: "", quantite: "1", prix: "", ...init });
 
 /** Éditeur de lignes : glisser-déposer (poignée), flèches, et « + » pour insérer une ligne juste en dessous. */
-export type PrestationBpu = { id: string; reference?: string | null; libelle: string; unite: string; prix_unitaire: number | string };
+export type PrestationBpu = { categorie?: string | null; donneur_ordre?: string | null; id: string; reference?: string | null; libelle: string; unite: string; prix_unitaire: number | string };
 const estTableauSecondaire = (p: PrestationBpu) => /sous-distributeur/i.test(p.libelle);
 
 /** Chantier proposé sur une ligne : sans chantier relié, le Suivi laisse le chantier à l'étape « Travaux terminés ». */

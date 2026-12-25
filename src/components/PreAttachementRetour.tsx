@@ -4,7 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { listBordereau } from "@/lib/bordereau.functions";
 import { euro } from "@/lib/company";
-import { cleBordereau, prixDuClient } from "@/lib/bordereau-donneur";
+import { ChoixMarcheIcr } from "@/components/ChoixMarcheIcr";
+import { prixIcrParMarche, type MarcheIcr, cleBordereau, prixDuClient } from "@/lib/bordereau-donneur";
 import { Button } from "@/components/ui/button";
 import {
   ARTICLE_DEPLACEMENT_TS,
@@ -45,13 +46,14 @@ export default function PreAttachementRetour({
     staleTime: 5 * 60 * 1000,
     enabled: catalogueFourni === undefined,
   });
+  const [marcheIcr, setMarcheIcr] = useState<MarcheIcr | null>(null);
   const [selectionBordereau, setSelectionBordereau] = useState("");
 
   // Chaque client a son bordereau : les prix d'un client ne sont jamais proposés sur le chantier d'un autre.
   const cleDonneur = cleBordereau(partenaire);
   const catalogue = useMemo(
-    () => prixDuClient((catalogueFourni ?? bordereau.data ?? []) as any[], partenaire),
-    [catalogueFourni, bordereau.data, partenaire],
+    () => { const prix = prixDuClient((catalogueFourni ?? bordereau.data ?? []) as any[], partenaire); return cleDonneur === "icr" ? prixIcrParMarche(prix, marcheIcr) : prix; },
+    [catalogueFourni, bordereau.data, partenaire, cleDonneur, marcheIcr],
   );
   /** Les raccourcis à prix fixes (pose 300 €, déplacement 100 €, TS 150 €) sont ceux d'ENSIO : jamais sur un chantier ICR. */
   const raccourcis = cleDonneur !== "icr";
@@ -202,6 +204,7 @@ export default function PreAttachementRetour({
         </label>
       </div>}
 
+      {cleDonneur === "icr" && <ChoixMarcheIcr value={marcheIcr} onChange={v => { setMarcheIcr(v); setSelectionBordereau(""); }} />}
       {catalogue.length > 0 && (
         <div className="mt-3 flex gap-2">
           <select

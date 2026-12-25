@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { LignesAttachement, nouvelleLigne, type LigneAtt, type PrestationBpu } from "@/components/LignesAttachement";
 import { creerAttachementTs } from "@/lib/attachements.functions";
 import { lignesTsDepuisTes, type LigneTesBase } from "@/lib/attachement-ts";
+import { ChoixMarcheIcr } from "@/components/ChoixMarcheIcr";
+import { prixIcrParMarche, type MarcheIcr } from "@/lib/bordereau-donneur";
 import { euro } from "@/lib/company";
 
 /**
@@ -20,6 +22,9 @@ export function CreerAttachementTs({ id, numero, chantiers, catalogue, disabled,
   id: string; numero: string; chantiers: Map<string, string>; catalogue: PrestationBpu[]; disabled?: boolean;
   lignesInitiales?: LigneTesBase[]; label?: string; variant?: "outline" | "secondary" | "ghost"; size?: "default" | "sm"; className?: string;
 }) {
+  const estIcr = catalogue.some(p => p.donneur_ordre === "icr");
+  const [marcheIcr, setMarcheIcr] = useState<MarcheIcr | null>(null);
+  const prixProposes = estIcr ? prixIcrParMarche(catalogue, marcheIcr) : catalogue;
   const [open, setOpen] = useState(false);
   const [documentId, setDocumentId] = useState("");
   const [lines, setLines] = useState<LigneAtt[]>([]);
@@ -35,6 +40,7 @@ export function CreerAttachementTs({ id, numero, chantiers, catalogue, disabled,
   });
   const ouvrir = () => {
     mutation.reset();
+    setMarcheIcr(null);
     setDocumentId(crypto.randomUUID());
     setCommande("");
     setChantier(chantiers.size === 1 ? [...chantiers.keys()][0] ?? "" : "");
@@ -55,7 +61,8 @@ export function CreerAttachementTs({ id, numero, chantiers, catalogue, disabled,
           <label className="text-sm">Bon de commande TS<Input className="mt-1" value={commande} onChange={(e) => setCommande(e.target.value)} placeholder="À renseigner lorsqu’il est reçu" /></label>
           {chantiers.size > 0 && <label className="text-sm">Chantier<select aria-label="Chantier du TS" className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={chantier} onChange={(e) => setChantier(e.target.value)}><option value="">Plusieurs chantiers / référence dans la description</option>{[...chantiers].map(([rdv, label2]) => <option key={rdv} value={rdv}>{label2}</option>)}</select></label>}
         </div>
-        <LignesAttachement lines={lines} setLines={(l) => setLines(l.map((i) => ({ ...i, tes: true })))} catalogue={catalogue} />
+        {estIcr && <ChoixMarcheIcr value={marcheIcr} onChange={setMarcheIcr} />}
+        <LignesAttachement lines={lines} setLines={(l) => setLines(l.map((i) => ({ ...i, tes: true })))} catalogue={prixProposes} />
         {mutation.error && <p role="alert" className="text-sm text-destructive">{mutation.error instanceof Error ? mutation.error.message : "Création impossible."}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3"><strong>Total TS : {euro(total)} HT</strong><Button disabled={invalid || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="animate-spin" /> : <Save />} Créer le document TS</Button></div>
       </DialogContent>

@@ -22,7 +22,8 @@ import { MESSAGE_CLIENT_MAX, montantSupplement } from "@/lib/message-attachement
 import { listBordereau, listChantiersAAttacher, listDonneurs } from "@/lib/bordereau.functions";
 import { receptionnerChantiers } from "@/lib/planning.functions";
 import { toast } from "sonner";
-import { prixDuClient } from "@/lib/bordereau-donneur";
+import { ChoixMarcheIcr } from "@/components/ChoixMarcheIcr";
+import { cleBordereau, prixIcrParMarche, type MarcheIcr, prixDuClient } from "@/lib/bordereau-donneur";
 
 export const Route = createFileRoute("/_authenticated/attachements/$id")({
   head: () => ({ meta: [{ title: "Attachement de travaux — IRVE Technologie" }, { name: "description", content: "Consulter, modifier, envoyer et convertir un attachement de pose de bornes ou de travaux." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Attachement de travaux — IRVE Technologie" }, { property: "og:description", content: "Consultation d’un attachement de pose de bornes ou de travaux." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -48,6 +49,7 @@ function AttachementDetail() {
   const chantiersFn = useServerFn(listChantiersAAttacher);
   /** Chantiers terminés pas encore attachés, proposés sur chaque ligne en modification. */
   const aRelier = useQuery({ queryKey: ["chantiers-a-relier"], queryFn: () => chantiersFn({ data: { tous: true } }), enabled: edit });
+  const [marcheIcr, setMarcheIcr] = useState<MarcheIcr | null>(null);
   const [form, setForm] = useState<any>(null); const [lines, setLines] = useState<Line[]>([newLine()]);
 
   useEffect(() => {
@@ -166,7 +168,8 @@ function AttachementDetail() {
         <Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} />
         <Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} />
       </div>
-      <LignesAttachement lines={lines} setLines={setLines} chantiers={[...[...chantiers].map(([cid, nom]) => ({ id: cid, nom })), ...optionsChantiers((aRelier.data ?? []) as any[])]} catalogue={(bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === (/ensio|nco/i.test(`${form?.client_nom ?? ""} ${a.client_nom ?? ""}`) ? "ensio" : "axians"))} />
+      {cleBordereau(form?.client_nom ?? a.client_nom) === "icr" && <ChoixMarcheIcr value={marcheIcr} onChange={setMarcheIcr} />}
+      <LignesAttachement lines={lines} setLines={setLines} chantiers={[...[...chantiers].map(([cid, nom]) => ({ id: cid, nom })), ...optionsChantiers((aRelier.data ?? []) as any[])]} catalogue={cleBordereau(form?.client_nom ?? a.client_nom) === "icr" ? prixIcrParMarche(prixDuClient((bordereau.data ?? []) as any[], form?.client_nom ?? a.client_nom), marcheIcr) : prixDuClient((bordereau.data ?? []) as any[], form?.client_nom ?? a.client_nom)} />
       <Textarea placeholder="Notes (facultatif)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       <div className="flex flex-wrap items-center justify-between gap-3"><strong>Total HT : {euro(total)}</strong><div className="flex flex-col items-end gap-1"><Button disabled={save.isPending || !form.client_nom.trim() || !form.numero_ticket.trim() || lines.some((l) => !l.libelle.trim() || Number(l.quantite) <= 0)} onClick={() => save.mutate()}>{save.isPending ? <Loader2 className="animate-spin" /> : <Save />} Enregistrer</Button>{(!form.client_nom.trim() || !form.numero_ticket.trim() || lines.some((l) => !l.libelle.trim() || Number(l.quantite) <= 0)) && <p className="text-xs text-destructive">Enregistrement bloqué : le ticket est obligatoire et chaque ligne doit avoir un nom de travaux et une quantité supérieure à 0.</p>}</div></div>
     </section> : <section className="grid gap-4 sm:grid-cols-3"><Stat label="Ticket obligatoire" value={a.numero_ticket} /><Stat label="Numéro d’affaire" value={a.numero_affaire || "Non renseigné"} /><Stat label="Bon de commande" value={a.bon_commande || "Non renseigné"} /></section>}

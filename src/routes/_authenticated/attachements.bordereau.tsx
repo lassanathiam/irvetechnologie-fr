@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createBordereauLigne, listBordereau, listDonneurs, updateBordereauLigne, upsertDonneur } from "@/lib/bordereau.functions";
 import { euro } from "@/lib/company";
-import { BORDEREAUX, type CleBordereau } from "@/lib/bordereau-donneur";
+import { ChoixMarcheIcr } from "@/components/ChoixMarcheIcr";
+import { prixIcrParMarche, MARCHES_ICR, type MarcheIcr, BORDEREAUX, type CleBordereau } from "@/lib/bordereau-donneur";
 
 export const Route = createFileRoute("/_authenticated/attachements/bordereau")({
   head: () => ({ meta: [{ title: "Clients & bordereau — IRVE Technologie" }, { name: "description", content: "Gérer les clients donneurs d’ordre, leurs coordonnées et le bordereau de prix." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Clients & bordereau — IRVE Technologie" }, { property: "og:description", content: "Clients donneurs d’ordre et prix du bordereau." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -33,6 +34,7 @@ function BordereauPage() {
   const [feedback, setFeedback] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   const [nouvelle, setNouvelle] = useState({ libelle: "", unite: "u", prix: "", section: "Ajouts IRVE Technologie" });
   const [donneur, setDonneur] = useState<DonneurForm>(vide);
+  const [marcheIcr, setMarcheIcr] = useState<MarcheIcr | null>(null);
   const [cle, setCle] = useState<CleBordereau>("axians");
 
   const enregistrerPrix = useMutation({
@@ -41,7 +43,7 @@ function BordereauPage() {
     onError: (e) => setError(e instanceof Error ? e.message : "Modification impossible."),
   });
   const ajouterLigne = useMutation({
-    mutationFn: () => createFn({ data: { donneur_ordre: cle, categorie: BORDEREAUX.find((b) => b.cle === cle)?.categorie ?? "Travaux et génie civil", section: nouvelle.section, libelle: nouvelle.libelle, unite: nouvelle.unite, prix_unitaire: Number(nouvelle.prix) } }),
+    mutationFn: () => createFn({ data: { donneur_ordre: cle, categorie: cle === "icr" ? MARCHES_ICR.find(m => m.cle === marcheIcr)?.categorie ?? "" : BORDEREAUX.find((b) => b.cle === cle)?.categorie ?? "Travaux et génie civil", section: nouvelle.section, libelle: nouvelle.libelle, unite: nouvelle.unite, prix_unitaire: Number(nouvelle.prix) } }),
     onSuccess: () => { setNouvelle({ libelle: "", unite: "u", prix: "", section: "Ajouts IRVE Technologie" }); setFeedback("Prestation ajoutée au bordereau."); void qc.invalidateQueries({ queryKey: ["bordereau"] }); },
     onError: (e) => setError(e instanceof Error ? e.message : "Ajout impossible."),
   });
@@ -51,7 +53,7 @@ function BordereauPage() {
     onError: (e) => setError(e instanceof Error ? e.message : "Enregistrement impossible."),
   });
 
-  const rows = useMemo(() => (bordereau.data ?? []).filter((l: any) => (l.donneur_ordre ?? "axians") === cle).filter((l: any) => `${l.libelle} ${l.section ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 400), [bordereau.data, search, cle]);
+  const rows = useMemo(() => (cle === "icr" ? prixIcrParMarche((bordereau.data ?? []).filter((l: any) => l.donneur_ordre === cle), marcheIcr) : (bordereau.data ?? []).filter((l: any) => (l.donneur_ordre ?? "axians") === cle)).filter((l: any) => `${l.libelle} ${l.section ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 400), [bordereau.data, search, cle, marcheIcr]);
 
   return <ProShell><div className="space-y-6">
     <header className="flex flex-wrap items-center gap-3"><Link to="/attachements" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="h-4 w-4" /> Attachements</Link><h1 className="text-2xl font-semibold">Clients &amp; bordereau de prix</h1></header>
@@ -81,8 +83,9 @@ function BordereauPage() {
     <section className="rounded-md border border-border bg-card p-5 space-y-4">
       <div><h2 className="text-sm font-bold uppercase text-primary">Prix du bordereau ({(bordereau.data ?? []).length})</h2><p className="text-sm text-muted-foreground">Modifiez un prix quand le bordereau évolue : les nouveaux attachements l’utilisent aussitôt.</p></div>
       <div className="flex gap-2">{BORDEREAUX.map((b) => <Button key={b.cle} size="sm" variant={cle === b.cle ? "default" : "outline"} onClick={() => setCle(b.cle)}>{b.label}</Button>)}</div>
+      {cle === "icr" && <ChoixMarcheIcr value={marcheIcr} onChange={setMarcheIcr} />}
       <div className="relative max-w-xl"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-9" placeholder="Rechercher une prestation" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-      <div className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[2fr_.5fr_.7fr_auto]"><Input placeholder="Nouvelle prestation" value={nouvelle.libelle} onChange={(e) => setNouvelle({ ...nouvelle, libelle: e.target.value })} /><Input placeholder="Unité" value={nouvelle.unite} onChange={(e) => setNouvelle({ ...nouvelle, unite: e.target.value })} /><Input type="number" min="0" step="0.01" placeholder="Prix HT" value={nouvelle.prix} onChange={(e) => setNouvelle({ ...nouvelle, prix: e.target.value })} /><Button variant="outline" disabled={ajouterLigne.isPending || !nouvelle.libelle.trim()} onClick={() => ajouterLigne.mutate()}><Plus /> Ajouter</Button></div>
+      <div className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[2fr_.5fr_.7fr_auto]"><Input placeholder="Nouvelle prestation" value={nouvelle.libelle} onChange={(e) => setNouvelle({ ...nouvelle, libelle: e.target.value })} /><Input placeholder="Unité" value={nouvelle.unite} onChange={(e) => setNouvelle({ ...nouvelle, unite: e.target.value })} /><Input type="number" min="0" step="0.01" placeholder="Prix HT" value={nouvelle.prix} onChange={(e) => setNouvelle({ ...nouvelle, prix: e.target.value })} /><Button variant="outline" disabled={ajouterLigne.isPending || (cle === "icr" && !marcheIcr) || !nouvelle.libelle.trim()} onClick={() => ajouterLigne.mutate()}><Plus /> Ajouter</Button></div>
       {bordereau.isLoading ? <Loader2 className="animate-spin text-primary" /> : <div className="divide-y divide-border">{rows.map((l: any) => <div key={l.id} className="flex flex-wrap items-center gap-3 py-2 text-sm"><div className="min-w-0 flex-1"><div className="font-medium">{l.libelle}</div><div className="text-xs text-muted-foreground">{cle === "icr" ? `${l.categorie} · ` : ""}{l.section} · unité {l.unite} · {euro(Number(l.prix_unitaire))}</div></div><Input className="w-28" type="number" min="0" step="0.01" aria-label={`Prix ${l.libelle}`} value={prix[l.id] ?? String(Number(l.prix_unitaire))} onChange={(e) => setPrix({ ...prix, [l.id]: e.target.value })} /><Button size="sm" variant="outline" disabled={enregistrerPrix.isPending || (prix[l.id] ?? String(Number(l.prix_unitaire))) === String(Number(l.prix_unitaire))} onClick={() => enregistrerPrix.mutate(l.id)}><Save /> Enregistrer</Button></div>)}</div>}
     </section>
   </div></ProShell>;

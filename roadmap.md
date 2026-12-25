@@ -424,3 +424,6 @@
 - [x] Corriger le déclenchement manquant de l’email de démarrage : filtre actif corrigé et dix événements fictifs vérifiés sans envoi réel ; ICR seul reste abonné, anciens chantiers inchangés.
 
 - [x] Simplifier les demandes de devis publiques : IZI by EDF et Tohmo consultés, formulaire principal allégé, questionnaire réduit à deux étapes, métrage facultatif dans Devis rapide ; affichage téléphone, envoi réel et alerte interne vérifiés, demande de test retirée ; 12 tests réussis.
+
+- [x] Attachements ICR : création depuis chantier et édition corrigées ; B2C/B2B séparés dans le catalogue, retour terrain et suppléments. Vérifié sur compte temporaire : 10 articles B2C (9 actifs) / 130 B2B, HLAVATY sous ICR et article 350 € relié sans doublon ; 9 tests réussis, sans enregistrer ni facturer.
+- [x] HLAVATY : aucun attachement relié ni facture à son nom retrouvé ; guider vers le premier attachement ICR, sans créer de facture automatiquement.

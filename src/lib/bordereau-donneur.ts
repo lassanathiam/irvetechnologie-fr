@@ -34,3 +34,19 @@ export const REF_CABLE: Record<CleBordereau, { mono: string; tri: string }> = {
   ensio: { mono: "2.6", tri: "2.10" },
   icr: { mono: "2.2.1", tri: "2.2.2" },
 };
+
+/** Les catégories sont celles des BPU ICR importés ; aucun tarif commun implicite. */
+export type MarcheIcr = "b2c" | "b2b";
+export const MARCHES_ICR = [
+  { cle: "b2c" as const, label: "ICR B2C — Maison individuelle", categorie: "Maison individuelle" },
+  { cle: "b2b" as const, label: "ICR B2B — Professionnels", categorie: "B2B" },
+];
+export function prixIcrParMarche<T extends { categorie?: string | null }>(lignes: readonly T[], marche: MarcheIcr | null): T[] {
+  const categorie = MARCHES_ICR.find(m => m.cle === marche)?.categorie;
+  return categorie ? lignes.filter(l => l.categorie === categorie) : [];
+}
+/** Préparation depuis plusieurs chantiers : jamais de donneur deviné ni de clients mélangés. */
+export function bordereauDesChantiers(rows: readonly { partenaire?: string | null }[]): CleBordereau | null {
+  const premier = cleBordereau(rows[0]?.partenaire);
+  return premier && rows.every(r => cleBordereau(r.partenaire) === premier) ? premier : null;
+}

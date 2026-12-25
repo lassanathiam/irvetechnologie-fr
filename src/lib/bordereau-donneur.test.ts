@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { cleBordereau, prixDuClient } from "./bordereau-donneur";
+import { cleBordereau, prixDuClient, prixIcrParMarche, bordereauDesChantiers } from "./bordereau-donneur";
 
 const prix = [
   { id: "a", actif: true, donneur_ordre: "axians" },
@@ -24,5 +24,28 @@ describe("un bordereau par client", () => {
     expect(cleBordereau("PURENERGIES")).toBeNull();
     expect(prixDuClient(prix, "PURENERGIES")).toEqual([]);
     expect(prixDuClient(prix, null)).toEqual([]);
+  });
+});
+
+describe("séparation des bordereaux ICR", () => {
+  const lignes = [
+    { id: "maison", categorie: "Maison individuelle" },
+    { id: "pro", categorie: "B2B" },
+  ];
+  it("B2C ne propose que maison individuelle", () => {
+    expect(prixIcrParMarche(lignes, "b2c").map(l => l.id)).toEqual(["maison"]);
+  });
+  it("B2B ne propose que les professionnels", () => {
+    expect(prixIcrParMarche(lignes, "b2b").map(l => l.id)).toEqual(["pro"]);
+  });
+  it("ne devine pas un marché ICR", () => {
+    expect(prixIcrParMarche(lignes, null)).toEqual([]);
+  });
+  it("ouvre un chantier ICR sous ICR et non ENSIO", () => {
+    expect(bordereauDesChantiers([{ partenaire: "ICR ENERGY SYSTEM" }])).toBe("icr");
+  });
+  it("refuse les chantiers de clients différents ou inconnus", () => {
+    expect(bordereauDesChantiers([{ partenaire: "ICR" }, { partenaire: "ENSIO" }])).toBeNull();
+    expect(bordereauDesChantiers([{ partenaire: "PURENERGIES" }])).toBeNull();
   });
 });
