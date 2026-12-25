@@ -430,3 +430,5 @@
 
 ## Réponse express — 25/12/2026
 - [x] Réponse express : prix, métrage, TVA et descriptif modifiables depuis Demandes et Devis ; tarifs enregistrés conservés, 20 tests réussis, ordinateur/téléphone vérifiés avec compte d’essai sans création ni envoi de devis.
+
+- [x] Déverrouiller les marges : avertissements conservés, envoi autorisé même à marge négative ; 22 tests réussis et boutons vérifiés à 100 € HT avec compte d’essai, aucun envoi réel.

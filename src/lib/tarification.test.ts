@@ -100,7 +100,7 @@ describe("souplesse de 10 € sous les 500 €", () => {
   it("une marge de 490 € HT est encore acceptée", () => {
     expect(analyserMarge(1788, revient).suffisante).toEqual(true); // 1 490 € HT
   });
-  it("une marge de 489 € HT est verrouillée", () => {
+  it("une marge de 489 € HT déclenche le niveau d'avertissement insuffisant", () => {
     const a = analyserMarge(1786.8, revient); // 1 489 € HT
     expect(a.suffisante).toEqual(false);
     expect(a.niveau).toEqual("insuffisante");

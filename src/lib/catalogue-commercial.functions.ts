@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { computeTotals, CONDITIONS_DEFAUT } from "@/lib/billing";
-import { ajustementsCatalogueSchema, prixProposition } from "@/lib/reponse-express-prix";
+import { ajustementsCatalogueSchema, prixProposition, propositionAutorisee } from "@/lib/reponse-express-prix";
 import {
   analyserMarge,
   lireCouts,
@@ -609,7 +609,7 @@ const envoiSchema = propositionsSchema.extend({
   type_pose: z.string().trim().max(80).nullish(),
 });
 
-/** Refuse toute borne non proposable : étude > 20 m, achat non confirmé, forfait vide, marge < 490 €. */
+/** La marge ne bloque jamais ; conserve les prérequis matériels et le prix valide. */
 function verifierProposable(calc: Calcul) {
   const { analyse, marge, produit } = calc;
   const nom = `${produit.marque} ${produit.nom_commercial}`;
@@ -617,11 +617,7 @@ function verifierProposable(calc: Calcul) {
   if (!analyse.achat_confirme) throw new Error(`${nom} : prix d'achat à confirmer, borne pas encore proposable.`);
   if (analyse.forfait_ttc == null || !marge)
     throw new Error(`${nom} : aucun prix n'est renseigné pour le forfait ${analyse.palier} m.`);
-  // Verrou : sous 490 € HT de marge, aucune proposition, même pour l'administrateur.
-  if (!marge.suffisante)
-    throw new Error(
-      `${nom} : marge trop faible (${marge.marge_ht} € HT, minimum 490 €). Prix conseillé : ${marge.prix_conseille_ttc} € TTC.`,
-    );
+  if (!propositionAutorisee(analyse)) throw new Error(`${nom} : renseignez un prix supérieur à zéro.`);
   return marge;
 }
 

@@ -1,10 +1,22 @@
 import { describe, expect, it } from "bun:test";
-import { ajustementsCatalogueSchema, prixProposition } from "./reponse-express-prix";
+import { ajustementsCatalogueSchema, prixProposition, propositionAutorisee } from "./reponse-express-prix";
 import { analyserMarge, palierPourDistance } from "./tarification";
 import { CONFIG_DEFAUT, lignesExpress } from "./leads.functions";
 import { computeTotals } from "./billing";
 
 describe("ajustements de la réponse express", () => {
+  it("autorise une proposition à marge faible, nulle ou négative", () => {
+    for (const prixHt of [1290, 800, 100]) {
+      const marge = analyserMarge(prixHt * 1.2, { total_ht: 800, detail: null, manquants: [] });
+      expect(propositionAutorisee({ etude: false, achat_confirme: true, total_ttc: marge.prix_vente_ttc })).toBe(true);
+    }
+  });
+  it("conserve les blocages sans prix, sans achat confirmé ou avec étude nécessaire", () => {
+    expect(propositionAutorisee({ etude: false, achat_confirme: true, total_ttc: null })).toBe(false);
+    expect(propositionAutorisee({ etude: false, achat_confirme: true, total_ttc: 0 })).toBe(false);
+    expect(propositionAutorisee({ etude: false, achat_confirme: false, total_ttc: 120 })).toBe(false);
+    expect(propositionAutorisee({ etude: true, achat_confirme: true, total_ttc: 120 })).toBe(false);
+  });
   it("applique le prix HT saisi et la TVA 5,5 %", () => {
     expect(prixProposition(1500, 1299, 5.5)).toBe(1370.45);
   });

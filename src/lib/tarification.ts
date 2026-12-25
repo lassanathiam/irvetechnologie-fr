@@ -8,7 +8,7 @@ export const TVA_VENTE_PCT = 20;
 export const MARGE_MINIMUM_HT = 500;
 /** Souplesse voulue par le gérant : une marge de 490 à 499 € reste acceptée (« on ne crache pas dessus »). */
 export const TOLERANCE_MARGE_HT = 10;
-/** En dessous de ce plancher, la proposition est verrouillée pour tout le monde. */
+/** Seuil d'avertissement uniquement : ne bloque pas les propositions. */
 export const MARGE_PLANCHER_HT = MARGE_MINIMUM_HT - TOLERANCE_MARGE_HT;
 export const PALIERS_CABLE_M = [5, 10, 15, 20] as const;
 export type PalierCable = (typeof PALIERS_CABLE_M)[number];

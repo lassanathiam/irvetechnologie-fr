@@ -5,7 +5,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Save, X, Zap } from 
 import { toast } from "sonner";
 import { AdresseFields } from "@/components/AdresseFields";
 import { TauxTva } from "@/components/TauxTva";
-import { prixProposition } from "@/lib/reponse-express-prix";
+import { prixProposition, propositionAutorisee } from "@/lib/reponse-express-prix";
 import { ttcVersHt } from "@/lib/tarification";
 import { whatsappLien } from "@/lib/contact-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
@@ -119,7 +119,7 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
     enabled: Boolean(entree),
   });
   const analyses = analyse.data ?? [];
-  const proposable = (a: AnalyseBorneProposee) => !a.etude && a.achat_confirme && a.total_ttc != null && a.suffisante;
+  const proposable = propositionAutorisee;
   const bloque =
     !entree || analyse.isFetching || analyses.length !== choisis.length || analyses.some((a) => !proposable(a));
 
@@ -481,7 +481,7 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
   );
 }
 
-/** Résultat d'une borne cochée : prix, marge (administrateur), verrou et corrections rapides. */
+/** Résultat d'une borne cochée : prix, marge conseillée et ajustements facultatifs. */
 function CarteAnalyse({
   a,
   p,
@@ -566,7 +566,7 @@ function CarteAnalyse({
           {!a.suffisante ? (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-2.5 text-sm font-semibold text-destructive">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span className="flex-1">Verrouillé : marge sous {MARGE_PLANCHER_HT} € HT.</span>
+              <span className="flex-1">Attention : marge faible ou non calculable. Vous pouvez envoyer à ce prix.</span>
               {estAdmin && conseille != null && a.palier != null && (
                 <button
                   type="button"

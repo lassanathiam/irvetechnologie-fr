@@ -12,3 +12,8 @@ export function prixProposition(forfaitTtc: number | null, prixHt: number | unde
   const ht = prixHt ?? (forfaitTtc == null ? null : ttcVersHt(forfaitTtc));
   return ht == null ? null : htVersTtc(ht, tva);
 }
+
+/** La marge reste un conseil : seuls les prérequis du devis bloquent. */
+export function propositionAutorisee(a: { etude: boolean; achat_confirme: boolean; total_ttc: number | null }) {
+  return !a.etude && a.achat_confirme && a.total_ttc != null && Number.isFinite(a.total_ttc) && a.total_ttc > 0;
+}
