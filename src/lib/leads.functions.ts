@@ -117,6 +117,14 @@ const envoiSchema = z.object({
   offre_id: z.string().trim().min(1).max(40),
   metrage_m: z.number().min(0).max(200),
   option: z.boolean().default(false),
+  ajustements: z.object({
+    prix_ht: z.number().finite().positive().max(1_000_000),
+    tva_pct: z.number().finite().min(0).max(100),
+    metrage_inclus_m: z.number().finite().min(0).max(200),
+    prix_metre_ht: z.number().finite().min(0).max(1000),
+    option_prix_ht: z.number().finite().min(0).max(100_000),
+    descriptif: z.string().trim().max(2000),
+  }).optional(),
   message: z.string().trim().max(2000).optional().nullable(),
   /** false = enregistrer le devis sans l'envoyer au prospect. */
   envoyer: z.boolean().default(true),
@@ -128,6 +136,7 @@ export function lignesExpress(
   offre: OffreExpress,
   metrage: number,
   option: boolean,
+  tva = 20,
 ) {
   const lignes = [
     {
@@ -135,7 +144,7 @@ export function lignesExpress(
       description: offre.descriptif || null,
       quantite: 1,
       prix_unitaire: offre.prix_ht,
-      tva: 20,
+      tva,
     },
   ];
   const sup = Math.max(0, Math.round((metrage - config.metrage_inclus_m) * 100) / 100);
@@ -145,7 +154,7 @@ export function lignesExpress(
       description: `Au-delà des ${config.metrage_inclus_m} m inclus dans le forfait.`,
       quantite: sup,
       prix_unitaire: config.prix_metre_ht,
-      tva: 20,
+      tva,
     });
   }
   if (option && config.option_prix_ht > 0) {
@@ -154,7 +163,7 @@ export function lignesExpress(
       description: config.option_descriptif || null,
       quantite: 1,
       prix_unitaire: config.option_prix_ht,
-      tva: 20,
+      tva,
     });
   }
   return lignes;
@@ -194,7 +203,11 @@ export const envoyerReponseExpress = createServerFn({ method: "POST" })
       }
     }
 
-    const offre = config.offres.find((o) => o.id === data.offre_id);
+    const offreEnregistree = config.offres.find((o) => o.id === data.offre_id);
+    const offre = offreEnregistree && data.ajustements
+      ? { ...offreEnregistree, prix_ht: data.ajustements.prix_ht, descriptif: data.ajustements.descriptif }
+      : offreEnregistree;
+    if (data.ajustements) config = { ...config, metrage_inclus_m: data.ajustements.metrage_inclus_m, prix_metre_ht: data.ajustements.prix_metre_ht, option_prix_ht: data.ajustements.option_prix_ht };
     if (!offre) throw new Error("Cette borne n'existe plus dans vos offres rapides.");
     if (!(offre.prix_ht > 0)) {
       throw new Error(
@@ -202,7 +215,7 @@ export const envoyerReponseExpress = createServerFn({ method: "POST" })
       );
     }
 
-    const items = lignesExpress(config, offre, data.metrage_m, data.option);
+    const items = lignesExpress(config, offre, data.metrage_m, data.option, data.ajustements?.tva_pct ?? 20);
     const totals = computeTotals(items, 0);
     const emission = new Date().toISOString().slice(0, 10);
     const expiration = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);

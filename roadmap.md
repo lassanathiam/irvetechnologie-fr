@@ -427,3 +427,6 @@
 
 - [x] Attachements ICR : création depuis chantier et édition corrigées ; B2C/B2B séparés dans le catalogue, retour terrain et suppléments. Vérifié sur compte temporaire : 10 articles B2C (9 actifs) / 130 B2B, HLAVATY sous ICR et article 350 € relié sans doublon ; 9 tests réussis, sans enregistrer ni facturer.
 - [x] HLAVATY : aucun attachement relié ni facture à son nom retrouvé ; guider vers le premier attachement ICR, sans créer de facture automatiquement.
+
+## Réponse express — 25/12/2026
+- [x] Réponse express : prix, métrage, TVA et descriptif modifiables depuis Demandes et Devis ; tarifs enregistrés conservés, 20 tests réussis, ordinateur/téléphone vérifiés avec compte d’essai sans création ni envoi de devis.

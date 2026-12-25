@@ -72,8 +72,8 @@ export interface OptionChiffree {
 
 const arrondi = (n: number) => Math.round(n * 100) / 100;
 
-export const ttcVersHt = (ttc: number) => arrondi(ttc / (1 + TVA_VENTE_PCT / 100));
-export const htVersTtc = (ht: number) => arrondi(ht * (1 + TVA_VENTE_PCT / 100));
+export const ttcVersHt = (ttc: number, tva = TVA_VENTE_PCT) => arrondi(ttc / (1 + tva / 100));
+export const htVersTtc = (ht: number, tva = TVA_VENTE_PCT) => arrondi(ht * (1 + tva / 100));
 
 /** Forfait correspondant à une distance tableau → borne ; `null` au-delà de 20 m (étude). */
 export function palierPourDistance(distanceM: number | null | undefined): PalierCable | null {
@@ -193,16 +193,16 @@ export interface AnalyseMarge {
 }
 
 /** Marge = prix de vente HT − total des coûts directs HT. */
-export function analyserMarge(prixVenteTtc: number, revient: ResultatRevient): AnalyseMarge {
-  const ht = ttcVersHt(prixVenteTtc);
+export function analyserMarge(prixVenteTtc: number, revient: ResultatRevient, tva = TVA_VENTE_PCT): AnalyseMarge {
+  const ht = ttcVersHt(prixVenteTtc, tva);
   const marge = revient.total_ht == null ? null : arrondi(ht - revient.total_ht);
   return {
     prix_vente_ttc: arrondi(prixVenteTtc),
     prix_vente_ht: ht,
     revient_ht: revient.total_ht,
     marge_ht: marge,
-    prix_minimum_ttc: revient.total_ht == null ? null : prixMinimumTtc(revient.total_ht),
-    prix_conseille_ttc: revient.total_ht == null ? null : prixConseilleTtc(revient.total_ht),
+    prix_minimum_ttc: revient.total_ht == null ? null : htVersTtc(revient.total_ht + MARGE_MINIMUM_HT, tva),
+    prix_conseille_ttc: revient.total_ht == null ? null : Math.ceil(htVersTtc(revient.total_ht + MARGE_MINIMUM_HT, tva) / 10 - 1e-9) * 10,
     niveau: niveauMarge(marge),
     suffisante: marge != null && marge >= MARGE_PLANCHER_HT,
     provisoire: revient.manquants.length > 0,

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { computeTotals, CONDITIONS_DEFAUT } from "@/lib/billing";
+import { ajustementsCatalogueSchema, prixProposition } from "@/lib/reponse-express-prix";
 import {
   analyserMarge,
   lireCouts,
@@ -460,7 +461,7 @@ export const enregistrerCoutsReference = createServerFn({ method: "POST" })
 /* Proposition depuis une demande client                               */
 /* ------------------------------------------------------------------ */
 
-const propositionSchema = z.object({
+const propositionSchema = ajustementsCatalogueSchema.extend({
   produit_id: z.string().uuid(),
   distance_m: z.number().min(0).max(500),
   option_ids: z.array(z.string().uuid()).max(15).default([]),
@@ -526,11 +527,11 @@ async function calculerProposition(ctx: Ctx, input: z.infer<typeof propositionSc
       id: o.id as string,
       libelle: o.libelle as string,
       description: o.description as string | null,
-      prix_ttc: Number(o.prix_ttc),
+      prix_ttc: prixProposition(Number(o.prix_ttc), undefined, input.tva_pct) as number,
       cout_ht: coutOpt.get(o.id) ?? null,
     }));
   const optionsTtc = options.reduce((s: number, o: { prix_ttc: number }) => s + o.prix_ttc, 0);
-  const forfaitTtc = forfait?.prix_ttc != null ? Number(forfait.prix_ttc) : null;
+  const forfaitTtc = prixProposition(forfait?.prix_ttc != null ? Number(forfait.prix_ttc) : null, input.prix_ht[input.produit_id], input.tva_pct);
   const achatConfirme = Boolean(achat?.prix_achat_ht && achat.prix_achat_ht > 0);
 
   let marge: AnalyseMarge | null = null;
@@ -544,6 +545,7 @@ async function calculerProposition(ctx: Ctx, input: z.infer<typeof propositionSc
         metres: palier,
         options,
       }),
+      input.tva_pct,
     );
   }
   const estAdmin = await estAdministrateur(ctx);
@@ -566,7 +568,7 @@ async function calculerProposition(ctx: Ctx, input: z.infer<typeof propositionSc
   };
 }
 
-const propositionsSchema = z.object({
+const propositionsSchema = ajustementsCatalogueSchema.extend({
   produit_ids: z.array(z.string().uuid()).min(1).max(3),
   distance_m: z.number().min(0).max(500),
   option_ids: z.array(z.string().uuid()).max(15).default([]),
@@ -581,7 +583,7 @@ export const analyserPropositionCatalogue = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<AnalyseBorneProposee[]> => {
     const out: AnalyseBorneProposee[] = [];
     for (const produit_id of data.produit_ids) {
-      const c = await calculerProposition(context, { produit_id, distance_m: data.distance_m, option_ids: data.option_ids });
+      const c = await calculerProposition(context, { ...data, produit_id });
       out.push({ ...c.analyse, produit_id });
     }
     return out;
@@ -652,22 +654,23 @@ async function creerDevisBorne(
     "— Raccordement au tableau électrique",
     "— Mise en service, essais et contrôles",
     "— Rapport de fin de chantier et dossier technique",
-  ].join("\n");
+    data.descriptif || null,
+  ].filter((ligne) => ligne !== null).join("\n");
 
   const items = [
     {
       libelle: `${borne} — forfait jusqu'à ${analyse.palier} m`,
       description: descriptif as string | null,
       quantite: 1,
-      prix_unitaire: ttcVersHt(analyse.forfait_ttc as number),
-      tva: 20,
+      prix_unitaire: ttcVersHt(analyse.forfait_ttc as number, data.tva_pct),
+      tva: data.tva_pct,
     },
     ...options.map((o) => ({
       libelle: o.libelle,
       description: o.description,
       quantite: 1,
-      prix_unitaire: ttcVersHt(o.prix_ttc),
-      tva: 20,
+      prix_unitaire: ttcVersHt(o.prix_ttc, data.tva_pct),
+      tva: data.tva_pct,
     })),
   ];
   const totals = computeTotals(items, 0);
@@ -763,7 +766,7 @@ export const envoyerPropositionCatalogue = createServerFn({ method: "POST" })
     // Tout est vérifié avant de créer le moindre devis.
     const calculs: { calc: Calcul; marge: AnalyseMarge }[] = [];
     for (const produit_id of ids) {
-      const calc = await calculerProposition(context, { produit_id, distance_m: data.distance_m, option_ids: data.option_ids });
+      const calc = await calculerProposition(context, { ...data, produit_id });
       calculs.push({ calc, marge: verifierProposable(calc) });
     }
     const crees: DevisCree[] = [];

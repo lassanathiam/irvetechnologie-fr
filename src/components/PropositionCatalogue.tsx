@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Save, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { AdresseFields } from "@/components/AdresseFields";
+import { TauxTva } from "@/components/TauxTva";
+import { prixProposition } from "@/lib/reponse-express-prix";
+import { ttcVersHt } from "@/lib/tarification";
 import { whatsappLien } from "@/lib/contact-client";
 import { useEnvoiConfirme } from "@/lib/confirm-envoi";
 import {
   analyserPropositionCatalogue,
   enregistrerAchatCatalogue,
-  enregistrerForfaitsCatalogue,
   envoyerPropositionCatalogue,
   getCatalogueCommercial,
   type AnalyseBorneProposee,
@@ -22,7 +24,6 @@ import {
   MARGE_PLANCHER_HT,
   PALIERS_CABLE_M,
   palierPourDistance,
-  type PalierCable,
 } from "@/lib/tarification";
 import { lireNombre, montant, PHASE_LIBELLE } from "@/components/catalogue/outils";
 import type { ReponseExpressPrefill } from "@/components/ReponseExpress";
@@ -68,6 +69,13 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
   const [puissance, setPuissance] = useState("");
   const [choisis, setChoisis] = useState<string[]>([]);
   const [distance, setDistance] = useState(prefill?.metrage_m ? String(prefill.metrage_m) : "");
+  const [tva, setTva] = useState(20);
+  const [prixSaisis, setPrix] = useState<Record<string, string>>({});
+  const [descriptif, setDescriptif] = useState("");
+  const prixHt = useMemo(() => Object.fromEntries(
+    Object.entries(prixSaisis).filter(([, valeur]) => valeur.trim() !== "").map(([id, valeur]) => [id, Number(valeur.replace(",", "."))]),
+  ), [prixSaisis]);
+  const prixInvalide = Object.values(prixHt).some((valeur) => !Number.isFinite(valeur) || valeur <= 0 || valeur > 1_000_000);
   const [optionIds, setOptionIds] = useState<string[]>([]);
   const [typePose, setTypePose] = useState("");
   const [voirClient, setVoirClient] = useState(!prefill?.nom);
@@ -81,14 +89,14 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
   const marques = Array.from(new Set(actifs.map((p) => p.marque)));
   const puissances = Array.from(new Set(actifs.filter((p) => !marque || p.marque === marque).map((p) => p.puissance_kw))).sort((a, b) => a - b);
   const options = (data?.options ?? []).filter((o) => o.actif && o.prix_ttc != null);
-  const optionsTtc = options.filter((o) => optionIds.includes(o.id)).reduce((s, o) => s + (o.prix_ttc ?? 0), 0);
+  const optionsTtc = options.filter((o) => optionIds.includes(o.id)).reduce((s, o) => s + (prixProposition(o.prix_ttc, undefined, tva) ?? 0), 0);
   const distanceSaisie = distance.trim() !== "";
   const distanceNum = Number(distance.replace(",", ".")) || 0;
   const palier = distanceSaisie ? palierPourDistance(distanceNum) : null;
   const etude = distanceSaisie && palier == null;
 
   // Prix de chaque borne pour la distance saisie, calculé tout seul ; les bornes proposables d'abord.
-  const prixPour = (p: ProduitCatalogue) => (palier ? p.forfaits[palier] ?? null : null);
+  const prixPour = (p: ProduitCatalogue) => (palier ? prixProposition(p.forfaits[palier] ?? null, prixHt[p.id], tva) : null);
   const modeles = actifs
     .filter((p) => (!marque || p.marque === marque) && (!puissance || String(p.puissance_kw) === puissance))
     .sort((x, y) => {
@@ -102,8 +110,8 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
     setChoisis((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= MAX_CHOIX ? c : [...c, id]));
 
   const entree = useMemo(
-    () => (choisis.length && distanceSaisie && !etude ? { produit_ids: choisis, distance_m: distanceNum, option_ids: optionIds } : null),
-    [choisis, distanceSaisie, etude, distanceNum, optionIds],
+    () => (choisis.length && distanceSaisie && !etude && !prixInvalide ? { produit_ids: choisis, distance_m: distanceNum, option_ids: optionIds, prix_ht: prixHt, tva_pct: tva, descriptif } : null),
+    [choisis, distanceSaisie, etude, distanceNum, optionIds, prixHt, prixInvalide, tva, descriptif],
   );
   const analyse = useQuery({
     queryKey: ["proposition-catalogue", entree],
@@ -157,7 +165,11 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
         </button>
         {coche && distanceSaisie && (
           <div className="border-t border-border px-3 py-2">
-            {a ? <CarteAnalyse a={a} p={p} estAdmin={estAdmin} onChange={rafraichir} /> : <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+            <label className="mb-3 block">
+              <span className={LIB}>Prix du forfait HT (€) — {p.marque} {p.nom_commercial}</span>
+              <input inputMode="decimal" value={prixSaisis[p.id] ?? ""} placeholder={palier && p.forfaits[palier] != null ? String(ttcVersHt(p.forfaits[palier]!)) : "Prix HT à renseigner"} onChange={(e) => setPrix((ancien) => ({ ...ancien, [p.id]: e.target.value }))} className={INPUT} />
+            </label>
+            {a ? <CarteAnalyse a={a} p={p} estAdmin={estAdmin} onChange={rafraichir} onPrix={(ttc) => setPrix((ancien) => ({ ...ancien, [p.id]: String(ttcVersHt(ttc, tva)) }))} /> : <Loader2 className="h-4 w-4 animate-spin text-primary" />}
           </div>
         )}
       </div>
@@ -181,6 +193,9 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
         distance_m: distanceNum,
         option_ids: optionIds,
         type_pose: typePose || null,
+        prix_ht: prixHt,
+        tva_pct: tva,
+        descriptif,
         envoyer: avecEnvoi,
       };
       const fn = avecEnvoi ? envoyer : enregistrer;
@@ -212,7 +227,7 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
           <div>
             <h2 className="text-lg font-bold">Réponse express</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Choisissez la distance, puis touchez 1 à {MAX_CHOIX} bornes : le prix posé s'affiche tout seul.
+              Choisissez vos bornes, puis ajustez le métrage, le prix HT et la TVA avant l'envoi.
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-sm p-2 text-muted-foreground hover:text-foreground" aria-label="Fermer">
@@ -320,6 +335,10 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
                   + de {DISTANCE_MAX_FORFAIT_M} m
                 </button>
               </div>
+              <label className="block">
+                <span className={LIB}>Métrage de câble (m)</span>
+                <input type="number" min={0} max={500} step="0.01" value={distance} onChange={(e) => setDistance(e.target.value)} className={INPUT} />
+              </label>
               <p className="text-xs text-muted-foreground">
                 {!distanceSaisie
                   ? "Touchez la distance la plus proche (arrondir au-dessus)."
@@ -391,7 +410,7 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
                               checked={optionIds.includes(o.id)}
                               onChange={(e) => setOptionIds((x) => (e.target.checked ? [...x, o.id] : x.filter((i) => i !== o.id)))}
                             />
-                            {o.libelle} (+{montant(o.prix_ttc)} TTC)
+                            {o.libelle} (+{montant(prixProposition(o.prix_ttc, undefined, tva))} TTC)
                           </label>
                         ))}
                       </div>
@@ -402,6 +421,12 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
             )}
 
             {/* 4. Récapitulatif clair avant envoi */}
+            <section className="grid gap-3 rounded-md border border-border p-3">
+              <TauxTva value={tva} onChange={setTva} />
+              <label className="block"><span className={LIB}>Précisions sur les travaux (facultatif)</span><textarea value={descriptif} onChange={(e) => setDescriptif(e.target.value)} maxLength={2000} rows={3} className={INPUT} /></label>
+              <p className="text-xs text-muted-foreground">Vos ajustements concernent cette proposition uniquement ; les tarifs du catalogue restent inchangés.</p>
+              {prixInvalide && <p role="alert" className="text-sm text-destructive">Saisissez un prix HT supérieur à zéro.</p>}
+            </section>
             {!etude && (
               <section className="grid gap-2">
                 <TitreEtape n={4} titre="Ce que le client va recevoir" />
@@ -415,10 +440,10 @@ function PanneauProposition({ onClose, prefill }: { onClose: () => void; prefill
                       if (!p) return null;
                       const ok = a ? proposable(a) : false;
                       return (
-                        <li key={id} className="flex items-center justify-between gap-3">
+                        <li key={id} className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                           <span className="min-w-0 truncate">{p.marque} — {p.nom_commercial}</span>
-                          <span className={`shrink-0 font-bold ${a && !ok ? "text-destructive" : ""}`}>
-                            {a?.total_ttc != null ? `${montant(a.total_ttc)} TTC` : "—"}
+                          <span className={`font-bold ${a && !ok ? "text-destructive" : ""}`}>
+                            {a?.total_ttc != null ? `${montant(ttcVersHt(a.total_ttc, tva))} HT · TVA ${String(tva).replace(".", ",")} % · ${montant(a.total_ttc)} TTC` : "—"}
                             {a && !ok ? " · à corriger" : ""}
                           </span>
                         </li>
@@ -462,18 +487,18 @@ function CarteAnalyse({
   p,
   estAdmin,
   onChange,
+  onPrix,
 }: {
   a: AnalyseBorneProposee;
   p: ProduitCatalogue;
   estAdmin: boolean;
   onChange: () => void;
+  onPrix: (ttc: number) => void;
 }) {
   const sauverAchat = useServerFn(enregistrerAchatCatalogue);
-  const sauverForfaits = useServerFn(enregistrerForfaitsCatalogue);
   const [achat, setAchat] = useState("");
   const enCours = useMutation({
-    mutationFn: async (action: { type: "achat"; valeur: number } | { type: "prix"; palier: PalierCable; valeur: number }) => {
-      if (action.type === "achat") {
+    mutationFn: async (action: { type: "achat"; valeur: number }) => {
         const x = p.achat;
         await sauverAchat({
           data: {
@@ -489,9 +514,6 @@ function CarteAnalyse({
             actualise_le: new Date().toISOString().slice(0, 10),
           },
         } as never);
-      } else {
-        await sauverForfaits({ data: { produit_id: p.id, forfaits: { ...p.forfaits, [action.palier]: action.valeur } } } as never);
-      }
     },
     onSuccess: () => {
       toast.success("Enregistré dans le catalogue.");
@@ -549,10 +571,10 @@ function CarteAnalyse({
                 <button
                   type="button"
                   disabled={enCours.isPending}
-                  onClick={() => enCours.mutate({ type: "prix", palier: a.palier as PalierCable, valeur: conseille - a.options_ttc })}
+                  onClick={() => onPrix(conseille - a.options_ttc)}
                   className="rounded-sm bg-destructive px-2.5 py-1.5 text-xs font-bold text-destructive-foreground disabled:opacity-50"
                 >
-                  Passer ce forfait à {montant(conseille - a.options_ttc)}
+                  Proposer ce forfait à {montant(conseille - a.options_ttc)} TTC
                 </button>
               )}
             </div>

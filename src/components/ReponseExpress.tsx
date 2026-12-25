@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Copy, Loader2, Settings2, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { AdresseFields } from "@/components/AdresseFields";
+import { TauxTva } from "@/components/TauxTva";
 import { computeTotals } from "@/lib/billing";
 import { euro } from "@/lib/company";
 import { whatsappLien } from "@/lib/contact-client";
@@ -29,6 +30,7 @@ type EnvoiPayload = {
   option: boolean;
   message: string | null;
   envoyer: boolean;
+  ajustements: { prix_ht: number; tva_pct: number; metrage_inclus_m: number; prix_metre_ht: number; option_prix_ht: number; descriptif: string };
 };
 
 const INPUT =
@@ -96,6 +98,11 @@ function ReponseExpressPanel({
     prefill?.metrage_m ? String(prefill.metrage_m) : "",
   );
   const [prixDirecte, setPrixDirecte] = useState<string>("");
+  const [tva, setTva] = useState(20);
+  const [inclus, setInclus] = useState("");
+  const [prixMetre, setPrixMetre] = useState("");
+  const [prixOption, setPrixOption] = useState("");
+  const [descriptif, setDescriptif] = useState<string | null>(null);
   const [option, setOption] = useState(false);
   const [reglages, setReglages] = useState(false);
   const [resultat, setResultat] = useState<{
@@ -108,20 +115,18 @@ function ReponseExpressPanel({
 
   const offreChoisie = config.offres.find((o) => o.id === offreId) ?? null;
 
-  const metrageNum = Number(metrage.replace(",", ".")) || config.metrage_inclus_m;
+  const nombre = (valeur: string, defaut: number) => valeur.trim() === "" ? defaut : Number(valeur.replace(",", "."));
+  const configProposition = { ...config, metrage_inclus_m: nombre(inclus, config.metrage_inclus_m), prix_metre_ht: nombre(prixMetre, config.prix_metre_ht), option_prix_ht: nombre(prixOption, config.option_prix_ht) };
+  const metrageNum = nombre(metrage, configProposition.metrage_inclus_m);
 
-  const prixDirecteNum = Number(prixDirecte.replace(",", ".")) || 0;
+  const prixDirecteNum = nombre(prixDirecte, offreChoisie?.prix_ht ?? 0);
   const offreAperçu =
-    offreChoisie && offreChoisie.prix_ht > 0
-      ? offreChoisie
-      : offreChoisie && prixDirecteNum > 0
-        ? { ...offreChoisie, prix_ht: prixDirecteNum }
-        : offreChoisie;
+    offreChoisie ? { ...offreChoisie, prix_ht: prixDirecteNum, descriptif: descriptif ?? offreChoisie.descriptif } : null;
 
   const totaux = useMemo(() => {
     if (!offreAperçu) return null;
-    return computeTotals(lignesExpress(config, offreAperçu, metrageNum, option), 0);
-  }, [config, offreAperçu, metrageNum, option]);
+    return computeTotals(lignesExpress(configProposition, offreAperçu, metrageNum, option, tva), 0);
+  }, [configProposition, offreAperçu, metrageNum, option, tva]);
 
   const envoi = useMutation({
     mutationFn: (payload: EnvoiPayload) => envoyer({ data: payload } as never),
@@ -150,27 +155,9 @@ function ReponseExpressPanel({
       toast.error("Choisissez une borne.");
       return;
     }
-    // Offre sans prix : le prix saisi ici devient le nouveau tarif, puis l'envoi part.
-    if (!(offreChoisie.prix_ht > 0)) {
-      const prix = Number(prixDirecte.replace(",", ".")) || 0;
-      if (!(prix > 0)) {
-        toast.error("Renseignez le prix HT de cette borne avant l'envoi.");
-        return;
-      }
-      try {
-        await enregistrerConfig({
-          data: {
-            ...config,
-            offres: config.offres.map((o) =>
-              o.id === offreChoisie.id ? { ...o, prix_ht: prix } : o,
-            ),
-          },
-        } as never);
-        qc.invalidateQueries({ queryKey: ["reponse-express-config"] });
-      } catch {
-        toast.error("Impossible d'enregistrer le prix — réessayez.");
-        return;
-      }
+    if (!Number.isFinite(prixDirecteNum) || prixDirecteNum <= 0 || !Number.isFinite(metrageNum) || metrageNum < 0 || [configProposition.metrage_inclus_m, configProposition.prix_metre_ht, configProposition.option_prix_ht].some((n) => !Number.isFinite(n) || n < 0)) {
+      toast.error("Vérifiez les montants et le métrage : le prix HT doit être supérieur à zéro.");
+      return;
     }
     const fd = new FormData(form);
     const get = (k: string) => String(fd.get(k) ?? "").trim();
@@ -194,6 +181,7 @@ function ReponseExpressPanel({
       option,
       message: null,
       envoyer: avecEnvoi,
+      ajustements: { prix_ht: prixDirecteNum, tva_pct: tva, metrage_inclus_m: configProposition.metrage_inclus_m, prix_metre_ht: configProposition.prix_metre_ht, option_prix_ht: configProposition.option_prix_ht, descriptif: offreAperçu?.descriptif ?? "" },
     });
   }
 
@@ -362,7 +350,7 @@ function ReponseExpressPanel({
                 <button
                   type="button"
                   key={o.id}
-                  onClick={() => setOffreId(o.id)}
+                  onClick={() => { setOffreId(o.id); setPrixDirecte(""); setDescriptif(null); }}
                   className={`rounded-md border p-3 text-left transition ${
                     offreId === o.id
                       ? "border-primary bg-primary/10"
@@ -373,19 +361,19 @@ function ReponseExpressPanel({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {o.prix_ht > 0
                       ? `${euro(o.prix_ht)} HT — forfait ${config.metrage_inclus_m} m de câble inclus`
-                      : "Prix à saisir ci-dessous (mémorisé pour la suite)"}
+                      : "Prix à saisir ci-dessous"}
                   </p>
                 </button>
               ))}
             </div>
 
-            {offreChoisie && !(offreChoisie.prix_ht > 0) && (
+            {offreChoisie && (
               <label className="block rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
                 <span className="text-mono text-xs font-bold text-amber-600">
-                  Prix HT de « {offreChoisie.libelle} » (€) — à renseigner une fois, il sera mémorisé
+                  Prix HT de « {offreChoisie.libelle} » (€)
                 </span>
                 <input
-                  value={prixDirecte}
+                  value={prixDirecte === "" ? String(offreChoisie.prix_ht || "") : prixDirecte}
                   onChange={(e) => setPrixDirecte(e.target.value)}
                   inputMode="decimal"
                   required
@@ -398,7 +386,7 @@ function ReponseExpressPanel({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="text-mono text-xs text-muted-foreground">
-                  Métrage de câble (m) — {config.metrage_inclus_m} m inclus
+                  Métrage de câble (m)
                 </span>
                 <input
                   value={metrage}
@@ -408,7 +396,7 @@ function ReponseExpressPanel({
                   className={INPUT}
                 />
               </label>
-              {config.option_prix_ht > 0 && (
+              {configProposition.option_prix_ht > 0 && (
                 <label className="mt-2 flex items-center gap-2 self-end text-sm sm:mt-0">
                   <input
                     type="checkbox"
@@ -417,10 +405,21 @@ function ReponseExpressPanel({
                     className="h-4 w-4"
                   />
                   <span>
-                    {config.option_libelle} (+{euro(config.option_prix_ht)} HT)
+                    {config.option_libelle} (+{euro(configProposition.option_prix_ht)} HT)
                   </span>
                 </label>
               )}
+            </div>
+
+            <div className="grid gap-3 rounded-md border border-border p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block"><span className="text-xs text-muted-foreground">Métrage inclus dans le forfait (m)</span><input inputMode="decimal" value={inclus} placeholder={String(config.metrage_inclus_m)} onChange={(e) => setInclus(e.target.value)} className={INPUT} /></label>
+                <label className="block"><span className="text-xs text-muted-foreground">Prix du mètre supplémentaire HT (€)</span><input inputMode="decimal" value={prixMetre} placeholder={String(config.prix_metre_ht)} onChange={(e) => setPrixMetre(e.target.value)} className={INPUT} /></label>
+                <label className="block"><span className="text-xs text-muted-foreground">Prix de l'option HT (€)</span><input inputMode="decimal" value={prixOption} placeholder={String(config.option_prix_ht)} onChange={(e) => setPrixOption(e.target.value)} className={INPUT} /></label>
+                <TauxTva value={tva} onChange={setTva} />
+              </div>
+              {offreChoisie && <label className="block"><span className="text-xs text-muted-foreground">Descriptif des travaux</span><textarea value={descriptif ?? offreChoisie.descriptif} onChange={(e) => setDescriptif(e.target.value)} maxLength={2000} rows={4} className={INPUT} /></label>}
+              <p className="text-xs text-muted-foreground">Vos ajustements concernent cette proposition uniquement ; les tarifs enregistrés restent inchangés.</p>
             </div>
 
             <div className="rounded-md border border-border bg-muted/30 p-4">
@@ -431,7 +430,7 @@ function ReponseExpressPanel({
               </p>
               {totaux && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {euro(totaux.total_ht)} HT + {euro(totaux.total_tva)} de TVA
+                  {euro(totaux.total_ht)} HT + {euro(totaux.total_tva)} de TVA ({String(tva).replace(".", ",")} %)
                 </p>
               )}
             </div>
