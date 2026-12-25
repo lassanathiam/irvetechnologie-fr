@@ -232,7 +232,9 @@ export const actionMission=createServerFn({method:'POST'}).inputValidator((raw:u
 export const ressourcesDossierMission=createServerFn({method:'GET'}).inputValidator((raw:unknown)=>dossier.parse(raw)).handler(async({data})=>{
   const {dossierMission}=await import('./mission-terrain.server');
   const {db,rdv,tech}=await dossierMission(data);
-  const donneur=/axians|infratel/i.test(rdv.partenaire??'')?'axians':'ensio';
+  const {cleBordereau}=await import('./bordereau-donneur');
+  // Un bordereau par client ; un client sans bordereau ne reçoit les prix de personne.
+  const donneur=cleBordereau(rdv.partenaire)??'aucun';
   const [catalogue,fiches]=await Promise.all([
     db.from('bordereau_prestations').select('id,actif,donneur_ordre,reference,libelle,prix_unitaire,unite,section').eq('actif',true).eq('donneur_ordre',donneur).order('ordre'),
     db.from('rendezvous_fiches').select('id,nom,path,resume').eq('rendezvous_id',rdv.id).order('created_at'),

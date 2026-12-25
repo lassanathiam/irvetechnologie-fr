@@ -29,6 +29,7 @@ import { DoublonsAttachements } from "@/components/DoublonsAttachements";
 import { RegrouperAttachements } from "@/components/RegrouperAttachements";
 import type { DoublonTrouve } from "@/lib/attachements.functions";
 import { CHOIX_PERIODE_DEFAUT, correspondTexte, dateDansPeriode, periodeRecherche, type ChoixPeriode } from "@/lib/recherche-periode";
+import { METRES_INCLUS, REF_CABLE, cleBordereau, labelBordereau, prixDuClient, type CleBordereau } from "@/lib/bordereau-donneur";
 
 export const Route = createFileRoute("/_authenticated/attachements/")({
   head: () => ({ meta: [{ title: "Attachements de pose de bornes — IRVE Technologie" }, { name: "description", content: "Créer, envoyer et facturer les attachements de pose de bornes ENSIO et les autres travaux." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Attachements de pose de bornes — IRVE Technologie" }, { property: "og:description", content: "Gestion des attachements de pose de bornes et des travaux." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -37,7 +38,6 @@ export const Route = createFileRoute("/_authenticated/attachements/")({
 });
 
 const today = () => new Date().toISOString().slice(0, 10);
-const cleBordereau = (nom: string) => (/ensio/i.test(nom) ? "ensio" : "axians");
 /** Lundi et dimanche de la semaine d'une date. */
 const semaine = (date: string) => { const d = new Date(`${date}T12:00:00`); const j = (d.getDay() + 6) % 7; d.setDate(d.getDate() - j); const lundi = d.toISOString().slice(0, 10); d.setDate(d.getDate() + 6); return { lundi, dimanche: d.toISOString().slice(0, 10) }; };
 const numSemaine = (date: string) => { const d = new Date(`${date}T12:00:00`); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d.getTime() - w1.getTime()) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7); };
@@ -58,7 +58,7 @@ function AttachementsPage() {
   const navigate = useNavigate(); const qc = useQueryClient();
   const listFn = useServerFn(listAttachements); const createFn = useServerFn(createAttachement);
   const donneursFn = useServerFn(listDonneurs); const bordereauFn = useServerFn(listBordereau); const chantiersFn = useServerFn(listChantiersAAttacher);
-  const [cle, setCle] = useState<"axians" | "ensio">("axians"); const [finMois, setFinMois] = useState(false); const [semaineDu, setSemaineDu] = useState(today()); const [importEnCours, setImportEnCours] = useState(false);
+  const [cle, setCle] = useState<CleBordereau | null>("axians"); const [finMois, setFinMois] = useState(false); const [semaineDu, setSemaineDu] = useState(today()); const [importEnCours, setImportEnCours] = useState(false);
   const list = useQuery({ queryKey: ["attachements"], queryFn: () => listFn() });
   const convertirFn = useServerFn(convertirAttachementEnFacture); const qcFact = useQueryClient();
   const [aFacturer, setAFacturer] = useState<string[]>([]); const [factEnCours, setFactEnCours] = useState<string | null>(null);
@@ -104,7 +104,7 @@ function AttachementsPage() {
     if (!d) return;
     setDonneurId(id);
     const jours = Number(d.delai_paiement_jours) || 60;
-    const k = cleBordereau(d.nom); const fm = /fin de mois/i.test(d.notes ?? "");
+    const k = cleBordereau(d.nom) ?? cleBordereau(d.raison_sociale); const fm = /fin de mois/i.test(d.notes ?? "");
     setCle(k); setFinMois(fm);
     setDelai(jours);
     if (k === "ensio") choisirSemaine(semaineDu);
@@ -157,10 +157,10 @@ function AttachementsPage() {
     setForm((f) => ({ ...f, numero_ticket: `S${String(n).padStart(2, "0")}-${lundi.slice(0, 4)}`, objet: `Attachement semaine ${n} — du ${fr(lundi)} au ${fr(dimanche)}` }));
   }
   /** Lignes d’un chantier : forfait, câble au-delà de 15 m, répartiteur coché au retour. */
-  function lignesChantier(r: any, k: "ensio" | "axians"): Line[] {
+  function lignesChantier(r: any, k: CleBordereau): Line[] {
     const base = (bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === k);
     const forfait = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? "1.2" : "1.1"));
-    const cable = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? "2.10" : "2.6"));
+    const cable = (p?: string | null) => base.find((l: any) => l.reference === (/(11|22)/.test(p ?? "") ? REF_CABLE[k].tri : REF_CABLE[k].mono));
     const out: Line[] = [];
     const lieu = [r.client_nom, precisionReseauClient(r.reseau_client), r.adresse, r.cp_ville].filter(Boolean).join(" — ");
     const jour = new Date(r.date_debut).toLocaleDateString("fr-FR");
@@ -185,7 +185,7 @@ function AttachementsPage() {
     if (k === "ensio") {
       for (const s of supplementsEnsio(r, c?.libelle ?? "Câble supplémentaire")) out.push(newLine({ libelle: s.libelle, rendezvous_id: r.id, description: `${lieu} — au-delà des 15 m inclus`, quantite: String(s.quantite), prix: String(s.prix_unitaire), tes: s.tes }));
     } else {
-      const inclusM = Number(r.metrage_inclus_m ?? 0) || 15;
+      const inclusM = Number(r.metrage_inclus_m ?? 0) || METRES_INCLUS[k];
       const sup = Math.max(0, Math.max(Number(r.metrage_m ?? 0), Number(r.metrage_reel_m ?? 0)) - inclusM);
       if (sup > 0 && c) out.push(newLine({ libelle: c.libelle, rendezvous_id: r.id, description: `${lieu} — au-delà des ${inclusM} m inclus`, quantite: String(sup), prix: String(Number(c.prix_unitaire)), tes: true }));
     }
@@ -194,13 +194,13 @@ function AttachementsPage() {
       
     return out;
   }
-  async function importerSemaine(ids?: string[], cleForce?: "ensio" | "axians") {
+  async function importerSemaine(ids?: string[], cleForce?: CleBordereau) {
     const { dimanche } = semaine(semaineDu);
     setImportEnCours(true); setError(null);
     try {
-      const rows = await chantiersFn({ data: ids?.length ? { ids } : { au: dimanche, motcle: cleForce ?? cle } });
+      const rows = await chantiersFn({ data: ids?.length ? { ids } : { au: dimanche, motcle: cleForce ?? cle ?? "ensio" } });
       if (!rows.length) { setError("Aucun chantier ENSIO à attacher (tous déjà attachés)."); return; }
-      const k = cleForce ?? cle;
+      const k = cleForce ?? cle ?? "ensio";
       const nouvelles: Line[] = rows.flatMap((r: any) => lignesChantier(r, k));
       setLines((cur) => [...cur.filter((l) => l.libelle.trim() || Number(l.prix) > 0), ...nouvelles]);
     } catch (e) { setError(e instanceof Error ? e.message : "Import impossible."); } finally { setImportEnCours(false); }
@@ -284,8 +284,8 @@ function AttachementsPage() {
 
   const create = useMutation({ mutationFn: (confirmer: boolean) => createFn({ data: { ...form, confirmer_doublon: confirmer, client_email: form.client_email || null, client_telephone: form.client_telephone || null, client_adresse: form.client_adresse || null, client_cp_ville: form.client_cp_ville || null, numero_affaire: form.numero_affaire || null, bon_commande: form.bon_commande || null, notes: form.notes || null, rendezvous_id: null, items: lines.map((l) => ({ rendezvous_id: l.rendezvous_id ?? null, libelle: l.libelle, description: l.description || null, quantite: Number(l.quantite), prix_unitaire: Number(l.prix), tes: Boolean(l.tes) })) } }), onSuccess: (r) => { if (!r.id) { if (r.doublons.length && window.confirm(messageDoublon("cet attachement", r.doublons))) create.mutate(true); return; } void qc.invalidateQueries({ queryKey: ["attachements"] }); void qc.invalidateQueries({ queryKey: ["attachements-doublons"] }); void qc.invalidateQueries({ queryKey: ["ensio-a-attacher"] }); void qc.invalidateQueries({ queryKey: ["chantiers-a-relier"] }); navigate({ to: "/attachements/$id", params: { id: r.id } }); }, onError: (e) => setError(e instanceof Error ? e.message : "Création impossible.") });
   const rows = useMemo(() => (list.data ?? []).filter((a) => vue === "tous" || (vue === "archives" ? estAttachementCloture(a) : !estAttachementCloture(a))).filter((a) => filtreEnvoi === "tous" || etatEnvoi(a) === filtreEnvoi).filter((a) => dateDansPeriode(a.date_emission, periodeRecherche(choixPeriode)) && correspondTexte(search, [a.numero, a.client_nom, a.objet, a.numero_ticket, a.numero_affaire, a.bon_commande, a.attachement_initial_numero, (a as any).recherche])), [list.data, search, vue, choixPeriode, filtreEnvoi]);
-  /** Bordereau adapté au client de l'attachement (ENSIO / NCO ou Axians), pour la fenêtre de document TS. */
-  const cataloguePour = (a: any) => (bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === (/ensio|nco/i.test(String(a.client_nom ?? "")) ? "ensio" : "axians"));
+  /** Bordereau adapté au client de l'attachement (un bordereau par client), pour la fenêtre de document TS. */
+  const cataloguePour = (a: any) => prixDuClient((bordereau.data ?? []) as any[], String(a.client_nom ?? ""));
   /** Chantier porté par l'attachement, proposé dans la fenêtre de document TS. */
   const chantiersPour = (a: any): Map<string, string> => { const m = new Map<string, string>(); if (a.rendezvous_id) m.set(a.rendezvous_id, a.objet || "Chantier de l’attachement"); return m; };
   /** Un document TS se crée depuis un attachement initial ni annulé ni déjà TS. */
@@ -414,7 +414,7 @@ function AttachementsPage() {
     <div className="flex flex-wrap gap-5"><Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} /><Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} /><Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} /></div>
     <label className="block text-xs text-muted-foreground">Ajouter une prestation du bordereau {bordereau.isLoading ? "(chargement…)" : `(${catalogueOptions.length} prix)`}
       <select className="mt-1.5 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={catalogue} onChange={(e) => ajouterDepuisCatalogue(e.target.value)}>
-        <option value="">{`Rechercher dans le bordereau ${cle === "ensio" ? "ENSIO" : "Axians"}…`}</option>
+        <option value="">{cle ? `Rechercher dans le bordereau ${labelBordereau(cle)}…` : "Ce client n’a pas de bordereau de prix"}</option>
         {catalogueOptions.map((l: any) => <option key={l.id} value={l.id}>{`${l.libelle} — ${euro(Number(l.prix_unitaire))} / ${l.unite}`}</option>)}
       </select>
     </label>

@@ -67,7 +67,7 @@ export const createBordereauLigne = createServerFn({ method: "POST" })
         libelle: z.string().trim().min(1).max(300),
         unite: z.string().trim().min(1).max(12),
         prix_unitaire: z.number().min(0).max(1_000_000),
-        donneur_ordre: z.enum(["axians", "ensio"]).optional().default("axians"),
+        donneur_ordre: z.enum(["axians", "ensio", "icr"]).optional().default("axians"),
       })
       .parse(data),
   )

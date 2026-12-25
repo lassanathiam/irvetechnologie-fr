@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { listBordereau } from "@/lib/bordereau.functions";
 import { euro } from "@/lib/company";
+import { cleBordereau, prixDuClient } from "@/lib/bordereau-donneur";
 import { Button } from "@/components/ui/button";
 import {
   ARTICLE_DEPLACEMENT_TS,
@@ -46,11 +47,14 @@ export default function PreAttachementRetour({
   });
   const [selectionBordereau, setSelectionBordereau] = useState("");
 
-  const cleDonneur = /axians|infratel/i.test(partenaire ?? "") ? "axians" : "ensio";
+  // Chaque client a son bordereau : les prix d'un client ne sont jamais proposés sur le chantier d'un autre.
+  const cleDonneur = cleBordereau(partenaire);
   const catalogue = useMemo(
-    () => (catalogueFourni ?? bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "ensio") === cleDonneur),
-    [catalogueFourni, bordereau.data, cleDonneur],
+    () => prixDuClient((catalogueFourni ?? bordereau.data ?? []) as any[], partenaire),
+    [catalogueFourni, bordereau.data, partenaire],
   );
+  /** Les raccourcis à prix fixes (pose 300 €, déplacement 100 €, TS 150 €) sont ceux d'ENSIO : jamais sur un chantier ICR. */
+  const raccourcis = cleDonneur !== "icr";
 
   const aCode = (code: string) => articles.some((a) => a.code === code);
 
@@ -87,7 +91,9 @@ export default function PreAttachementRetour({
           quantite: 1,
           prix_unitaire: Number(found.prix_unitaire) || 0,
           unite: found.unite ?? "u",
-          tes: /suppl|ts|déplacement|deplacement/i.test(`${found.section ?? ""} ${found.libelle ?? ""}`),
+          tes: cleDonneur === "icr"
+            ? !/^1\s—/.test(String(found.section ?? ""))
+            : /suppl|ts|déplacement|deplacement/i.test(`${found.section ?? ""} ${found.libelle ?? ""}`),
         },
       ]);
     }
@@ -98,7 +104,12 @@ export default function PreAttachementRetour({
     onArticlesChange(articles.map((a) => (a.code === code ? { ...a, ...patch } : a)));
   }
 
-  const pose = articlePoseBorne(puissanceBorne);
+  const poseIcr = catalogue.find((l: any) => l.reference === (/(11|22)/.test(puissanceBorne ?? "") ? "1.2" : "1.1"));
+  const pose: PreAttachementArticle | null = raccourcis
+    ? articlePoseBorne(puissanceBorne)
+    : poseIcr
+      ? { code: `bord_${poseIcr.id}`, libelle: String(poseIcr.libelle).split(" — ")[0] || "Installation borne", quantite: 1, prix_unitaire: Number(poseIcr.prix_unitaire) || 0, unite: poseIcr.unite ?? "u", tes: false }
+      : null;
   const total = totalPreAttachementHt(articles);
 
   return (
@@ -117,7 +128,7 @@ export default function PreAttachementRetour({
         )}
       </div>
 
-      {maintenance ? (
+      {maintenance ? !raccourcis ? null : (
         <div className="mt-3">
           <p className="text-xs font-semibold text-muted-foreground">Type de maintenance réalisée</p>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
@@ -147,7 +158,7 @@ export default function PreAttachementRetour({
             })}
           </div>
         </div>
-      ) : (
+      ) : !pose ? null : (
         <div className="mt-3">
           <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold">
             <span className="flex items-center gap-2">
@@ -164,7 +175,7 @@ export default function PreAttachementRetour({
         </div>
       )}
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      {raccourcis && <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium">
           <span className="flex items-center gap-2">
             <input
@@ -189,7 +200,7 @@ export default function PreAttachementRetour({
           </span>
           <span className="text-xs font-bold text-primary">150 € HT</span>
         </label>
-      </div>
+      </div>}
 
       {catalogue.length > 0 && (
         <div className="mt-3 flex gap-2">
@@ -199,7 +210,7 @@ export default function PreAttachementRetour({
             aria-label="Ajouter un article du bordereau"
             className="min-h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 text-sm"
           >
-            <option value="">Ajouter un autre article du bordereau…</option>
+            <option value="">{cleDonneur === "icr" ? "Ajouter un article du bordereau ICR…" : "Ajouter un autre article du bordereau…"}</option>
             {catalogue.map((l: any) => (
               <option key={l.id} value={l.id}>
                 {l.reference ? `${l.reference} · ` : ""}{String(l.libelle).slice(0, 70)} ({Number(l.prix_unitaire)} €)

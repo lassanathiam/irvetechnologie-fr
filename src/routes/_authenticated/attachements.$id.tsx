@@ -22,6 +22,7 @@ import { MESSAGE_CLIENT_MAX, montantSupplement } from "@/lib/message-attachement
 import { listBordereau, listChantiersAAttacher, listDonneurs } from "@/lib/bordereau.functions";
 import { receptionnerChantiers } from "@/lib/planning.functions";
 import { toast } from "sonner";
+import { prixDuClient } from "@/lib/bordereau-donneur";
 
 export const Route = createFileRoute("/_authenticated/attachements/$id")({
   head: () => ({ meta: [{ title: "Attachement de travaux — IRVE Technologie" }, { name: "description", content: "Consulter, modifier, envoyer et convertir un attachement de pose de bornes ou de travaux." }, { name: "robots", content: "noindex" }, { property: "og:title", content: "Attachement de travaux — IRVE Technologie" }, { property: "og:description", content: "Consultation d’un attachement de pose de bornes ou de travaux." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -104,7 +105,7 @@ function AttachementDetail() {
     {a.demande_correction && <section className="rounded-xl border border-dashboard-orange/40 bg-dashboard-orange/10 p-4"><h2 className="font-bold">Correction demandée par le partenaire</h2><p className="mt-2 whitespace-pre-wrap text-sm">{a.demande_correction}</p>{a.correction_demandee_at && <p className="mt-2 text-xs text-muted-foreground">Reçue le {new Date(a.correction_demandee_at).toLocaleString('fr-FR')}</p>}</section>}
     <header className="flex flex-wrap items-center gap-3"><Link to="/attachements" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="h-4 w-4" /> Attachements</Link><strong className="text-primary">{titreAttachement(a)}</strong><span className="rounded-full border border-border px-2 py-1 text-xs">{statutAttachement(a)}</span>
       <div className="ml-auto flex flex-wrap gap-2">
-        {!a.attachement_initial_id && a.statut !== "annule" && <CreerAttachementTs id={id} numero={a.numero} chantiers={chantiers} catalogue={(bordereau.data ?? []).filter((l: any) => l.actif && (l.donneur_ordre ?? "axians") === (/ensio|nco/i.test(a.client_nom) ? "ensio" : "axians"))} lignesInitiales={(items ?? []).filter((i: any) => i.tes)} disabled={edit} label="Créer un TS supplémentaire" />}
+        {!a.attachement_initial_id && a.statut !== "annule" && <CreerAttachementTs id={id} numero={a.numero} chantiers={chantiers} catalogue={prixDuClient((bordereau.data ?? []) as any[], a.client_nom)} lignesInitiales={(items ?? []).filter((i: any) => i.tes)} disabled={edit} label="Créer un TS supplémentaire" />}
         {!a.facture_id && (edit && confirmFermer
           ? <span className="inline-flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-1.5 text-sm"><span>Fermer sans enregistrer ? Les modifications seront perdues.</span><Button size="sm" variant="outline" onClick={() => setConfirmFermer(false)}>Continuer la modification</Button><Button size="sm" variant="destructive" onClick={() => { setConfirmFermer(false); setEdit(false); }}>Fermer sans enregistrer</Button></span>
           : <Button variant={edit ? "secondary" : "outline"} onClick={() => (edit ? setConfirmFermer(true) : setEdit(true))}>{edit ? <><X /> Fermer la modification</> : <><Pencil /> Modifier</>}</Button>)}
