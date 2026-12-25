@@ -1,7 +1,8 @@
 - [x] Campagne Mésanger : enregistrer Schneider Charge ou Hager Witty aux mêmes forfaits proposés 1 299/1 350 € HT, tout compris (borne, protections, câble, pose, mise en service), le budget choisi 15 €/jour pendant 2 semaines (210 €) et le rayon de 50 km, sans modifier la publicité active.
 - [x] Campagne Mésanger : enregistrer les achats HT Schneider EVH5A22N400F 537,50 € et Hager XVR111S 441,67 €, calculer les enveloppes restantes pour conserver 500 € HT de marge.
 - [x] Campagne Mésanger : confirmer les frais 120 € + câble 7 €/m + consommables 30 €/chantier ; marges estimées compatibles avec 500 € HT, sous hypothèse de 30 € de publicité par client signé.
-- [ ] Campagne Mésanger : recueillir le choix de recherche facultative, confirmer le TTC applicable ; préparer et faire valider les annonces, le début et le remplacement de la campagne actuelle avant toute dépense.
+- [x] Campagne Mésanger : recherche concurrents déclinée, passage direct aux annonces.
+- [ ] Campagne Mésanger : attend le choix images/vidéo et la confirmation du TTC (1 370,45 / 1 424,25 € à 5,5 %) ; puis visuels, textes, date de début et remplacement de la campagne actuelle à valider avant toute dépense.
 - [x] Étendre la planification à un nombre libre de jours (1 à 365)
 - [x] Moderniser le tableau de bord selon la direction neo-précision choisie
 - [x] Harmoniser demandes, factures et rapports avec le nouveau langage visuel
