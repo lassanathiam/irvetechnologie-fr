@@ -20,7 +20,9 @@ export const getAttachementPublic = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(1);
     const now = new Date().toISOString();
-    await supabaseAdmin.from("attachements_travaux").update({ viewed_at: attachment.viewed_at ?? now, last_viewed_at: now, view_count: Number(attachment.view_count ?? 0) + 1 }).eq("id", attachment.id);
+    // L'ouverture par l'équipe connectée ne vaut jamais consultation du client.
+    const { ouvertureClient } = await import("./consultation.server");
+    if (await ouvertureClient()) await supabaseAdmin.from("attachements_travaux").update({ viewed_at: attachment.viewed_at ?? now, last_viewed_at: now, view_count: Number(attachment.view_count ?? 0) + 1 }).eq("id", attachment.id);
     const { avecNomsChantiers } = await import("./attachement-noms.server");
     const [nomme] = await avecNomsChantiers(supabaseAdmin, [attachment], items ?? []);
     return { attachement: nomme!, items: items ?? [], proposition: propositions?.[0] ?? null };
@@ -157,7 +159,8 @@ export const getAttachementsLotPublic = createServerFn({ method: "GET" })
     if (!liste.length) throw new Error("Ce lien n’est plus valide.");
     const { data: items } = await supabaseAdmin.from("attachement_items").select("*").in("attachement_id", liste.map((a: any) => a.id)).order("ordre");
     const now = new Date().toISOString();
-    await Promise.all(liste.map((a: any) => supabaseAdmin.from("attachements_travaux").update({ viewed_at: a.viewed_at ?? now, last_viewed_at: now, view_count: Number(a.view_count ?? 0) + 1 }).eq("id", a.id)));
+    const { ouvertureClient } = await import("./consultation.server");
+    if (await ouvertureClient()) await Promise.all(liste.map((a: any) => supabaseAdmin.from("attachements_travaux").update({ viewed_at: a.viewed_at ?? now, last_viewed_at: now, view_count: Number(a.view_count ?? 0) + 1 }).eq("id", a.id)));
     if (!items) throw new Error("Impossible de charger les lignes de l’attachement.");
     const { avecNomsChantiers } = await import("./attachement-noms.server");
     const nommes = await avecNomsChantiers(supabaseAdmin, liste, items);

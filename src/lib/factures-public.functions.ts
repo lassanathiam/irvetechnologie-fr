@@ -27,7 +27,9 @@ export const getFacturePublic = createServerFn({ method: "GET" })
       .order("ordre", { ascending: true });
 
     const now = new Date().toISOString();
-    await supabaseAdmin
+    // L'ouverture par l'équipe connectée ne vaut jamais consultation du client.
+    const { ouvertureClient } = await import("./consultation.server");
+    if (await ouvertureClient()) await supabaseAdmin
       .from("factures")
       .update({
         viewed_at: facture.viewed_at ?? now,

@@ -137,7 +137,9 @@ export function ProShell({
     queryFn: () => compter(),
     refetchInterval: 60_000,
   });
-  const nbNonLues = nonLues?.nb ?? 0;
+  // La cloche ne compte que l'exploitation ; les demandes clients ont leur pastille sur « Demandes ».
+  const nbNonLues = nonLues?.exploitation ?? 0;
+  const nbDemandes = nonLues?.demandes ?? 0;
   const visualReference = dashboardReference || referenceStyle;
 
   useEffect(() => {
@@ -225,6 +227,14 @@ export function ProShell({
                         >
                           <Icon className="h-5 w-5 shrink-0" />
                           {!reduit && <span>{label}</span>}
+                          {to === "/demandes" && nbDemandes > 0 && (
+                            <span
+                              title="Nouvelles demandes clients"
+                              className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-slate-950"
+                            >
+                              {nbDemandes > 99 ? "99+" : nbDemandes}
+                            </span>
+                          )}
                           {to === "/notifications" && nbNonLues > 0 && (
                             <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-[11px] font-bold text-sidebar">
                               {nbNonLues > 99 ? "99+" : nbNonLues}

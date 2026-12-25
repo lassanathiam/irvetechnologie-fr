@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
-  CheckCircle2,
+  Eye,
+  FileText,
   Image as ImageIcon,
   Inbox,
   Loader2,
@@ -23,6 +24,8 @@ import { ProShell } from "@/components/ProShell";
 import { PropositionCatalogueButton } from "@/components/PropositionCatalogue";
 import { telLien, whatsappLien } from "@/lib/contact-client";
 import { dateFr } from "@/lib/company";
+import { marquerToutesNotificationsLues } from "@/lib/notifications.functions";
+import { ETAPES_DEMANDE, demandeOuverte, etapeDemande, type EtapeDemande } from "@/lib/suivi-demande";
 
 
 export const Route = createFileRoute("/_authenticated/demandes/")({
@@ -64,47 +67,36 @@ const KIND_LABEL: Record<string, string> = {
   borne: "Emplacement borne",
 };
 
-const STATUT: Record<string, { label: string; cls: string; barre: string; point: string }> = {
-  nouveau: {
-    label: "Nouvelle",
-    cls: "bg-primary/15 text-primary",
-    barre: "before:bg-primary",
-    point: "bg-primary",
-  },
-  en_cours: {
-    label: "En cours",
-    cls: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    barre: "before:bg-amber-500",
-    point: "bg-amber-500",
-  },
-  accepte: {
-    label: "Acceptée",
-    cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    barre: "before:bg-emerald-500",
-    point: "bg-emerald-500",
-  },
-  refuse: {
-    label: "Refusée",
-    cls: "bg-destructive/15 text-destructive",
-    barre: "before:bg-destructive",
-    point: "bg-destructive",
-  },
-  clos: {
-    label: "Clôturée",
-    cls: "bg-muted text-muted-foreground",
-    barre: "before:bg-muted-foreground",
-    point: "bg-muted-foreground",
-  },
+const AMBRE = { cls: "bg-amber-500/15 text-amber-600 dark:text-amber-400", barre: "before:bg-amber-500", point: "bg-amber-500" };
+const BLEU = { cls: "bg-sky-500/15 text-sky-600 dark:text-sky-400", barre: "before:bg-sky-500", point: "bg-sky-500" };
+const VERT = { cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400", barre: "before:bg-emerald-500", point: "bg-emerald-500" };
+
+/** Couleur de chaque étape : l'étape vient des devis du client, jamais d'un choix de l'équipe. */
+const STYLE_ETAPE: Record<EtapeDemande, { cls: string; barre: string; point: string }> = {
+  nouvelle: { cls: "bg-primary/15 text-primary", barre: "before:bg-primary", point: "bg-primary" },
+  devis_a_faire: AMBRE,
+  devis_prepare: AMBRE,
+  devis_envoye: BLEU,
+  devis_consulte: BLEU,
+  accepte: VERT,
+  facture: VERT,
+  refuse: { cls: "bg-destructive/15 text-destructive", barre: "before:bg-destructive", point: "bg-destructive" },
+  sans_suite: { cls: "bg-muted text-muted-foreground", barre: "before:bg-muted-foreground", point: "bg-muted-foreground" },
 };
 
-const FILTRES = [
-  { v: "tous", l: "Toutes" },
-  { v: "nouveau", l: "Nouvelles" },
-  { v: "en_cours", l: "En cours" },
-  { v: "accepte", l: "Acceptées" },
-  { v: "refuse", l: "Refusées" },
-  { v: "clos", l: "Clôturées" },
-] as const;
+const LABEL_ETAPE = Object.fromEntries(ETAPES_DEMANDE.map((e) => [e.cle, e.label])) as Record<EtapeDemande, string>;
+
+const STATUT_DEVIS: Record<string, string> = {
+  brouillon: "Brouillon, pas encore envoyé",
+  a_valider: "À valider avant envoi",
+  envoye: "Envoyé au client",
+  accepte: "Accepté par le client",
+  refuse: "Refusé par le client",
+  expire: "Expiré",
+};
+
+const euros = (n: number | null | undefined) =>
+  Number(n ?? 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 
 function DemandesPage() {
   const fetchDemandes = useServerFn(listDemandes);
@@ -113,7 +105,14 @@ function DemandesPage() {
   const qc = useQueryClient();
   const demandes = useQuery({ queryKey: ["demandes"], queryFn: () => fetchDemandes() });
   const [open, setOpen] = useState<string | null>(null);
-  const [filtre, setFiltre] = useState<string>("tous");
+  const [filtre, setFiltre] = useState<"tous" | EtapeDemande>("tous");
+  // Ouvrir cet écran vaut lecture des alertes « demandes clients » (pastille du menu).
+  const lireAlertes = useServerFn(marquerToutesNotificationsLues);
+  useEffect(() => {
+    void lireAlertes({ data: { categorie: "demandes" } })
+      .then(() => qc.invalidateQueries({ queryKey: ["notifications-non-lues"] }))
+      .catch(() => undefined);
+  }, [lireAlertes, qc]);
   const [profilFiltre, setProfilFiltre] = useState<"tous" | "particulier" | "professionnel" | "relance">("tous");
 
   const rafraichir = () => {
@@ -132,12 +131,12 @@ function DemandesPage() {
   });
 
 
-  const toutes = demandes.data ?? [];
+  const toutes = (demandes.data ?? []).map((d) => ({ ...d, etape: etapeDemande(d.status, d.devis) }));
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const aRelancer = (d: (typeof toutes)[number]) =>
-    !!d.relance_le && d.relance_le <= aujourdhui && d.status !== "refuse" && d.status !== "clos";
+    !!d.relance_le && d.relance_le <= aujourdhui && demandeOuverte(d.etape);
   const visibles = toutes
-    .filter((d) => filtre === "tous" || d.status === filtre)
+    .filter((d) => filtre === "tous" || d.etape === filtre)
     .filter((d) =>
       profilFiltre === "tous"
         ? true
@@ -157,9 +156,8 @@ function DemandesPage() {
           <Inbox className="h-6 w-6 text-primary" /> Demandes clients
         </h1>
         <p className="text-sm text-muted-foreground mt-1.5">
-          Acceptez une demande pour créer son devis avec les coordonnées du client déjà remplies. Une
-          demande refusée reste consultable : vous pouvez la relancer et la remettre en cours à tout
-          moment.
+          Vous envoyez un devis, le client l'accepte ou le refuse en ligne : l'avancement se met à
+          jour tout seul. Chaque demande garde ses devis et sa facture sous la main.
         </p>
       </div>
       </div>
@@ -197,15 +195,16 @@ function DemandesPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mb-6">
-        {FILTRES.map((f) => {
-          const nb =
-            f.v === "tous" ? toutes.length : toutes.filter((d) => d.status === f.v).length;
-          const on = filtre === f.v;
+        {[{ cle: "tous" as const, filtre: "Toutes" }, ...ETAPES_DEMANDE].map((f) => {
+          const nb = f.cle === "tous" ? toutes.length : toutes.filter((d) => d.etape === f.cle).length;
+          if (f.cle !== "tous" && nb === 0 && filtre !== f.cle) return null;
+          const on = filtre === f.cle;
           return (
             <button
-              key={f.v}
+              key={f.cle}
               type="button"
-              onClick={() => setFiltre(f.v)}
+              aria-pressed={on}
+              onClick={() => setFiltre(f.cle)}
               className={`text-mono text-[11px] px-3 py-1.5 rounded-full border inline-flex items-center gap-1.5 transition ${
                 on
                   ? "border-primary bg-primary/10 text-primary"
@@ -213,11 +212,9 @@ function DemandesPage() {
               }`}
             >
               <span
-                className={`h-2 w-2 rounded-full ${
-                  f.v === "tous" ? "bg-muted-foreground" : (STATUT[f.v]?.point ?? "bg-primary")
-                }`}
+                className={`h-2 w-2 rounded-full ${f.cle === "tous" ? "bg-muted-foreground" : STYLE_ETAPE[f.cle].point}`}
               />
-              {f.l} ({nb})
+              {f.filtre} ({nb})
             </button>
           );
         })}
@@ -232,7 +229,8 @@ function DemandesPage() {
           </p>
         ) : (
           visibles.map((d) => {
-            const st = STATUT[d.status] ?? STATUT.nouveau!;
+            const st = { ...STYLE_ETAPE[d.etape], label: LABEL_ETAPE[d.etape] };
+            const ferme = d.etape === "refuse" || d.etape === "sans_suite";
             const tel = telLien(d.telephone);
             const wa = whatsappLien(
               d.telephone,
@@ -349,72 +347,69 @@ function DemandesPage() {
                     }}
                     className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground transition hover:bg-primary/90"
                   />
-                  <button
-                    type="button"
-                    onClick={() => changer.mutate({ id: d.id, status: "accepte" })}
-                    disabled={changer.isPending || d.status === "accepte"}
-                    className="text-mono text-[11px] font-bold rounded-full border border-primary/50 text-primary px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Accepter le client
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => changer.mutate({ id: d.id, status: "refuse" })}
-                    disabled={changer.isPending || d.status === "refuse"}
-                    className="text-mono text-[11px] font-bold rounded-full border border-border text-muted-foreground px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:border-destructive hover:text-destructive disabled:opacity-40"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Refuser
-                  </button>
-                  {(d.status === "refuse" || d.status === "clos") && (
-                    <button
-                      type="button"
-                      onClick={() => changer.mutate({ id: d.id, status: "en_cours" })}
-                      disabled={changer.isPending}
-                      className="text-mono text-[11px] font-bold rounded-full border border-amber-500/50 text-amber-600 dark:text-amber-400 px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-amber-500/10 disabled:opacity-40"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" /> Relancer (remettre en cours)
-                    </button>
-                  )}
-                  {(d.status === "refuse" || d.status === "clos") && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (
-                          !window.confirm(
-                            `Supprimer définitivement la demande de ${d.nom} ? Cette action est irréversible.`,
-                          )
-                        )
-                          return;
-                        supprimer.mutate(d.id);
-                      }}
-                      disabled={supprimer.isPending}
-                      className="text-mono text-[11px] font-bold rounded-full border border-destructive/50 text-destructive px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-destructive/10 disabled:opacity-40"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Supprimer définitivement
-                    </button>
-                  )}
-
-                  {d.status !== "clos" && d.status !== "accepte" && (
-                    <button
-                      type="button"
-                      onClick={() => changer.mutate({ id: d.id, status: "clos" })}
-                      disabled={changer.isPending}
-                      className="text-mono text-[11px] rounded-full border border-border text-muted-foreground px-3 py-1.5 transition hover:border-primary hover:text-primary disabled:opacity-40"
-                    >
-                      Classer sans suite
-                    </button>
-                  )}
-                  {d.status === "accepte" && (
+                  {!ferme && (
                     <Link
                       to="/devis"
                       search={{ demande: d.id }}
-                      className="hero-grad text-primary-foreground text-mono text-[11px] font-bold rounded-full px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:brightness-110"
+                      className="text-mono text-[11px] font-bold rounded-full border border-primary/50 text-primary px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-primary hover:text-primary-foreground"
                     >
-                      Créer le devis <ArrowRight className="h-3.5 w-3.5" />
+                      <FileText className="h-3.5 w-3.5" /> Devis détaillé <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
+                  )}
+                  {ferme ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => changer.mutate({ id: d.id, status: "en_cours" })}
+                        disabled={changer.isPending}
+                        className="text-mono text-[11px] font-bold rounded-full border border-amber-500/50 text-amber-600 dark:text-amber-400 px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-amber-500/10 disabled:opacity-40"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Rouvrir la demande
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `Supprimer définitivement la demande de ${d.nom} ? Cette action est irréversible.`,
+                            )
+                          )
+                            return;
+                          supprimer.mutate(d.id);
+                        }}
+                        disabled={supprimer.isPending}
+                        className="text-mono text-[11px] font-bold rounded-full border border-destructive/50 text-destructive px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:bg-destructive/10 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Supprimer définitivement
+                      </button>
+                    </>
+                  ) : (
+                    d.etape !== "accepte" &&
+                    d.etape !== "facture" && (
+                      <span className="ml-auto flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-muted-foreground">Réponse reçue par téléphone :</span>
+                        <button
+                          type="button"
+                          onClick={() => changer.mutate({ id: d.id, status: "refuse" })}
+                          disabled={changer.isPending}
+                          className="text-mono text-[11px] rounded-full border border-border text-muted-foreground px-3 py-1.5 inline-flex items-center gap-1.5 transition hover:border-destructive hover:text-destructive disabled:opacity-40"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Le client a refusé
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => changer.mutate({ id: d.id, status: "clos" })}
+                          disabled={changer.isPending}
+                          className="text-mono text-[11px] rounded-full border border-border text-muted-foreground px-3 py-1.5 transition hover:border-primary hover:text-primary disabled:opacity-40"
+                        >
+                          Classer sans suite
+                        </button>
+                      </span>
+                    )
                   )}
                 </div>
 
+                <DevisDeLaDemande devis={d.devis} />
 
                 {open === d.id && (
                   <div className="border-t border-border p-5 space-y-5">
@@ -446,6 +441,79 @@ function DemandesPage() {
         )}
       </div>
     </ProShell>
+  );
+}
+
+type DevisLie = {
+  id: string;
+  numero: string;
+  objet: string | null;
+  statut: string;
+  total_ttc: number | null;
+  sent_at: string | null;
+  viewed_at: string | null;
+  last_viewed_at: string | null;
+  view_count: number | null;
+  signed_at: string | null;
+  facture: { id: string; numero: string; statut: string; total_ttc: number | null } | null;
+};
+
+/** Devis proposés au client et facture issue du devis accepté, toujours visibles sur la demande. */
+function DevisDeLaDemande({ devis }: { devis: DevisLie[] }) {
+  if (!devis.length) {
+    return (
+      <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+        Aucun devis proposé à ce client pour le moment.
+      </p>
+    );
+  }
+  return (
+    <div className="border-t border-border px-5 py-3">
+      <h3 className="text-[11px] font-semibold text-muted-foreground">
+        Devis proposés à ce client ({devis.length})
+      </h3>
+      <ul className="mt-2 space-y-2">
+        {devis.map((v) => (
+          <li
+            key={v.id}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm"
+          >
+            <div className="min-w-0">
+              <Link
+                to="/devis/$id"
+                params={{ id: v.id }}
+                className="font-semibold text-primary hover:underline"
+              >
+                {v.numero}
+              </Link>
+              <span className="ml-2 font-medium">{STATUT_DEVIS[v.statut] ?? v.statut}</span>
+              <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                {v.sent_at && <span>Envoyé le {dateFr(v.sent_at)}</span>}
+                {v.sent_at &&
+                  (v.viewed_at ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <Eye className="h-3 w-3" /> Lu par le client le {dateFr(v.last_viewed_at ?? v.viewed_at)}
+                    </span>
+                  ) : (
+                    <span>Pas encore ouvert par le client</span>
+                  ))}
+                {v.signed_at && <span>Signé le {dateFr(v.signed_at)}</span>}
+                {v.facture && (
+                  <Link
+                    to="/factures/$id"
+                    params={{ id: v.facture.id }}
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    Converti en facture {v.facture.numero}
+                  </Link>
+                )}
+              </div>
+            </div>
+            <span className="shrink-0 font-semibold">{euros(v.total_ttc)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -496,7 +564,7 @@ function Info({ label, value }: { label: string; value?: string | null }) {
 
 type DemandeLead = {
   created_at: string;
-  status: string;
+  etape: EtapeDemande;
   profil_client: string | null;
   lead_source: string | null;
 };
@@ -507,7 +575,8 @@ function BilanLeads({ demandes }: { demandes: DemandeLead[] }) {
   debutMois.setDate(1);
   debutMois.setHours(0, 0, 0, 0);
   const mois = demandes.filter((d) => new Date(d.created_at) >= debutMois);
-  const acceptees = mois.filter((d) => d.status === "accepte").length;
+  const acceptees = mois.filter((d) => d.etape === "accepte" || d.etape === "facture").length;
+  const attente = mois.filter((d) => d.etape === "devis_envoye" || d.etape === "devis_consulte").length;
   const pros = mois.filter((d) => d.profil_client === "professionnel").length;
   const parSource = new Map<string, number>();
   for (const d of mois) {
@@ -520,9 +589,9 @@ function BilanLeads({ demandes }: { demandes: DemandeLead[] }) {
       <h2 className="text-sm font-semibold">Bilan des demandes ce mois-ci</h2>
       <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
         <Chiffre label="Demandes reçues" value={String(mois.length)} />
-        <Chiffre label="Clients acceptés" value={`${acceptees} (${taux} %)`} />
-        <Chiffre label="Professionnels" value={String(pros)} />
-        <Chiffre label="Particuliers" value={String(mois.length - pros)} />
+        <Chiffre label="Devis en attente de réponse" value={String(attente)} />
+        <Chiffre label="Devis acceptés par le client" value={`${acceptees} (${taux} %)`} />
+        <Chiffre label="Professionnels / particuliers" value={`${pros} / ${mois.length - pros}`} />
       </div>
       {mois.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">

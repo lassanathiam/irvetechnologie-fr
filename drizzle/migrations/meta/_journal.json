@@ -477,6 +477,13 @@
       "when": 1798061761852,
       "tag": "0067_declencher_email_demarrage_partenaire",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798217243681,
+      "tag": "0068_devis_rattache_demande",
+      "breakpoints": true
     }
   ]
 }

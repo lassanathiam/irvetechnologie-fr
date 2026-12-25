@@ -37,6 +37,7 @@ const devisSchema = z.object({
   acompte_pct: z.number().min(0).max(100),
   conditions_paiement: z.string().trim().max(2000).optional().nullable(),
   notes: z.string().trim().max(2000).optional().nullable(),
+  demande_id: z.string().uuid().optional().nullable(),
   items: z.array(itemSchema).min(1).max(50),
   rendezvous_id: z.string().uuid().optional().nullable(),
 });
@@ -270,6 +271,8 @@ export const createDevis = createServerFn({ method: "POST" })
         conditions_paiement: data.conditions_paiement || CONDITIONS_DEFAUT,
         notes: data.notes ?? null,
         rendezvous_id: data.rendezvous_id ?? null,
+        // Sans demande choisie, la base retrouve celle du même client (email ou téléphone).
+        ...(data.demande_id ? { demande_id: data.demande_id } : {}),
         total_ht_brut: totals.total_ht_brut,
         total_remise: totals.total_remise,
         total_ht: totals.total_ht,

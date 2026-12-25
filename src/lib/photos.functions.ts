@@ -82,9 +82,28 @@ export const listDemandes = createServerFn({ method: "GET" })
     const { data: photos } = await context.supabase
       .from("demande_photos")
       .select("demande_id, kind, path, created_at");
+    // Devis rattachés à chaque demande, avec la facture issue du devis converti.
+    const { data: devis, error: devisError } = await context.supabase
+      .from("devis")
+      .select(
+        "id, numero, objet, statut, total_ttc, created_at, sent_at, viewed_at, last_viewed_at, view_count, signed_at, facture_id, demande_id",
+      )
+      .not("demande_id", "is", null)
+      .order("created_at", { ascending: false });
+    if (devisError) throw new Error(devisError.message);
+    const factureIds = (devis ?? []).map((d) => d.facture_id).filter((v): v is string => Boolean(v));
+    const { data: factures } = factureIds.length
+      ? await context.supabase.from("factures").select("id, numero, statut, total_ttc").in("id", factureIds)
+      : { data: [] };
     return rows.map((r) => ({
       ...r,
       photos: (photos ?? []).filter((p) => p.demande_id === r.id),
+      devis: (devis ?? [])
+        .filter((d) => d.demande_id === r.id)
+        .map(({ demande_id: _d, ...d }) => ({
+          ...d,
+          facture: (factures ?? []).find((f) => f.id === d.facture_id) ?? null,
+        })),
     }));
   });
 

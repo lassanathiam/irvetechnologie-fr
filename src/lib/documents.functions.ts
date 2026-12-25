@@ -295,7 +295,8 @@ export const getDocumentPublic = createServerFn({ method: "GET" })
     if (!doc || doc.statut === "brouillon") throw new Error("Ce lien de signature n'est plus valide.");
     const { data: url } = await sb.storage.from("documents").createSignedUrl(doc.storage_path, 3600);
     const now = new Date().toISOString();
-    if (doc.statut !== "signe") {
+    const { ouvertureClient } = await import("./consultation.server");
+    if (doc.statut !== "signe" && (await ouvertureClient())) {
       await sb
         .from("documents")
         .update({ viewed_at: doc.viewed_at ?? now, view_count: Number(doc.view_count ?? 0) + 1, statut: doc.statut === "envoye" ? "consulte" : doc.statut })

@@ -10,7 +10,9 @@ import {
   marquerNotificationLue,
   marquerToutesNotificationsLues,
   setEmailRappel,
+  compterNotificationsNonLues,
 } from "@/lib/notifications.functions";
+import { CATEGORIES_NOTIFICATION, type CategorieNotification } from "@/lib/notifications-categories";
 import { ProShell } from "@/components/ProShell";
 import { PushActivation } from "@/components/PushActivation";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,9 @@ const euros = (n: number | null) =>
 function NotificationsPage() {
   const qc = useQueryClient();
   const [nonLuesSeules, setNonLuesSeules] = useState(false);
+  const [categorie, setCategorie] = useState<CategorieNotification>("exploitation");
+  const compter = useServerFn(compterNotificationsNonLues);
+  const { data: compteurs } = useQuery({ queryKey: ["notifications-non-lues"], queryFn: () => compter() });
   const [emailSaisi, setEmailSaisi] = useState<string | null>(null);
 
   const charger = useServerFn(listNotifications);
@@ -55,8 +60,8 @@ function NotificationsPage() {
   const enregistrerEmail = useServerFn(setEmailRappel);
 
   const { data: liste, isLoading } = useQuery({
-    queryKey: ["notifications", nonLuesSeules],
-    queryFn: () => charger({ data: { non_lues: nonLuesSeules } }),
+    queryKey: ["notifications", categorie, nonLuesSeules],
+    queryFn: () => charger({ data: { non_lues: nonLuesSeules, categorie } }),
   });
 
   const { data: rappel } = useQuery({
@@ -75,7 +80,7 @@ function NotificationsPage() {
   });
 
   const toutLire = useMutation({
-    mutationFn: () => marquerTout(),
+    mutationFn: () => marquerTout({ data: { categorie } }),
     onSuccess: rafraichir,
   });
 
@@ -100,8 +105,8 @@ function NotificationsPage() {
               <Bell className="h-6 w-6" /> Notifications
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Tout ce qui se passe sur la plateforme : devis acceptés, rendez-vous confirmés,
-              chantiers terminés, montants proposés par les partenaires.
+              Deux boîtes séparées : les demandes de vos clients d'un côté, la vie des chantiers
+              de l'autre.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -124,6 +129,35 @@ function NotificationsPage() {
             </Button>
           </div>
         </header>
+
+        <div role="tablist" aria-label="Type de notifications" className="grid gap-2 sm:grid-cols-2">
+          {CATEGORIES_NOTIFICATION.map((c) => {
+            const nb = c.cle === "demandes" ? (compteurs?.demandes ?? 0) : (compteurs?.exploitation ?? 0);
+            const actif = categorie === c.cle;
+            return (
+              <button
+                key={c.cle}
+                type="button"
+                role="tab"
+                aria-selected={actif}
+                onClick={() => setCategorie(c.cle)}
+                className={`rounded-2xl border p-4 text-left transition ${
+                  actif ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/50"
+                }`}
+              >
+                <span className="flex items-center justify-between gap-2 font-semibold">
+                  {c.label}
+                  {nb > 0 && (
+                    <span className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold ${c.cle === "demandes" ? "bg-amber-400 text-slate-950" : "bg-primary text-primary-foreground"}`}>
+                      {nb}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">{c.aide}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <section className="rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-sm font-semibold">

@@ -174,6 +174,7 @@ function DevisPage() {
           client_cp_ville: client.client_cp_ville || null,
           objet: client.objet || null,
           notes: client.notes || null,
+          demande_id: demandeId ?? null,
           date_emission: dates.emission,
           date_expiration: dates.expiration,
           remise_pct: remise,

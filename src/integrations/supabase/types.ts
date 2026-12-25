@@ -924,6 +924,7 @@ export type Database = {
           created_by: string | null
           date_emission: string
           date_expiration: string
+          demande_id: string | null
           facture_id: string | null
           id: string
           last_viewed_at: string | null
@@ -960,6 +961,7 @@ export type Database = {
           created_by?: string | null
           date_emission?: string
           date_expiration?: string
+          demande_id?: string | null
           facture_id?: string | null
           id?: string
           last_viewed_at?: string | null
@@ -995,6 +997,7 @@ export type Database = {
           created_by?: string | null
           date_emission?: string
           date_expiration?: string
+          demande_id?: string | null
           facture_id?: string | null
           id?: string
           last_viewed_at?: string | null
@@ -1019,6 +1022,13 @@ export type Database = {
           viewed_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "devis_demande_id_fkey"
+            columns: ["demande_id"]
+            isOneToOne: false
+            referencedRelation: "demande_requests"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "devis_rendezvous_id_fkey"
             columns: ["rendezvous_id"]
@@ -3505,6 +3515,10 @@ export type Database = {
           _initial_id: string
           _lignes: Json
         }
+        Returns: string
+      }
+      demande_du_contact: {
+        Args: { p_email: string; p_telephone: string }
         Returns: string
       }
       has_role: {

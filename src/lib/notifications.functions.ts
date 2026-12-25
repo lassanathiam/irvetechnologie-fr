@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { TYPES_DEMANDES } from "@/lib/notifications-categories";
 
 export const NOTIF_LABELS: Record<string, string> = {
   devis_accepte: "Devis accepté",
@@ -20,10 +21,11 @@ export const NOTIF_LABELS: Record<string, string> = {
 /** Liste la boîte de réception de l'équipe (100 derniers événements). */
 export const listNotifications = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: { type?: string | null; non_lues?: boolean }) =>
+  .inputValidator((raw: { type?: string | null; non_lues?: boolean; categorie?: "demandes" | "exploitation" }) =>
     z
       .object({
         type: z.string().trim().max(40).optional().nullable(),
+        categorie: z.enum(["demandes", "exploitation"]).optional(),
         non_lues: z.boolean().default(false),
       })
       .parse(raw ?? {}),
@@ -35,6 +37,8 @@ export const listNotifications = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.type) query = query.eq("type", data.type);
+    if (data.categorie === "demandes") query = query.in("type", [...TYPES_DEMANDES]);
+    if (data.categorie === "exploitation") query = query.not("type", "in", `(${TYPES_DEMANDES.join(",")})`);
     if (data.non_lues) query = query.is("lu_at", null);
     const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
@@ -49,11 +53,12 @@ export const listNotifications = createServerFn({ method: "POST" })
 export const compterNotificationsNonLues = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { count } = await context.supabase
-      .from("notifications")
-      .select("id", { count: "exact", head: true })
-      .is("lu_at", null);
-    return { nb: count ?? 0 };
+    const compter = () =>
+      context.supabase.from("notifications").select("id", { count: "exact", head: true }).is("lu_at", null);
+    const [total, demandes] = await Promise.all([compter(), compter().in("type", [...TYPES_DEMANDES])]);
+    const nbDemandes = demandes.count ?? 0;
+    // Les demandes clients ont leur propre pastille, séparée de l'exploitation.
+    return { nb: total.count ?? 0, demandes: nbDemandes, exploitation: Math.max(0, (total.count ?? 0) - nbDemandes) };
   });
 
 export const marquerNotificationLue = createServerFn({ method: "POST" })
@@ -72,11 +77,17 @@ export const marquerNotificationLue = createServerFn({ method: "POST" })
 
 export const marquerToutesNotificationsLues = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { error } = await context.supabase
+  .inputValidator((raw: { categorie?: "demandes" | "exploitation" } | undefined) =>
+    z.object({ categorie: z.enum(["demandes", "exploitation"]).optional() }).parse(raw ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    let query = context.supabase
       .from("notifications")
       .update({ lu_at: new Date().toISOString() })
       .is("lu_at", null);
+    if (data.categorie === "demandes") query = query.in("type", [...TYPES_DEMANDES]);
+    if (data.categorie === "exploitation") query = query.not("type", "in", `(${TYPES_DEMANDES.join(",")})`);
+    const { error } = await query;
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });
