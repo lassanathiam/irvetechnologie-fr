@@ -59,7 +59,7 @@ function AttachementDetail() {
       client_nom: a.client_nom ?? "", client_email: a.client_email ?? "", client_telephone: a.client_telephone ?? "",
       client_adresse: a.client_adresse ?? "", client_cp_ville: a.client_cp_ville ?? "", numero_ticket: a.numero_ticket ?? "",
       numero_affaire: a.numero_affaire ?? "", bon_commande: a.bon_commande ?? "", objet: a.objet ?? "",
-      date_emission: a.date_emission, date_echeance: a.date_echeance, autoliquidation: Boolean(a.autoliquidation),
+      date_emission: a.date_emission, date_echeance: a.date_echeance, autoliquidation: cleBordereau(a.client_nom) === "icr" ? false : Boolean(a.autoliquidation),
       validation_requise: Boolean(a.validation_requise), proposition_autorisee: a.proposition_autorisee !== false, notes: a.notes ?? "",
     });
     setDelai(diffDays(a.date_emission, a.date_echeance));
@@ -164,7 +164,7 @@ function AttachementDetail() {
         <Field label="Échéance (calculée)" type="date" value={form.date_echeance} onChange={(v) => { setForm({ ...form, date_echeance: v }); setDelai(diffDays(form.date_emission, v)); }} />
       </div>
       <div className="flex flex-wrap gap-5">
-        <Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} />
+        {cleBordereau(form.client_nom) === "icr" ? <p className="text-sm font-semibold text-primary">ICR : TVA à 20 %</p> : <Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} />}
         <Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} />
         <Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} />
       </div>

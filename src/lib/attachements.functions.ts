@@ -8,6 +8,7 @@ import { preparerLignesTs } from "@/lib/attachement-ts";
 import { chantiersDe, chantiersOrdinaires, ligneTsRegroupee, doublonsPour, pairesDoublons, type AttPourDoublon, type RaisonDoublon } from "@/lib/doublons-attachement";
 import { nomDonneur } from "@/lib/etape-chantier";
 import { MESSAGE_CLIENT_MAX } from "@/lib/message-attachement";
+import { autoliquidationDuClient } from "@/lib/bordereau-donneur";
 
 const lineSchema = z.object({
   libelle: z.string().trim().min(1).max(200),
@@ -422,7 +423,7 @@ export const definirMessageAttachement = createServerFn({ method: "POST" })
 
 export const createAttachement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => attachmentSchema.parse(data))
+  .inputValidator((data: unknown) => attachmentSchema.transform((d) => ({ ...d, autoliquidation: autoliquidationDuClient(d.client_nom, d.autoliquidation) })).parse(data))
   .handler(async ({ data, context }) => {
     const items = data.items.map((item) => ({ ...item, tva: data.autoliquidation ? 0 : 20 }));
     const prisC = await commandeDejaUtilisee(context.supabase, data.bon_commande);
@@ -508,7 +509,7 @@ function chantierUnique(items: { rendezvous_id?: string | null }[], extra: (stri
 
 export const updateAttachement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => attachmentSchema.extend({ id: z.string().uuid() }).parse(data))
+  .inputValidator((data: unknown) => attachmentSchema.extend({ id: z.string().uuid() }).transform((d) => ({ ...d, autoliquidation: autoliquidationDuClient(d.client_nom, d.autoliquidation) })).parse(data))
   .handler(async ({ data, context }) => {
     const { id, items: rawItems, confirmer_doublon: _confirme, ...attachmentData } = data;
     const existing = await context.supabase.from("attachements_travaux").select("facture_id").eq("id", id).maybeSingle();

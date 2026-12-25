@@ -118,7 +118,7 @@ function AttachementsPage() {
       client_telephone: d.charge_affaires_telephone || "",
       client_adresse: d.adresse || "",
       client_cp_ville: d.cp_ville || "",
-      autoliquidation: Boolean(d.autoliquidation),
+      autoliquidation: k === "icr" ? false : Boolean(d.autoliquidation),
       date_echeance: echeance(f.date_emission, jours, fm),
       ...(k === "ensio" ? { validation_requise: true } : {}),
     }));
@@ -426,7 +426,7 @@ function AttachementsPage() {
       </div>
       <p className="text-xs text-muted-foreground">Tous les chantiers ENSIO validés ou programmés jusqu’à cette semaine, pas encore attachés, sont regroupés. Chacun devient une ligne au prix du bordereau (+ câble au-delà de 15 m). Échéance : {delai} jours fin de mois.</p>
     </div>}
-    <div className="flex flex-wrap gap-5"><Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} /><Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} /><Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} /></div>
+    <div className="flex flex-wrap gap-5">{cleBordereau(form.client_nom) === "icr" ? <p className="text-sm font-semibold text-primary">ICR : TVA à 20 %</p> : <Check label="Autoliquidation de TVA" checked={form.autoliquidation} onChange={(v) => setForm({ ...form, autoliquidation: v })} />}<Check label="Demander une validation en ligne" checked={form.validation_requise} onChange={(v) => setForm({ ...form, validation_requise: v })} /><Check label="Autoriser le client à proposer une valorisation" checked={form.proposition_autorisee !== false} onChange={(v) => setForm({ ...form, proposition_autorisee: v })} /></div>
     {cle === "icr" && <ChoixMarcheIcr value={marcheIcr} onChange={v => { setMarcheIcr(v); setCatalogue(""); }} />}
     <label className="block text-xs text-muted-foreground">Ajouter une prestation du bordereau {bordereau.isLoading ? "(chargement…)" : `(${catalogueOptions.length} prix)`}
       <select className="mt-1.5 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={catalogue} onChange={(e) => ajouterDepuisCatalogue(e.target.value)}>

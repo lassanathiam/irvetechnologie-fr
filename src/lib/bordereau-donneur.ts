@@ -20,6 +20,11 @@ export function labelBordereau(cle: CleBordereau | null): string {
   return BORDEREAUX.find((b) => b.cle === cle)?.label.split(" (")[0] ?? "";
 }
 
+/** ICR facture avec TVA à 20 % ; les autres donneurs conservent leur régime. */
+export function autoliquidationDuClient(nom: string | null | undefined, autoliquidation: boolean): boolean {
+  return cleBordereau(nom) === "icr" ? false : autoliquidation;
+}
+
 /** Prix actifs du seul bordereau du client nommé. */
 export function prixDuClient<T extends { actif?: boolean | null; donneur_ordre?: string | null }>(lignes: readonly T[], nom: string | null | undefined): T[] {
   const cle = cleBordereau(nom);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { cleBordereau, prixDuClient, prixIcrParMarche, bordereauDesChantiers } from "./bordereau-donneur";
+import { cleBordereau, prixDuClient, prixIcrParMarche, bordereauDesChantiers, autoliquidationDuClient } from "./bordereau-donneur";
+import { computeTotals } from "./billing";
 
 const prix = [
   { id: "a", actif: true, donneur_ordre: "axians" },
@@ -9,6 +10,18 @@ const prix = [
 ];
 
 describe("un bordereau par client", () => {
+  it("ICR applique 20 % même si l’autoliquidation est demandée", () => {
+    const auto = autoliquidationDuClient("ICR ENERGY SYSTEM", true);
+    expect(auto).toBe(false);
+    const totals = computeTotals([{ quantite: 1, prix_unitaire: 575, tva: auto ? 0 : 20 }], 0);
+    expect(totals.total_tva).toBe(115);
+    expect(totals.total_ttc).toBe(690);
+  });
+  it("conserve le régime des autres clients", () => {
+    expect(autoliquidationDuClient("ENSIO", true)).toBe(true);
+    expect(autoliquidationDuClient("AXIANS", true)).toBe(true);
+    expect(autoliquidationDuClient("Autre client", false)).toBe(false);
+  });
   it("ICR ne reçoit que les prix ICR", () => {
     expect(prixDuClient(prix, "ICR ENERGY SYSTEM").map((l) => l.id)).toEqual(["i"]);
   });
