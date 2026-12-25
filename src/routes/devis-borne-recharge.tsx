@@ -49,7 +49,7 @@ export const Route = createFileRoute("/devis-borne-recharge")({
 });
 
 const ETAPES = [
-  ["Vous envoyez votre demande", "5 informations, moins d'une minute."],
+  ["Vous envoyez votre demande", "Vos coordonnées, la distance si vous la connaissez."],
   ["Nous vous rappelons", "Un échange rapide puis votre devis gratuit et sans engagement."],
   ["Votre borne est posée", "En 1 journée, par un électricien qualifié IRVE."],
 ] as const;
@@ -67,24 +67,20 @@ function PageDevisExpress() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (envoi) return;
-    if (distance === undefined) {
-      setErreur("Indiquez la distance approximative entre votre tableau électrique et la borne.");
-      return;
-    }
     setErreur(null);
     setEnvoi(true);
     try {
       const fd = new FormData(e.currentTarget);
       const get = (k: string) => (fd.get(k)?.toString() ?? "").trim();
       const origine = lireOrigineLead();
-      const libelleDistance = DISTANCES.find((d) => d.v === distance)?.label ?? "";
+      const libelleDistance = distance === undefined ? "À vérifier ensemble" : DISTANCES.find((d) => d.v === distance)?.label ?? "";
       const res = await submitDemandeFn({
         data: {
           nom: get("nom"),
           email: get("email"),
           telephone: get("tel"),
           code_postal: get("cp"),
-          distance_m: distance,
+          distance_m: distance ?? null,
           notes: `Demande express (page devis rapide) · distance tableau–borne : ${libelleDistance}`,
           type_demande: "raccordement",
           profil_client: "particulier",
@@ -103,7 +99,7 @@ function PageDevisExpress() {
       }
     } catch (err) {
       console.error(err);
-      setErreur(err instanceof Error ? err.message : "Une erreur est survenue. Réessayez.");
+      setErreur("Votre demande n’a pas pu être envoyée. Vérifiez vos coordonnées et réessayez, ou appelez-nous au 07 68 08 43 67.");
     } finally {
       setEnvoi(false);
     }
@@ -188,7 +184,7 @@ function PageDevisExpress() {
                 <Champ label="Email" name="email" type="email" autoComplete="email" />
                 <Champ label="Code postal" name="cp" autoComplete="postal-code" inputMode="numeric" />
                 <fieldset>
-                  <legend className="text-sm font-medium">Distance entre votre tableau électrique et la borne</legend>
+                  <legend className="text-sm font-medium">Distance tableau–borne (facultatif)</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {DISTANCES.map((d) => (
                       <button
@@ -206,7 +202,7 @@ function PageDevisExpress() {
                       </button>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">Une estimation suffit, nous vérifions ensemble.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">Vous ne savez pas ? Laissez ce choix vide, nous vérifions ensemble.</p>
                 </fieldset>
               </div>
 

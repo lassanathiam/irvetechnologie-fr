@@ -18,7 +18,7 @@ import {
   type Occupation,
 } from "@/lib/questionnaire-borne";
 
-const TITRE = "Votre maison est-elle prête pour une borne ? | Borne de l'Ouest";
+const TITRE = "Votre devis de borne, en 2 étapes | Borne de l'Ouest";
 const DESC =
   "Décrivez votre besoin en quelques étapes et recevez votre devis gratuit pour une borne de recharge posée en 1 journée en Bretagne et Pays de la Loire.";
 
@@ -71,7 +71,7 @@ type Etat = {
   besoin: string;
 };
 
-const NB_ETAPES = 5;
+const NB_ETAPES = 2;
 
 function Questionnaire() {
   const submitFn = useServerFn(submitDemande);
@@ -92,7 +92,6 @@ function Questionnaire() {
 
   function choisir(patch: Partial<Etat>) {
     setR((p) => ({ ...p, ...patch }));
-    setEtape((e) => Math.min(e + 1, NB_ETAPES));
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -134,7 +133,7 @@ function Questionnaire() {
       if (res?.id && res.id !== "honeypot" && res.id !== "timetrap") suivreDemandeEnvoyee("particulier", res.id);
     } catch (err) {
       console.error(err);
-      setErreur(err instanceof Error ? err.message : "Une erreur est survenue. Réessayez.");
+      setErreur("Votre demande n’a pas pu être envoyée. Vérifiez vos coordonnées et réessayez, ou appelez-nous au 07 68 08 43 67.");
     } finally {
       setEnvoi(false);
     }
@@ -185,8 +184,8 @@ function Questionnaire() {
                 </aside>
               )}
               <p className="font-medium text-primary">Bretagne · Pays de la Loire</p>
-              <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">Votre maison est-elle prête pour une borne ?</h1>
-              <p className="mt-3 text-muted-foreground">4 questions, moins d&apos;une minute. Devis gratuit, borne posée en 1 journée.</p>
+              <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">Votre devis de borne, en 2 étapes</h1>
+              <p className="mt-3 text-muted-foreground">Votre projet, puis vos coordonnées. Pas de photo ni de détail électrique à préparer.</p>
 
               <div className="mt-6 flex items-center gap-3" aria-label={`Étape ${etape} sur ${NB_ETAPES}`}>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
@@ -197,90 +196,19 @@ function Questionnaire() {
 
               <section className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-7">
                 {etape === 1 && (
-                  <Question titre="Vous êtes…">
-                    {(["proprietaire", "locataire"] as const).map((k) => (
-                      <Choix key={k} actif={r.occupation === k} onClick={() => choisir({ occupation: k })} label={`${LIBELLES.occupation[k]} de ma maison`}>
-                        <Maison cle={k} />
-                      </Choix>
-                    ))}
-                  </Question>
+                  <div className="space-y-5">
+                    <div><h2 className="text-xl font-medium">Votre projet à la maison</h2><p className="mt-1 text-sm text-muted-foreground">Quelques mots suffisent. Nous vous conseillons pour le reste.</p></div>
+                    <fieldset><legend className="text-sm font-medium">Vous êtes</legend><div className="mt-2 grid grid-cols-2 gap-2">{(["proprietaire", "locataire"] as const).map(k => <Choix key={k} actif={r.occupation === k} onClick={() => choisir({ occupation: k })} label={LIBELLES.occupation[k]} />)}</div></fieldset>
+                    <fieldset><legend className="text-sm font-medium">Quand souhaitez-vous l’installation ?</legend><div className="mt-2 grid gap-2 sm:grid-cols-3">{(["vite", "1_3_mois", "renseigne"] as const).map(k => <Choix key={k} actif={r.delai === k} onClick={() => choisir({ delai: k })} label={LIBELLES.delai[k]} />)}</div></fieldset>
+                    <label className="block"><span className="text-sm font-medium">Code postal</span><input value={r.cp} onChange={e => setR(p => ({ ...p, cp: e.target.value.replace(/\D/g, "").slice(0, 5) }))} inputMode="numeric" autoComplete="postal-code" placeholder="Ex. : 44522" className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20" /></label>
+                    {horsZone && <p className="rounded-lg bg-muted p-3 text-sm">Vous pouvez envoyer votre demande. Nous confirmerons si nous intervenons chez vous.</p>}
+                    <label className="block"><span className="text-sm font-medium">Votre projet, avec vos mots</span><textarea aria-label="Votre projet, avec vos mots" value={r.besoin} onChange={e => setR(p => ({ ...p, besoin: e.target.value }))} minLength={10} maxLength={BESOIN_MAX} rows={3} placeholder="Ex. : je veux une borne dans mon garage pour ma voiture électrique." className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20" /><span className="mt-1 block text-xs text-muted-foreground">Quelques mots suffisent (10 caractères minimum).</span></label>
+                    <button type="button" disabled={!r.occupation || !r.delai || !/^\d{5}$/.test(r.cp) || !besoinValide(r.besoin)} onClick={() => setEtape(2)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3.5 font-medium text-primary-foreground disabled:opacity-50">Continuer vers mes coordonnées <ArrowRight className="h-4 w-4" /></button>
+                  </div>
                 )}
                 {etape === 2 && (
-                  <Question titre="Quand voulez-vous votre borne ?">
-                    {(["vite", "1_3_mois", "renseigne"] as const).map((k) => (
-                      <Choix key={k} actif={r.delai === k} onClick={() => choisir({ delai: k })} label={LIBELLES.delai[k]}>
-                        <Horloge d={k} />
-                      </Choix>
-                    ))}
-                  </Question>
-                )}
-                {etape === 3 && (
-                  <div>
-                    <h2 className="text-xl font-medium">Votre code postal</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Pour vérifier que nous intervenons chez vous.</p>
-                    <input
-                      value={r.cp}
-                      onChange={(e) => setR((p) => ({ ...p, cp: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
-                      inputMode="numeric"
-                      autoComplete="postal-code"
-                      aria-label="Code postal"
-                      placeholder="44000"
-                      className="mt-4 w-full rounded-md border border-border bg-background px-4 py-3 text-2xl tracking-widest outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                    />
-                    {horsZone && (
-                      <p className="mt-3 rounded-md border border-border bg-muted px-3 py-2 text-sm">
-                        Nous intervenons en Bretagne et Pays de la Loire. Vous pouvez quand même envoyer votre demande, nous vous dirons si c'est possible.
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!/^\d{5}$/.test(r.cp)}
-                      onClick={() => setEtape(4)}
-                      aria-label="Continuer vers la description du besoin"
-                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-5 py-3.5 font-medium text-primary-foreground disabled:opacity-50"
-                    >
-                      Continuer <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-                {etape === 4 && (
-                  <div>
-                    <h2 className="text-xl font-medium">Parlez-nous de votre besoin</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Que souhaitez-vous faire ? Ces précisions nous permettent de préparer un devis adapté.
-                    </p>
-                    <label className="mt-5 block">
-                      <span className="text-sm font-medium">Votre projet, avec vos mots</span>
-                      <textarea
-                        value={r.besoin}
-                        onChange={(e) => setR((p) => ({ ...p, besoin: e.target.value }))}
-                        required
-                        minLength={10}
-                        maxLength={BESOIN_MAX}
-                        rows={5}
-                        autoFocus
-                        aria-label="Description de votre besoin"
-                        placeholder="Exemple : je veux installer une borne dans mon garage pour ma voiture électrique. Le tableau est à environ 10 mètres."
-                        className="mt-2 w-full resize-y rounded-md border border-border bg-background px-4 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                      />
-                    </label>
-                    <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span>{besoinValide(r.besoin) ? "Merci, ces précisions sont suffisantes." : "Quelques mots suffisent (10 caractères minimum)."}</span>
-                      <span className="shrink-0">{r.besoin.length}/{BESOIN_MAX}</span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!besoinValide(r.besoin)}
-                      onClick={() => setEtape(5)}
-                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-5 py-3.5 font-medium text-primary-foreground disabled:opacity-50"
-                    >
-                      Continuer <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-                {etape === 5 && (
                   <form onSubmit={onSubmit} aria-label="Vos coordonnées">
-                    <h2 className="text-xl font-medium">Dernière étape : où vous envoyer votre devis ?</h2>
+                    <h2 className="text-xl font-medium">Vos coordonnées, et c’est tout.</h2>
                     <p className="mt-1 text-sm text-muted-foreground">Un électricien vous rappelle, sans engagement.</p>
                     <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
                       <label>
@@ -337,7 +265,7 @@ function Question({ titre, aide, children }: { titre: string; aide?: string; chi
   );
 }
 
-function Choix({ actif, onClick, label, children }: { actif: boolean; onClick: () => void; label: string; children: ReactNode }) {
+function Choix({ actif, onClick, label, children }: { actif: boolean; onClick: () => void; label: string; children?: ReactNode }) {
   return (
     <button
       type="button"

@@ -8,6 +8,12 @@ const base = {
 };
 
 describe("validation d'une demande de devis", () => {
+  it("permet une demande sans distance, détails techniques ni photos", () => {
+    const r = submitSchema.parse({ ...base, code_postal: "44522", distance_m: null });
+    expect(r.distance_m).toBeNull();
+    expect(r.type_demande).toBe("raccordement");
+    expect(r.puissance).toBe(undefined);
+  });
   it("accepte une adresse collée dans le champ code postal", () => {
     const r = submitSchema.parse({
       ...base,

@@ -1,5 +1,5 @@
 import { avecSurchargeSeo } from "@/lib/sorank/rendu";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useRef, type ChangeEvent } from "react";
 import { ArrowRight, Camera, Check, Upload, X, Zap, CableCar, PanelTop, Plus, ChevronLeft, ChevronRight, Loader2, Gauge } from "lucide-react";
@@ -31,9 +31,9 @@ const FORMULES: Record<Formule, { label: string; price: string }> = {
 
 type TypeDemande = "raccordement" | "intervention" | "maintenance" | "souscription";
 const TYPES_DEMANDE: { v: TypeDemande; label: string }[] = [
-  { v: "raccordement", label: "Demande de raccordement (installation)" },
-  { v: "intervention", label: "Demande d'intervention (dépannage)" },
-  { v: "maintenance", label: "Demande de maintenance / entretien" },
+  { v: "raccordement", label: "Installer une borne" },
+  { v: "intervention", label: "Dépanner une borne" },
+  { v: "maintenance", label: "Entretenir une borne" },
   { v: "souscription", label: "Souscription à une formule" },
 ];
 
@@ -60,9 +60,9 @@ export const Route = createFileRoute("/demande")({
     links: [{ rel: "canonical", href: "https://irvetechnologie.fr/demande" }],
     meta: [
       { property: "og:url", content: "https://irvetechnologie.fr/demande" },
-      { title: "Demande de raccordement — Borne de l'Ouest" },
-      { name: "description", content: "Décrivez votre projet et joignez les photos du tableau électrique, du cheminement de câble et de l'emplacement de la borne." },
-      { property: "og:title", content: "Demande de raccordement — Borne de l'Ouest" },
+      { title: "Devis gratuit pour votre borne — Borne de l'Ouest" },
+      { name: "description", content: "Demandez votre devis gratuit et sans engagement en Bretagne et Pays de la Loire. Vos coordonnées suffisent pour commencer ; photos et détails techniques facultatifs." },
+      { property: "og:title", content: "Devis gratuit pour votre borne — Borne de l'Ouest" },
       { property: "og:description", content: "Décrivez votre installation de borne et transmettez les informations nécessaires à son étude." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -100,9 +100,9 @@ function Demande() {
   const { formule, borne: borneId, puissance: pCalc, kva: kvaCalc, phase: phaseCalc, distance: distCalc, bien: bienCalc, nb: nbCalc, notes: notesCalc, profil: profilInitial, secteur: secteurInitial } = Route.useSearch();
   const borneChoisie = trouverBorne(borneId);
   const formuleInfo = formule ? FORMULES[formule as Formule] : null;
-  const [kva, setKva] = useState(kvaCalc ?? ABONNEMENTS_KVA[ABONNEMENTS_KVA.length - 1]!);
+  const [kva, setKva] = useState(kvaCalc ?? "Je ne sais pas");
   const [puissanceBorne, setPuissanceBorne] = useState(
-    pCalc ?? borneChoisie?.puissance ?? PUISSANCES_BORNE[PUISSANCES_BORNE.length - 1]!,
+    pCalc ?? borneChoisie?.puissance ?? "À définir avec vous",
   );
   const alerte = alerteAbonnement(kva, puissanceBorne);
   const [typeDemande, setTypeDemande] = useState<TypeDemande>(
@@ -253,7 +253,7 @@ function Demande() {
       }
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : "Une erreur est survenue. Réessayez.");
+      setError("Votre demande n’a pas pu être envoyée. Vérifiez vos coordonnées et réessayez, ou appelez-nous au 07 68 08 43 67.");
     } finally {
       setSubmitting(false);
     }
@@ -280,7 +280,7 @@ function Demande() {
                 </>
               ) : (
                 <>
-                  <Check className="h-4 w-4 text-primary" /> Vos photos ont bien été transmises à notre bureau d'études.
+                  <Check className="h-4 w-4 text-primary" /> Vous pouvez nous transmettre des photos lors de notre échange.
                 </>
               )}
             </p>
@@ -295,172 +295,70 @@ function Demande() {
     <div className="public-premium min-h-screen bg-background text-foreground">
       <SiteNav />
 
-      <section className="pt-32 pb-12 border-b border-border">
-        <div className="mx-auto max-w-5xl px-6">
-          <div className="flex items-center gap-3 text-mono text-primary mb-6">
-            <span className="h-px w-10 bg-primary" /> {formuleInfo ? "Souscription · Maintenance" : "Formulaire · 5 min"}
-          </div>
-          <h1 className="text-3xl md:text-6xl font-medium tracking-tight">
-            {formuleInfo ? "Souscrire la formule" : "Demande de"}{" "}
-            <span className="text-muted-foreground/60">{formuleInfo ? formuleInfo.label : "raccordement"}</span>
-          </h1>
-          <p className="mt-6 max-w-2xl text-muted-foreground">
-            {formuleInfo
-              ? `Renseignez vos coordonnées et l'adresse de la borne. Nous vous recontactons sous 48h pour activer votre abonnement ${formuleInfo.label} (${formuleInfo.price}).`
-              : "Quelques infos et vos photos suffisent pour démarrer l'étude. Plus elles sont précises, plus notre devis sera juste — et rapide."}
-          </p>
-          {formuleInfo && (
-            <div className="mt-8 inline-flex items-center gap-3 border border-primary/30 bg-card rounded-sm px-4 py-3">
-              <span className="hero-grad text-primary-foreground text-mono px-2 py-1 rounded-sm">{formuleInfo.label}</span>
-              <span className="text-sm text-muted-foreground">{formuleInfo.price}</span>
-            </div>
-          )}
-          {borneChoisie && (
-            <div className="mt-8 flex items-center gap-4 rounded-xl border border-primary/40 bg-card px-4 py-3">
-              <img
-                src={borneChoisie.img}
-                alt={`Borne ${borneChoisie.nom}`}
-                width={64}
-                height={64}
-                className="h-16 w-16 rounded-lg border border-border bg-slate-100 object-contain p-1"
-              />
-              <div>
-                <p className="text-sm font-semibold text-foreground">Borne sélectionnée : {borneChoisie.nom}</p>
-                <p className="mt-1 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  {borneChoisie.puissance} · {borneChoisie.phase} · {borneChoisie.atout}
-                </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Il ne reste qu&apos;à indiquer vos coordonnées, le métrage et vos photos.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <form onSubmit={onSubmit} className="py-16">
-        <div className="mx-auto max-w-5xl px-6 space-y-16">
-          {formule && <input type="hidden" name="formule" value={formule} />}
-
-          {/* Honeypot — hidden from humans, bots tend to fill it */}
-          <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
-            <label>
-              Ne pas remplir
-              <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
-            </label>
-          </div>
-
-
-          <div>
-            <SectionHeading n="01" title="Vos coordonnées" />
-            <div className="grid md:grid-cols-2 gap-4 mt-8">
-              <Field label="Nom complet" name="nom" required />
-              <Field label="Téléphone" name="tel" type="tel" required />
-              <Field label="Email" name="email" type="email" required />
-              <Field label="Code postal" name="cp" required />
-            </div>
-          </div>
-
-          <div>
-            <SectionHeading n="02" title="Votre compteur" />
-            <p className="text-sm text-muted-foreground mt-3 max-w-xl">
-              Ces informations figurent sur votre facture d'électricité. Elles nous permettent de savoir si votre
-              abonnement suffit pour la borne souhaitée.
+      <main className="pt-24 pb-16 sm:pt-28">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-12">
+          <aside className="min-w-0">
+            <p className="text-sm font-medium text-primary">Borne de l’Ouest · Bretagne & Pays de la Loire</p>
+            <h1 className="mt-3 text-3xl font-medium tracking-tight sm:text-4xl">
+              {formuleInfo ? `Souscrire la formule ${formuleInfo.label}` : "Votre devis, simplement."}
+            </h1>
+            <p className="mt-4 text-muted-foreground leading-relaxed">
+              {formuleInfo ? `Laissez vos coordonnées pour préparer votre abonnement ${formuleInfo.label} (${formuleInfo.price}).` : "Pas besoin de connaître votre installation électrique. Parlez-nous de votre projet, nous vous aidons à choisir la bonne solution."}
             </p>
-            <div className="grid md:grid-cols-2 gap-4 mt-8">
-              <SelectControlled
-                label="Abonnement souscrit (kVA)"
-                name="abonnement_kva"
-                options={ABONNEMENTS_KVA}
-                value={kva}
-                onChange={setKva}
-              />
-              <Select label="Type de compteur" name="type_compteur" options={["Linky", "Ancien compteur", "Je ne sais pas"]} />
-              <Select
-                label="Alimentation"
-                name="phase"
-                options={["Monophasé", "Triphasé", "Je ne sais pas"]}
-                defaultValue={phaseCalc ?? borneChoisie?.phase}
-              />
-              <SelectControlled
-                label="Puissance de borne souhaitée"
-                name="puissance"
-                options={PUISSANCES_BORNE}
-                value={puissanceBorne}
-                onChange={setPuissanceBorne}
-              />
+            <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary"><Check className="h-4 w-4" /> Devis gratuit, sans engagement</div>
+            <ol className="mt-8 hidden space-y-6 lg:block">
+              {[["Vous nous contactez", "Quelques coordonnées et votre projet."], ["Nous échangeons avec vous", "Les détails techniques et les photos peuvent attendre."], ["Vous recevez votre devis", "Une proposition adaptée, avant tout engagement."]].map(([titre, texte], i) => (
+                <li key={titre} className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/20 text-sm font-medium text-primary">{i + 1}</span><div><p className="font-medium">{titre}</p><p className="mt-1 text-sm text-muted-foreground">{texte}</p></div></li>
+              ))}
+            </ol>
+            <div className="mt-8 border-t border-border pt-5 text-sm text-muted-foreground">
+              <p>Électricien qualifié IRVE P1 · P2 · P3</p>
+              <p className="mt-2">Une question ? <a href="tel:+33768084367" className="font-medium text-primary">07 68 08 43 67</a></p>
             </div>
-            {alerte && (
-              <div className="mt-4 border border-primary/40 bg-primary/5 rounded-sm px-4 py-3 text-sm text-muted-foreground">
-                {alerte}
+          </aside>
+          <form onSubmit={onSubmit} aria-label="Demande de devis" className="min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
+            {formule && <input type="hidden" name="formule" value={formule} />}
+            <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"><label>Ne pas remplir<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label></div>
+            {borneChoisie && <div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><p className="text-sm font-medium">Borne sélectionnée : {borneChoisie.nom}</p><p className="mt-1 text-sm text-muted-foreground">Votre choix est conservé. Nous vérifierons ensemble les détails de la pose.</p></div>}
+            <div>
+              <h2 className="text-xl font-medium">Vos coordonnées</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Les 4 champs marqués * sont nécessaires pour vous recontacter.</p>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <Field label="Nom et prénom" name="nom" required />
+                <Field label="Téléphone" name="tel" type="tel" required />
+                <Field label="Email" name="email" type="email" required />
+                <Field label="Code postal" name="cp" required />
               </div>
-            )}
-          </div>
-
-          <div>
-            <SectionHeading n="03" title="Votre projet" />
-            <div className="mt-8">
-              <p className="text-sm font-medium">Vous êtes</p>
-              <div className="mt-2 grid grid-cols-2 gap-2 max-w-md">
-                {([
-                  ["particulier", "Un particulier"],
-                  ["professionnel", "Un professionnel"],
-                ] as const).map(([v, l]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setProfil(v)}
-                    aria-pressed={profil === v}
-                    className={`rounded-md border px-4 py-3 text-sm font-medium transition ${
-                      profil === v ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/60"
-                    }`}
-                  >
-                    {l}
-                  </button>
-                ))}
+            </div>
+            <div className="border-t border-border pt-6">
+              <h2 className="text-xl font-medium">Votre projet</h2>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {([["particulier", "Un particulier"], ["professionnel", "Un professionnel"]] as const).map(([v, l]) => <button key={v} type="button" onClick={() => setProfil(v)} aria-pressed={profil === v} className={`rounded-lg border px-3 py-3 text-sm font-medium ${profil === v ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>{l}</button>)}
               </div>
-              {profil === "professionnel" && (
-                <div className="mt-4 max-w-md">
-                  <Select label="Votre activité" name="secteur_pro" defaultValue={secteurInitial} options={SECTEURS_PRO} />
-                </div>
-              )}
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <SelectControlled label="Votre besoin" name="type_demande" options={TYPES_DEMANDE.map(t => t.label)} value={TYPES_DEMANDE.find(t => t.v === typeDemande)!.label} onChange={label => setTypeDemande(TYPES_DEMANDE.find(t => t.label === label)?.v ?? "raccordement")} />
+                <Select label="Lieu du projet" name="bien" defaultValue={bienCalc === "Entreprise" || bienCalc?.startsWith("Parking") ? "Entreprise / parking" : bienCalc} options={["À préciser ensemble", "Maison individuelle", "Copropriété", "Entreprise / parking", "Concession auto"]} />
+                {profil === "professionnel" && <><Select label="Votre activité" name="secteur_pro" defaultValue={secteurInitial} options={["À préciser ensemble", ...SECTEURS_PRO]} /><Field label="Nombre de bornes (si connu)" name="nb_bornes" type="number" defaultValue={nbCalc ? String(nbCalc) : formule === "pro" ? "2" : undefined} /></>}
+              </div>
+              {profil === "particulier" && <input type="hidden" name="nb_bornes" value={nbCalc ?? 1} />}
+              <Textarea label="Quelques mots sur votre projet (facultatif)" name="notes" defaultValue={notesCalc} placeholder="Ex. : installer une borne dans mon garage, ou faire réparer ma borne actuelle…" />
             </div>
-            <div className="grid md:grid-cols-2 gap-4 mt-8">
-              <SelectControlled
-                label="Objet de votre demande"
-                name="type_demande"
-                options={TYPES_DEMANDE.map((t) => t.label)}
-                value={TYPES_DEMANDE.find((t) => t.v === typeDemande)!.label}
-                onChange={(label) =>
-                  setTypeDemande(
-                    TYPES_DEMANDE.find((t) => t.label === label)?.v ?? "raccordement",
-                  )
-                }
-              />
-              <Field
-                label="Nombre de bornes"
-                name="nb_bornes"
-                type="number"
-                defaultValue={nbCalc ? String(nbCalc) : formule === "pro" ? "2" : "1"}
-              />
-              <Select label="Type de bien" name="bien" defaultValue={bienCalc === "Entreprise" || bienCalc?.startsWith("Parking") ? "Entreprise / parking" : bienCalc} options={["Maison individuelle", "Copropriété", "Entreprise / parking", "Concession auto"]} />
-              <Select label="Type d'installation" name="type" options={["Intérieure (garage)", "Extérieure (façade)", "Sur poteau / borne", "À déterminer"]} />
-              <Field label="Distance tableau → borne (m)" name="distance" type="number" defaultValue={distCalc ? String(distCalc) : undefined} />
-            </div>
-            <Textarea label="Précisions" name="notes" defaultValue={notesCalc} placeholder="Modèle de véhicule, contraintes particulières, délais souhaités…" />
-          </div>
-
-
-          <div>
-            <SectionHeading n="04" title="Photos du chantier" />
-            <p className="mt-3 max-w-xl rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm font-semibold text-foreground">
-              Nous vous demandons de photographier soigneusement les éléments du chantier afin que notre bureau
-              d&apos;études puisse analyser votre installation à distance. Des photos précises permettent d&apos;éviter
-              un déplacement d&apos;étude inutile et nous aident à limiter les frais pour vous proposer un devis au plus juste.
-              Le cheminement du câble peut comporter plusieurs vues — ajoutez-en autant que nécessaire (jusqu&apos;à {MAX_CHEMINEMENT}).
-            </p>
-
-
+            <details className="rounded-xl border border-border p-4">
+              <summary className="cursor-pointer text-sm font-medium">Détails techniques (facultatif)</summary>
+              <p className="mt-3 text-sm text-muted-foreground">Vous pouvez laisser « Je ne sais pas ». Nous vérifions ces informations avec vous.</p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <SelectControlled label="Abonnement souscrit (kVA)" name="abonnement_kva" options={["Je ne sais pas", ...ABONNEMENTS_KVA.filter(v => v !== "Je ne sais pas")]} value={kva} onChange={setKva} />
+                <Select label="Type de compteur" name="type_compteur" options={["Je ne sais pas", "Linky", "Ancien compteur"]} />
+                <Select label="Alimentation" name="phase" options={["Je ne sais pas", "Monophasé", "Triphasé"]} defaultValue={phaseCalc ?? borneChoisie?.phase} />
+                <SelectControlled label="Puissance de borne souhaitée" name="puissance" options={PUISSANCES_BORNE} value={puissanceBorne} onChange={setPuissanceBorne} />
+                <Select label="Type d'installation" name="type" options={["À déterminer", "Intérieure (garage)", "Extérieure (façade)", "Sur poteau / borne"]} />
+                <Field label="Distance tableau → borne (m, si connue)" name="distance" type="number" defaultValue={distCalc ? String(distCalc) : undefined} />
+              </div>
+              {alerte && <p className="mt-4 rounded-lg bg-primary/5 p-3 text-sm text-muted-foreground">{alerte}</p>}
+            </details>
+            <details className="rounded-xl border border-border p-4">
+              <summary className="cursor-pointer text-sm font-medium">Ajouter des photos (facultatif)</summary>
+              <p className="mt-3 text-sm text-muted-foreground">Si vous les avez déjà, joignez-les ici. Sinon, envoyez simplement votre demande : nous vous guiderons ensuite.</p>
             <div className="grid md:grid-cols-2 gap-4 mt-8">
               <SinglePhoto
                 label="Tableau électrique"
@@ -496,23 +394,13 @@ function Demande() {
                 max={MAX_CHEMINEMENT}
               />
             </div>
-          </div>
-
-          <div className="pt-8 border-t border-border flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-            <div className="max-w-md space-y-2">
-              <p className="text-mono text-muted-foreground">
-                En envoyant ce formulaire, vous acceptez d'être recontacté par Borne de l'Ouest.
-              </p>
-              {error && (
-                <p className="text-mono text-destructive" role="alert">{error}</p>
-              )}
-            </div>
-            <button type="submit" disabled={submitting} className="hero-grad text-primary-foreground text-mono px-6 py-4 rounded-sm inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed">
-              {submitting ? (<><Loader2 className="h-4 w-4 animate-spin" /> Envoi…</>) : (<>Envoyer la demande <ArrowRight className="h-4 w-4" /></>)}
-            </button>
-          </div>
+            </details>
+            {error && <p className="rounded-lg bg-destructive/5 p-3 text-sm text-destructive" role="alert">{error}</p>}
+            <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-4 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-60">{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Envoi…</> : <>Envoyer ma demande <ArrowRight className="h-4 w-4" /></>}</button>
+            <p className="text-xs leading-relaxed text-muted-foreground">Vos coordonnées servent à vous recontacter pour ce projet. <Link to="/confidentialite" className="underline">Confidentialité</Link></p>
+          </form>
         </div>
-      </form>
+      </main>
 
       <SiteFooter />
     </div>
@@ -531,8 +419,8 @@ function SectionHeading({ n, title }: { n: string; title: string }) {
 function Field({ label, name, type = "text", required, defaultValue }: { label: string; name: string; type?: string; required?: boolean; defaultValue?: string }) {
   return (
     <label className="block">
-      <span className="text-mono text-muted-foreground">{label}{required && <span className="text-primary"> *</span>}</span>
-      <input name={name} type={type} required={required} defaultValue={defaultValue} className="mt-2 w-full bg-input border border-border rounded-sm px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition" />
+      <span className="text-sm font-medium">{label}{required && <span className="text-primary"> *</span>}</span>
+      <input name={name} type={type} required={required} defaultValue={defaultValue} autoComplete={name === "nom" ? "name" : name === "tel" ? "tel" : name === "cp" ? "postal-code" : name === "email" ? "email" : undefined} inputMode={name === "cp" ? "numeric" : undefined} className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 transition" />
     </label>
   );
 }
@@ -540,8 +428,8 @@ function Field({ label, name, type = "text", required, defaultValue }: { label: 
 function Select({ label, name, options, defaultValue }: { label: string; name: string; options: string[]; defaultValue?: string }) {
   return (
     <label className="block">
-      <span className="text-mono text-muted-foreground">{label}</span>
-      <select name={name} defaultValue={defaultValue} className="mt-2 w-full bg-input border border-border rounded-sm px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition">
+      <span className="text-sm font-medium">{label}</span>
+      <select name={name} aria-label={label} defaultValue={defaultValue} className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
         {options.map((o) => <option key={o}>{o}</option>)}
       </select>
     </label>
@@ -553,12 +441,13 @@ function SelectControlled({
 }: { label: string; name: string; options: string[]; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
-      <span className="text-mono text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium">{label}</span>
       <select
         name={name}
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-2 w-full bg-input border border-border rounded-sm px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition"
+        className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 transition"
       >
         {options.map((o) => <option key={o}>{o}</option>)}
       </select>
@@ -569,8 +458,8 @@ function SelectControlled({
 function Textarea({ label, name, placeholder, defaultValue }: { label: string; name: string; placeholder?: string; defaultValue?: string }) {
   return (
     <label className="block mt-4">
-      <span className="text-mono text-muted-foreground">{label}</span>
-      <textarea name={name} rows={4} defaultValue={defaultValue} placeholder={placeholder} className="mt-2 w-full bg-input border border-border rounded-sm px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition resize-none" />
+      <span className="text-sm font-medium">{label}</span>
+      <textarea name={name} rows={3} defaultValue={defaultValue} placeholder={placeholder} maxLength={1500} className="mt-2 w-full bg-input border border-border rounded-sm px-4 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition resize-none" />
     </label>
   );
 }
