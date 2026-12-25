@@ -1,5 +1,5 @@
-- [x] Campagne Mésanger : enregistrer les forfaits proposés 1 299/1 350 € HT et le nouveau budget choisi 15 €/jour (≈ 450 €/30 jours), sans modifier la publicité active.
-- [ ] Campagne Mésanger : clarifier borne et inclusions, vérifier coûts/marge ; attendre rayon et durée, puis faire valider les annonces et le remplacement de la campagne actuelle avant toute dépense.
+- [x] Campagne Mésanger : enregistrer Schneider Charge ou Hager Witty aux mêmes forfaits proposés 1 299/1 350 € HT, le budget choisi 15 €/jour pendant 2 semaines (210 €) et le rayon de 50 km, sans modifier la publicité active.
+- [ ] Campagne Mésanger : confirmer inclusions et références, vérifier coûts/marge ; faire valider les annonces, le début et le remplacement de la campagne actuelle avant toute dépense.
 - [x] Étendre la planification à un nombre libre de jours (1 à 365)
 - [x] Moderniser le tableau de bord selon la direction neo-précision choisie
 - [x] Harmoniser demandes, factures et rapports avec le nouveau langage visuel
