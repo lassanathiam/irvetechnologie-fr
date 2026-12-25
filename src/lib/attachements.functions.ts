@@ -575,12 +575,12 @@ export const envoyerAttachement = createServerFn({ method: "POST" })
     const base = (process.env["PUBLIC_SITE_URL"] || "https://www.irvetechnologie.fr").replace(/\/$/, "");
     const link = `${base}/attachement/${attachment.public_token}`;
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
-    const { resoudreCopieEnsio } = await import("@/lib/copie-ensio.server");
+    const { resoudreCopieAttachement } = await import("@/lib/copie-ensio.server");
     const { avecNomsChantiers } = await import("./attachement-noms.server");
     const { titreAttachement } = await import("./attachement-titre");
     const [nomme] = await avecNomsChantiers(context.supabase, [attachment]);
     const result = await sendTemplateEmail("attachement-travaux", attachment.client_email, {
-      copieEnsio: await resoudreCopieEnsio(context.supabase, attachment.client_email, attachment.client_nom),
+      copieEnsio: await resoudreCopieAttachement(context.supabase, attachment.client_email, attachment.client_nom),
       idempotencyKey: `attachement-${attachment.id}-${new Date().toISOString()}`,
       templateData: {
         client_nom: attachment.client_nom,
@@ -802,9 +802,9 @@ export const envoyerAttachementsGroupes = createServerFn({ method: "POST" })
     if (!email) throw new Error("Ajoutez l’adresse e-mail du chargé d’affaires ENSIO.");
     const templateData = await preparerEmailGroupe(context.supabase, liste);
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
-    const { resoudreCopieEnsio } = await import("@/lib/copie-ensio.server");
+    const { resoudreCopieAttachement } = await import("@/lib/copie-ensio.server");
     const result = await sendTemplateEmail("attachements-semaine", email, {
-      copieEnsio: await resoudreCopieEnsio(context.supabase, email, liste[0].client_nom),
+      copieEnsio: await resoudreCopieAttachement(context.supabase, email, liste[0].client_nom),
       idempotencyKey: `attachements-semaine-${data.ids.join("-").slice(0, 80)}-${new Date().toISOString()}`,
       templateData,
     });
