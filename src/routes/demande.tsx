@@ -296,42 +296,28 @@ function Demande() {
       <SiteNav />
 
       <main className="pt-24 pb-16 sm:pt-28">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-12">
-          <aside className="min-w-0">
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+          <header className="mx-auto mb-8 max-w-2xl text-center">
             <p className="text-sm font-medium text-primary">Borne de l’Ouest · Bretagne & Pays de la Loire</p>
             <h1 className="mt-3 text-3xl font-medium tracking-tight sm:text-4xl">
-              {formuleInfo ? `Souscrire la formule ${formuleInfo.label}` : "Votre devis, simplement."}
+              {formuleInfo ? `Souscrire la formule ${formuleInfo.label}` : "Demandez votre devis gratuit"}
             </h1>
-            <p className="mt-4 text-muted-foreground leading-relaxed">
-              {formuleInfo ? `Laissez vos coordonnées pour préparer votre abonnement ${formuleInfo.label} (${formuleInfo.price}).` : "Pas besoin de connaître votre installation électrique. Parlez-nous de votre projet, nous vous aidons à choisir la bonne solution."}
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              {formuleInfo ? `Préparons votre abonnement ${formuleInfo.label} (${formuleInfo.price}).` : "Votre projet, vos coordonnées : nous nous occupons des détails techniques avec vous."}
             </p>
-            <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary"><Check className="h-4 w-4" /> Devis gratuit, sans engagement</div>
-            <ol className="mt-8 hidden space-y-6 lg:block">
-              {[["Vous nous contactez", "Quelques coordonnées et votre projet."], ["Nous échangeons avec vous", "Les détails techniques et les photos peuvent attendre."], ["Vous recevez votre devis", "Une proposition adaptée, avant tout engagement."]].map(([titre, texte], i) => (
-                <li key={titre} className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/20 text-sm font-medium text-primary">{i + 1}</span><div><p className="font-medium">{titre}</p><p className="mt-1 text-sm text-muted-foreground">{texte}</p></div></li>
-              ))}
-            </ol>
-            <div className="mt-8 border-t border-border pt-5 text-sm text-muted-foreground">
-              <p>Électricien qualifié IRVE P1 · P2 · P3</p>
-              <p className="mt-2">Une question ? <a href="tel:+33768084367" className="font-medium text-primary">07 68 08 43 67</a></p>
+            <div className="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Sans engagement</span>
+              <span className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Qualifié IRVE P1 · P2 · P3</span>
             </div>
-          </aside>
-          <form onSubmit={onSubmit} aria-label="Demande de devis" className="min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
+          </header>
+          <form onSubmit={onSubmit} aria-label="Demande de devis" className="relative min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
             {formule && <input type="hidden" name="formule" value={formule} />}
             <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"><label>Ne pas remplir<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label></div>
             {borneChoisie && <div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><p className="text-sm font-medium">Borne sélectionnée : {borneChoisie.nom}</p><p className="mt-1 text-sm text-muted-foreground">Votre choix est conservé. Nous vérifierons ensemble les détails de la pose.</p></div>}
-            <div>
-              <h2 className="text-xl font-medium">Vos coordonnées</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Les 4 champs marqués * sont nécessaires pour vous recontacter.</p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <Field label="Nom et prénom" name="nom" required />
-                <Field label="Téléphone" name="tel" type="tel" required />
-                <Field label="Email" name="email" type="email" required />
-                <Field label="Code postal" name="cp" required />
-              </div>
-            </div>
-            <div className="border-t border-border pt-6">
-              <h2 className="text-xl font-medium">Votre projet</h2>
+            <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+            <section aria-labelledby="projet-titre" className="min-w-0">
+              <SectionHeading n="1" title="Votre projet" id="projet-titre" />
+              <p className="mt-2 text-sm text-muted-foreground">Dites-nous simplement ce dont vous avez besoin.</p>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {([["particulier", "Un particulier"], ["professionnel", "Un professionnel"]] as const).map(([v, l]) => <button key={v} type="button" onClick={() => setProfil(v)} aria-pressed={profil === v} className={`rounded-lg border px-3 py-3 text-sm font-medium ${profil === v ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>{l}</button>)}
               </div>
@@ -342,7 +328,23 @@ function Demande() {
               </div>
               {profil === "particulier" && <input type="hidden" name="nb_bornes" value={nbCalc ?? 1} />}
               <Textarea label="Quelques mots sur votre projet (facultatif)" name="notes" defaultValue={notesCalc} placeholder="Ex. : installer une borne dans mon garage, ou faire réparer ma borne actuelle…" />
+            </section>
+            <section aria-labelledby="coordonnees-titre" className="min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0">
+              <SectionHeading n="2" title="Vos coordonnées" id="coordonnees-titre" />
+              <p className="mt-2 text-sm text-muted-foreground">Les 4 champs marqués * sont nécessaires pour vous recontacter.</p>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <Field label="Nom et prénom" name="nom" required />
+                <Field label="Téléphone" name="tel" type="tel" required />
+                <Field label="Email" name="email" type="email" required />
+                <Field label="Code postal" name="cp" required />
+              </div>
+            </section>
             </div>
+            <div className="border-t border-border pt-6">
+              <SectionHeading n="3" title="Un complément ?" id="complements-titre" />
+              <p className="mt-2 text-sm text-muted-foreground">Tout est facultatif ici. Vous pouvez envoyer votre demande sans photo ni détail technique.</p>
+            </div>
+            <div className="grid items-start gap-3 sm:grid-cols-2">
             <details className="rounded-xl border border-border p-4">
               <summary className="cursor-pointer text-sm font-medium">Détails techniques (facultatif)</summary>
               <p className="mt-3 text-sm text-muted-foreground">Vous pouvez laisser « Je ne sais pas ». Nous vérifions ces informations avec vous.</p>
@@ -395,10 +397,14 @@ function Demande() {
               />
             </div>
             </details>
+            </div>
+            <div className="border-t border-border pt-6 sm:mx-auto sm:max-w-md">
             {error && <p className="rounded-lg bg-destructive/5 p-3 text-sm text-destructive" role="alert">{error}</p>}
             <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-4 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-60">{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Envoi…</> : <>Envoyer ma demande <ArrowRight className="h-4 w-4" /></>}</button>
-            <p className="text-xs leading-relaxed text-muted-foreground">Vos coordonnées servent à vous recontacter pour ce projet. <Link to="/confidentialite" className="underline">Confidentialité</Link></p>
+            <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">Vos coordonnées servent à vous recontacter pour ce projet. <Link to="/confidentialite" className="underline">Confidentialité</Link></p>
+            </div>
           </form>
+          <p className="mt-5 text-center text-sm text-muted-foreground">Vous préférez en parler ? <a href="tel:+33768084367" className="font-medium text-primary">07 68 08 43 67</a></p>
         </div>
       </main>
 
@@ -407,11 +413,11 @@ function Demande() {
   );
 }
 
-function SectionHeading({ n, title }: { n: string; title: string }) {
+function SectionHeading({ n, title, id }: { n: string; title: string; id: string }) {
   return (
-    <div className="flex items-baseline gap-6 border-b border-border pb-4">
-      <span className="text-mono text-primary">{n}</span>
-      <h2 className="text-2xl md:text-3xl font-medium tracking-tight">{title}</h2>
+    <div className="flex items-center gap-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary" aria-hidden="true">{n}</span>
+      <h2 id={id} className="text-lg font-medium tracking-tight sm:text-xl">{title}</h2>
     </div>
   );
 }

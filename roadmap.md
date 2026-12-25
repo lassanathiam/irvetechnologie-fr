@@ -432,3 +432,5 @@
 - [x] Réponse express : prix, métrage, TVA et descriptif modifiables depuis Demandes et Devis ; tarifs enregistrés conservés, 20 tests réussis, ordinateur/téléphone vérifiés avec compte d’essai sans création ni envoi de devis.
 
 - [x] Déverrouiller les marges : avertissements conservés, envoi autorisé même à marge négative ; 22 tests réussis et boutons vérifiés à 100 € HT avec compte d’essai, aucun envoi réel.
+
+- [x] Restructurer Demande client : projet puis coordonnées, compléments facultatifs repliés ; ordinateur et téléphone vérifiés, choix de borne et saisie conservés, aucun envoi réel.
