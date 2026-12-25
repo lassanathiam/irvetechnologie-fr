@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { SiteNav } from "@/components/SiteNav";
 import { SiteFooter } from "@/components/SiteFooter";
 import { submitDemande } from "@/lib/demande.functions";
 import { lireOrigineLead } from "@/lib/lead-source";
 import { suivreDemandeEnvoyee } from "@/lib/analytics";
+import { offrePourCampagne, type OffreCampagne } from "@/lib/offre-campagne";
 import {
   BESOIN_MAX,
   besoinValide,
@@ -80,6 +81,14 @@ function Questionnaire() {
   const [envoi, setEnvoi] = useState(false);
   const [envoye, setEnvoye] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [offre, setOffre] = useState<OffreCampagne | null>(null);
+
+  // Rappel de l'offre : seulement pour le visiteur venu de l'annonce correspondante.
+  useEffect(() => {
+    const campagne =
+      new URLSearchParams(window.location.search).get("utm_campaign") ?? lireOrigineLead()?.campagne ?? null;
+    setOffre(offrePourCampagne(campagne));
+  }, []);
 
   function choisir(patch: Partial<Etat>) {
     setR((p) => ({ ...p, ...patch }));
@@ -154,6 +163,27 @@ function Questionnaire() {
             </div>
           ) : (
             <>
+              {offre && (
+                <aside
+                  aria-label="Offre de la publicité"
+                  className="mb-6 rounded-xl border border-primary/30 bg-primary/5 p-5 sm:p-6"
+                >
+                  <p className="text-sm font-medium text-primary">Votre offre</p>
+                  <h2 className="mt-1 text-xl font-medium tracking-tight">{offre.titre}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{offre.bornes}</p>
+                  <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {offre.forfaits.map((f) => (
+                      <li key={f.metrage} className="rounded-lg border border-border bg-card p-4">
+                        <p className="text-sm text-muted-foreground">{f.metrage}</p>
+                        <p className="mt-1 text-2xl font-medium tracking-tight">{f.ttc}</p>
+                        <p className="text-sm text-muted-foreground">{f.ht}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-4 text-sm">{offre.inclus}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{offre.zone}</p>
+                </aside>
+              )}
               <p className="font-medium text-primary">Bretagne · Pays de la Loire</p>
               <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">Votre maison est-elle prête pour une borne ?</h1>
               <p className="mt-3 text-muted-foreground">4 questions, moins d&apos;une minute. Devis gratuit, borne posée en 1 journée.</p>

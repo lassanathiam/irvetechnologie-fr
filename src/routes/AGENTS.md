@@ -1,3 +1,4 @@
 - `/ma-borne-maison` (paid-social quiz, noindex): zone and lead level only from browser-safe `src/lib/questionnaire-borne.ts`, saved as a notes summary via `submitDemande` (why: qualified leads without schema change).
 - `/controle` (centre de contrôle, noindex) aggregates the day read-only via browser-safe `src/lib/centre-controle.ts`; it never writes assignment, billing or status (why: a presentation screen must not change records).
 - Planning header counts and list share one scope (period + unified assignee name via centre-controle helpers) and the exclusive categoriePlanning; category colours come from one map in the route (why: totals always add up).
+- Ad-offer reminders on landing pages come only from browser-safe `src/lib/offre-campagne.ts`, keyed by the ad link's `utm_campaign`; other visitors never see them (why: advertised prices stay in one place and off the regular site).
